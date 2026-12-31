@@ -4,15 +4,15 @@ Dec 9, 2026 · @Mitchell
 
 ## Overview
 
-MTG Online is a private, browser-based Magic: The Gathering table for three friends. It's built on the Clank codebase and hosted on one person's machine. It runs the rules automatically wherever a card is scripted. Where a card isn't scripted, it falls back to a manual tabletop, so any card can be played from day one.
+MTG Online is a browser-based Magic: The Gathering table. It began as a private one for three friends and, since 31 December 2026, can also be opened to people who don't know each other. It's built on the Clank codebase and hosted on one machine, at home or rented. It runs the rules automatically wherever a card is scripted. Where a card isn't scripted, it falls back to a manual tabletop, so any card can be played from day one.
 
-**Who it's for:** three players who already own and play paper Magic. It's personal use only and not distributed.
+**Who it's for:** three players who already own and play paper Magic, and whoever they let in. It's free and unofficial.
 
 **Design pillars**
 
 1. **Automate the boring, never block the fun.** Mana, steps, combat damage and the stack run on their own. A card the engine doesn't understand never stops the game.
 2. **Instant speed feels instant.** Responding with a counter is one click in a short window, and the window looks the same whether or not you hold anything.
-3. **Fair by agreement.** Custom cards and decks are allowed, but only once every player has approved them.
+3. **Fair by agreement.** Custom cards and decks are allowed, but only once your friends have approved them, and never against strangers in Find a game.
 4. **Looks like Magic.** It uses an MTGA-style table with large cards framed like real ones. A right-click explains any card or keyword.
 5. **Small, testable steps.** Each milestone is playable on its own, and the rules have tests in the same style as Clank's `node --test` suite.
 
@@ -302,7 +302,17 @@ The host picks a mode in the waiting room. A mode is a small settings object, so
 
 A game goes tavern → waiting room → mulligans → play → results → rematch, all on screens Clank already has, restyled. The host's choices are saved on their profile, and their next table starts from them.
 
-**Tavern (main menu):** open games, Create game, Deckbuilder, Card editor, Deck library, Reviews (decks waiting for your approval, with a count badge), and Your record.
+**Tavern (main menu):** open games, Find a game, Friends, Create game, Deckbuilder, Card editor, Deck library, Reviews (decks waiting for your approval, with a count badge), and Your record.
+
+**Who sees a table** (decided 31 Dec 2026; `server/tables.js`)
+
+- A table is **private** unless its host switches on **Public table**; the choice is remembered for their next one.
+- **Private:** joined with its code or link, or by a friend the host invites (**Invite friends**), who sees it among their open tables. An account setting, **Friends see my private tables** (off by default), lists the private tables you host for all your friends, who can then sit down or watch without an invitation. Practice games are never listed.
+- **Public:** listed for everybody. Uploaded playmat pictures aren't shown at public or matchmade tables.
+
+**Friends** (`server/social-store.js`): asked for by username, or from a player's seat, the table menu or **Played with recently**, and accepted by the other. Friends see each other's decks, custom sets, full stats and replays; other people see only a name, games and wins. A **block** works both ways and isn't told: no matching, no requests, neither sees the other's tables, and the blocker's codes don't work for the blocked. A server from before friends existed starts with its players (12 at most) as each other's friends.
+
+**Find a game** (`server/matchmaking.js`): pick a mode and a deck that is legal, fully automated and without custom cards. Two players for 1v1; the other modes wait for four, or start with the mode's minimum once someone has waited 45 seconds. The game starts by itself, sandbox off, unlisted.
 
 **Waiting room**
 
@@ -523,7 +533,7 @@ Decided 15 Dec 2026. In the deckbuilder, **Customise** (your own saved decks) op
 
 ## Custom cards and approval
 
-Anyone can design cards, such as a whole Star Wars set. A deck containing custom cards becomes playable in normal games only after every other player approves that exact version of it. Changing any card in it sends it back for review.
+Anyone can design cards, such as a whole Star Wars set. A deck containing custom cards becomes playable in normal games only after every one of its owner's friends approves that exact version of it. Changing any card in it sends it back for review.
 
 **Custom sets.** Custom cards belong to a named set ("Star Wars") with its own icon, colour accent and optional custom keywords. A custom keyword, such as "Force 2 (this gets +2/+2 while you control another Jedi)," is defined once in the set with its rules and glossary text. It then works in previews like any real keyword.
 
@@ -582,10 +592,12 @@ Networking stays as Clank does it: one Node server on the host's machine, WebSoc
 | Direction | Message | Purpose |
 | --- | --- | --- |
 | Client → server | `create`, `join`, `leave`, `practice` | tables: make one, sit or watch, get up, play a tutorial |
+| Client → server | `queue { mode, deck }`, `unqueue`, `invite { player }` | Find a game; ask a friend to this table |
 | Client → server | `option`, `deck`, `addBot`, `botDeck`, `botSettings`, `kick`, `start` | the waiting room |
 | Client → server | `action { action: { type, … } }` | every player intent at the table: cast, activate, attack, block, pass, hold, counter, sandbox action |
 | Client → server | `looks`, `report` | card art changed mid-game; a problem report |
 | Server → client | `joined`, `kicked`, `closed`, `build` | which seat is yours, and when the page should start over |
+| Server → client | `queued`, `unqueued`, `matched`, `invited`, `inviteSent`, `friends` | the queue, invitations, and a sign that the Friends panel changed |
 | Server → client | `state { state, events }` | after every change: the full filtered state, and the events since the last one, which drive the animations and sounds |
 | Server → client | `error { message }` | an illegal action, with the reason shown as a toast |
 
@@ -600,6 +612,7 @@ Networking stays as Clank does it: one Node server on the host's machine, WebSoc
 **Persistence**
 
 - `data/decks/`, `data/sets/` (custom sets) and `data/profiles/` are JSON files, as in Clank.
+- `data/social.json` (friends, requests, blocks, the private-tables setting), `data/invites.json` and `data/player-reports.json` are small files kept in memory and written whole (`server/json-file.js`). There is no database: `npm run load-test` puts the limit in running the games, about 50 busy four-player tables a core, not in the files (2,000 decks list in under 30 ms).
 - Games in progress are written to `data/games/` after every turn, so a server restart resumes them.
 - A lobby or finished game with no connected players for 10 minutes (`EMPTY_GAME_MS`) is removed. A game or match under way waits 24 hours (`EMPTY_PLAYING_MS`, decided 22 Dec 2026), then goes with its save. Each save carries a generation number (`GAMES_GEN` in `server/games-store.js`); raising it removes every older save at the next start, which is how games from before a breaking change are cleared out.
 - Every finished game (practice ones apart) is kept whole as a replay in `data/replays/`: see Data formats.
@@ -608,18 +621,21 @@ Networking stays as Clank does it: one Node server on the host's machine, WebSoc
 
 ## Hosting and security
 
-The game runs on one PC with port-forwarding, which puts it on the open internet. There is no server password: each player makes an account, the API and the socket need a login, and anything a stranger could abuse is rate-limited.
+The game runs on one PC with port-forwarding, or a rented server (`docs/cloud.md`), which puts it on the open internet. There is no server password: each player makes an account, the API and the socket need a login, and anything a stranger could abuse is rate-limited.
 
 **Access**
 
-- **Accounts:** anyone who reaches the server can create one (username, display name, password, scrypt-hashed in `data/accounts.json`). The username is the profile id, so profiles and approvals belong to known people rather than random browser keys. Spectators can watch without an account.
+- **Accounts:** anyone who reaches the server can create one, or only people with a one-use invite code (`"signup": "invite"`; each player may make `invitesEach`) (username, display name, password, scrypt-hashed in `data/accounts.json`). The username is the profile id, so profiles and approvals belong to known people rather than random browser keys. Spectators can watch without an account.
 - **Per-tab logins:** a login gives a signed token kept in the tab's `sessionStorage` and sent as an `Authorization` header (and a WebSocket subprotocol), so each tab can be a different player. A cookie only lets a new tab start as whoever last logged in; "Switch player" changes one tab without touching the others.
 - **Hosts:** `config.json` may list `"hosts"` (usernames); with none, the first account made is the host.
-- **Host-only actions:** updating card data, deleting decks and changing server settings need the host's token.
+- **Host-only actions:** updating card data, deleting other people's decks, changing server settings and moderating need the host's token.
+- **Moderation** (Settings › Moderation, `server/social-api.js`): players report each other with a reason and a note, and a report from a table brings its last chat. The host reads them, bans for days or for good (it signs them out at once), removes uploaded playmats and resets passwords.
+- **Forgotten passwords:** a one-use recovery code, made in Settings › Account and kept only as a hash. No email addresses are asked for.
+- **Deleting an account** (`server/delete-account.js`) takes its decks, sets, collection, stats and friendships. A set somebody else's deck uses stays, ownerless and unlisted; finished games keep the name; the username can't be used again.
 
 **Hardening**
 
-- Rate-limit logins and sign-ups (10 a minute per IP), WebSocket messages (50 a second per connection) and uploads.
+- Rate-limit logins and sign-ups (10 a minute per IP, and 20 new accounts a day), wrong table codes, changes, reports and invitations (all in `docs/cloud.md`), WebSocket messages (50 a second per connection) and uploads.
 - Uploads accept images only (PNG, JPEG, WebP, at most 5 MB). They're re-encoded with `sharp` before saving, and SVG set icons are sanitised.
 - Every message is checked against a schema, as Clank's `cleanName` already does for names, and card text is shown as text, never HTML.
 - Use a non-default port, and forward only that port.
@@ -1133,6 +1149,12 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Deck coverage by play (`server/cards/coverage.js`, `test/coverage.test.js`): `npm run coverage -- played` ranks the cards done by hand by how often their decks are played, so automation follows game night.
 - [x] Sim reports (`server/sims.js`): from a deck's review, 200 games between bots against the three baselines, in a low-priority process of its own. For 60-card decks the table runs in full. The report goes when the deck or its cards change. It starts with a button, not by itself, so it never slows a game night unasked.
 
+*Playing with strangers (31 Dec 2026)*
+
+- [x] Friends, public and private tables, invitations, the private-tables setting and Find a game (`test/social.test.js`, `npm run smoke -- --only people`; see "Lobby and game flow").
+- [x] Decks, sets, stats and replays are for friends; player reports, bans, invite codes, recovery codes, deleting an account, and limits on what one account can make (see "Hosting and security").
+- [x] Load test (`npm run load-test`) and a guide to a cloud server (`docs/cloud.md`).
+
 ## Risks and decisions
 
 The biggest risk is the rules engine growing without end. Two rules contain it: anything hard goes to the sandbox, and cards are only scripted once someone has a deck that wants them.
@@ -1144,6 +1166,7 @@ The biggest risk is the rules engine growing without end. Two rules contain it: 
 | Response windows feel slow | A 4 s pause on every spell adds up | Pass ends a window early once everyone has clicked; the length is a lobby setting |
 | Desync or cheating | Clients could be modified | Server-authoritative state, hidden info never sent, server-side timers |
 | Scryfall changes | The bulk data format or image URLs could change | Everything is cached locally; the index builder is the only code that reads Scryfall's format |
+| Rights | A public server uses Wizards of the Coast's cards and art | Free, marked unofficial, invite-only first; closes if they ask |
 | Custom cards break balance | One busted card ruins game night | Approval per version, power hints, sim reports, playtest games |
 
 **Decisions (9 December 2026)**
@@ -1153,6 +1176,10 @@ The biggest risk is the rules engine growing without end. Two rules contain it: 
 - Triggered abilities get a response window by default.
 - The game is hosted on one PC with port-forwarding.
 - Three baseline decks come first (red aggro, white-blue control, black-green midrange), then a bulk precon library.
+
+**Decisions (31 December 2026)**
+
+- The game may be opened to everyone: friends, public and private tables, and matchmaking. It stays one server that keeps the rules and the hidden cards; players' browsers never host.
 
 **Decisions (11 December 2026)**
 

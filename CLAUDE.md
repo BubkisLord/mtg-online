@@ -1,6 +1,6 @@
 # MTG Online
 
-A private, browser-based Magic: The Gathering table for three friends (personal use, they own the cards).
+A browser-based Magic: The Gathering table. Built for three friends; since 31 Dec 2026 also for strangers (friends, public tables, matchmaking), invite-only first.
 Built by copying the Clank codebase (github.com/BubkisLord/clank) and replacing its rules engine.
 
 **The full design is in `DESIGN.md`. Read it before starting any milestone.** It is the source of truth;
@@ -16,8 +16,9 @@ if code and design disagree, ask before changing the design.
 - UI follows MTGA's layout: hand fanned at the bottom, stack panel on the right, phase ladder on the left.
   Right-click previews a card; right-click a keyword inside a preview to chain glossary panels recursively.
 - Cards rendered by our own frame component (real-card style), larger than Clank's; Scryfall art_crop + symbol SVGs.
-- Custom cards/sets allowed; a deck with custom cards needs approval from every other player, per deck version.
-- Hosting: one PC with port-forwarding. No server password: players make their own accounts (username + password),
+- Custom cards/sets allowed; a deck with custom cards needs approval from every friend of its owner, per deck version.
+- Tables are private by default; a host can make one public, and an account setting shows private ones to all friends (off by default). Decks, sets, full stats and replays are for friends only.
+- Hosting: one PC with port-forwarding, or a small cloud server (`docs/cloud.md`); never one player's browser. No server password: players make their own accounts (username + password),
   and each browser tab logs in separately, so one browser can sit several players.
 - Baseline decks: mono-red aggro, white-blue control, black-green midrange (60 cards, fully scripted first).
   Then bulk-import precons from MTGJSON AllDeckFiles.
