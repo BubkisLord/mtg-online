@@ -2,7 +2,7 @@
 // element with data-drop="<zone>" (plus data-owner). The table decides what a drop means.
 import { h } from './util.js';
 
-const THRESHOLD = 6;
+const THRESHOLD = 6, TOUCH_THRESHOLD = 12; // px: a tapping finger wanders more than a mouse
 
 export function makeDrag(ctx, { accepts, onDrop, onOver, onEnd }) {
   let cur = null; // { payload, src, ghost, offX, offY, targets, hot, startX, startY, started, pointerId }
@@ -27,11 +27,15 @@ export function makeDrag(ctx, { accepts, onDrop, onOver, onEnd }) {
     const clone = visual.cloneNode(true);
     const vis = src.querySelector('.mtg-card, .tb-back') || src;
     ghost.style.setProperty('--cw', `${vis.offsetWidth * (r.width / (src.classList.contains('tapped') ? vis.offsetHeight : vis.offsetWidth) || 1)}px`);
+    // under a finger: no wider than a resting card, and held above the fingertip so it can be seen
+    const gw = parseFloat(ghost.style.getPropertyValue('--cw')), small = e.pointerType === 'touch' ? Math.min(gw, 180 * ctx.u * (ctx.settings.cardScale || 1)) : gw;
+    ghost.style.setProperty('--cw', `${small}px`);
     ghost.append(clone);
     ctx.root.append(ghost);
     cur.ghost = ghost;
     cur.offX = Math.min(e.clientX - r.left, r.width);
     cur.offY = Math.min(e.clientY - r.top, r.height);
+    if (e.pointerType === 'touch') { cur.offX = small / 2; cur.offY = small * 88 / 63 * 0.85; }
     cur.started = true;
     src.classList.add('tb-drag-src');
     ctx.root.classList.add('tb-dragging');
@@ -51,7 +55,7 @@ export function makeDrag(ctx, { accepts, onDrop, onOver, onEnd }) {
   function move(e) {
     if (!cur || e.pointerId !== cur.pointerId) return;
     if (!cur.started) {
-      if (Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY) < THRESHOLD) return;
+      if (Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY) < (e.pointerType === 'touch' ? TOUCH_THRESHOLD : THRESHOLD)) return;
       start(e);
     }
     const x = e.clientX - cur.offX, y = e.clientY - cur.offY;

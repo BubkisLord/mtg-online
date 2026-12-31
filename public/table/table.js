@@ -16,6 +16,7 @@ import { onTokenArt } from '../token-art.js';
 import { makeUI } from './ui.js';
 import { makeDrag } from './drag.js';
 import { saveHandOrder, gapIndex } from './hand.js';
+import { byTouch } from '../touch.js';
 import { noHands, sayNoHands } from './actions.js';
 import { objectActions, playerActions, moveObj, tapObj, needsCast, canCast, backLand, whyNotCast, landNow, playFromHand, resolveStackObj, tokenActions } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
@@ -68,6 +69,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     handZone: h('div.tb-handzone', { dataset: { drop: 'hand' } }),
     flashback: h('div.tb-flashback'),
     hand: h('div.tb-handlayer'),
+    handBar: h('div.tb-handbar', { hidden: true }, h('button.tb-btn.primary', { type: 'button', dataset: { act: 'hand-play' } }), h('button.tb-btn', { type: 'button', dataset: { act: 'hand-read' }, text: 'Details' })),
     over: h('div.tb-overlays'),
   };
   el.log = h('section.tb-logbox', {},
@@ -89,10 +91,11 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     h('div.tb-tablename', {}, h('span.tb-tn-k', { text: 'Table' }), h('span.tb-tn-code')),
     h('button.tb-iconbtn.tb-logbtn', { type: 'button', dataset: { act: 'toggle-log' }, title: 'Log and chat', 'aria-label': 'Log and chat', 'aria-expanded': 'false', html: ICON.chat }),
     h('button.tb-iconbtn.tb-wikibtn', { type: 'button', dataset: { wiki: 'search' }, title: `Rules wiki (${/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K'})`, 'aria-label': 'Rules wiki', html: ICON.book }),
-    h('button.tb-iconbtn', { type: 'button', dataset: { act: 'settings' }, title: 'Settings', 'aria-label': 'Settings', html: ICON.gear }),
+    h('button.tb-iconbtn.tb-fullbtn', { type: 'button', hidden: !document.fullscreenEnabled, dataset: { act: 'fullscreen' }, title: 'Full screen', 'aria-label': 'Full screen', html: '<svg viewBox="0 0 24 24" class="tb-ico" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path fill="none" stroke="currentColor" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>' }),
+    h('button.tb-iconbtn.tb-setbtn', { type: 'button', dataset: { act: 'settings' }, title: 'Settings', 'aria-label': 'Settings', html: ICON.gear }),
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.dots }));
   el.rail.append(el.railhead, el.log, el.stack, el.piles, el.action);
-  root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.handZone, el.hand, el.flashback, el.rail, el.over);
+  root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.handZone, el.hand, el.handBar, el.flashback, el.rail, el.over);
   if (controls) { el.action.replaceWith(controls); root.classList.add('replay'); } // el.action is still drawn, unseen
   const coach = mountCoach(root); // a practice game's tips (coach-data.js)
   ctx.el = el;
@@ -110,7 +113,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
   installFx(tp, { ctx, el, root, ui });
   installInput(tp, { ctx, el, onReport, root, ui });
   const { SVGNS, allAttack, applyScale, attackOptions, buildPlate, bumpLife, clickPile, counterNow, damagePanel, discardDown, drawAim, drawCombatLines, drawTargets, eventEffects, handUids, isCommander, layout, layoutHandNodes, makePile, makeSounds, markCombat, markStackSource, onBlurSel, onFxOver, onKey, onKeyUp, onShiftUp, openEmblem, openSettings, opponents, outSweep, pileBump, pileRect, plateFor, primary, renderAction, renderLadder, renderLog, renderStack, reportProblem, selectAttacker, selfId, selfPlayer, setHandHover, setPileHover, shortcutsHelp, staggerUntap, takeBack, toggleAttack, toggleFull, toggleSkip, toggleStop, updatePile, updatePlate } = tp;
-  ctx.closeTransient = () => { ui.closeMenu(); ctx.preview?.closePreviews?.(); hideFallbackPreview(); };
+  ctx.closeTransient = () => { ui.closeMenu(); tp.tapHand?.(null); ctx.preview?.closePreviews?.(); hideFallbackPreview(); };
 
   // ---------- drag and drop ----------
   const drag = makeDrag(ctx, {
@@ -255,10 +258,10 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       n = makeObjNode(ctx, uid);
       n.dataset.zone = zone;
       ctx.nodes.set(uid, n);
-      n.addEventListener('pointerenter', () => { ctx.hoverUid = uid; if (n.dataset.zone === 'hand') setHandHover(uid); else if (n._group) setPileHover(n._group); });
-      n.addEventListener('pointerleave', () => { if (ctx.hoverUid === uid) ctx.hoverUid = null; if (n.dataset.zone === 'hand') setHandHover(null, uid); else if (n._group) setPileHover(null, n._group); });
+      n.addEventListener('pointerenter', (e) => { if (e.pointerType === 'touch') return; ctx.hoverUid = uid; if (n.dataset.zone === 'hand') setHandHover(uid); else if (n._group) setPileHover(n._group); });
+      n.addEventListener('pointerleave', (e) => { if (e.pointerType === 'touch') return; if (ctx.hoverUid === uid) ctx.hoverUid = null; if (n.dataset.zone === 'hand') setHandHover(null, uid); else if (n._group) setPileHover(null, n._group); });
       n.addEventListener('click', (e) => { if (e.button === 0) clickNode(uid, n, e); });
-      n.addEventListener('dblclick', (e) => { if (n.dataset.zone === 'hand' && ctx.me) playFromHand(ctx, uid, { manual: e.shiftKey }); });
+      n.addEventListener('dblclick', (e) => { if (n.dataset.zone === 'hand' && ctx.me) { tp.tapHand(null); playFromHand(ctx, uid, { manual: e.shiftKey }); } });
       n.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         // right-click a keyword icon on the card: what that keyword means (the glossary), not the card menu
@@ -283,6 +286,10 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
   function clickNode(uid, n, e) {
     const st = ctx.state;
     const o = st.objects[uid];
+    const touch = byTouch();
+    // a finger can't hover: a tap raises a card in hand, and one on the stack opens it
+    if (touch && o && n.dataset.zone === 'hand') { if (ctx.handTapped !== uid) tp.tapHand(uid); return; }
+    if (touch && o && n.dataset.zone === 'stack') { openCardMenu(uid, n); return; }
     if (!o || !ctx.me || n.dataset.zone !== 'battlefield') return;
     const c = st.combat, step = st.turn?.step;
     const creature = isCreatureObj(cardOf(st, o), o);
@@ -295,6 +302,8 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     }
     // a planeswalker isn't tapped: clicking it opens it, its loyalty abilities ready to click
     if (/\bPlaneswalker\b/.test(objType(cardOf(st, o), o)) && !creature && !o.faceDown) { openCardMenu(uid, n); return; }
+    // a finger on anything a tap wouldn't use: read it (theirs, or yours that makes no mana)
+    if (touch && (o.controller !== ctx.me || !isLand(cardOf(st, o)) && (!st.mana?.sources?.[uid] || st.mana.sources[uid].creature))) { openCardMenu(uid, n); return; }
     // otherwise: tap or untap your own (a pile taps its top untapped member)
     if (o.controller === ctx.me) tapObj(ctx, uid);
   }
@@ -434,6 +443,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       n.remove(); ctx.nodes.delete(uid);
     }
     if (ctx.handHover && !live.has(ctx.handHover)) ctx.handHover = null;
+    if (ctx.handTapped && (!live.has(ctx.handTapped) || ctx.nodes.get(ctx.handTapped)?.dataset.zone !== 'hand')) { ctx.handTapped = null; ctx.handHover = null; }
 
     markCombat();
     renderLadder();
@@ -518,6 +528,9 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       case 'fullControl': return toggleFull();
       case 'autoSkip': return toggleSkip();
       case 'stopPassing': return ctx.send({ type: 'stops', passing: false });
+      case 'hand-play': { const uid = ctx.handTapped; tp.tapHand(null); return uid && playFromHand(ctx, uid); }
+      case 'hand-read': { const uid = ctx.handTapped; return uid && openCardMenu(uid, ctx.nodes.get(uid)); }
+      case 'fullscreen': return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
       case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; ctx.userZoom = ctx.zoomPid; layout(); return;
       case 'settings': return openSettings();
       case 'table-menu': return ui.openMenu([
@@ -545,12 +558,21 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
   el.opps.addEventListener('click', (e) => {
     if (seatEls.size < 2 || e.target.closest('[data-act], .tb-obj')) return;
     const seat = e.target.closest('.tb-seat');
-    if (seat && e.target.closest('.tb-field')) { ctx.zoomPid = ctx.zoomPid === seat.dataset.pid ? null : seat.dataset.pid; ctx.userZoom = ctx.zoomPid; layout(); }
+    if (seat && (e.target.closest('.tb-field') || seat.classList.contains('collapsed'))) { ctx.zoomPid = ctx.zoomPid === seat.dataset.pid ? null : seat.dataset.pid; ctx.userZoom = ctx.zoomPid; layout(); }
   });
   // the bf layer sits above the fields: route clicks on empty felt through
   el.bf.addEventListener('click', (e) => { if (e.target === el.bf) { /* nothing */ } });
   document.addEventListener('keydown', onKey);
   document.addEventListener('keyup', onKeyUp);
+  // a tap beside a raised card only puts it down: what lies under the finger isn't pressed too (a button is)
+  let puttingDown = false;
+  root.addEventListener('pointerdown', (e) => {
+    puttingDown = !!ctx.handTapped && !e.target.closest('.tb-handbar, .tb-handlayer .tb-obj');
+    if (!puttingDown) return;
+    tp.tapHand(null);
+    if (e.target.closest('button') || root.classList.contains('tb-picking')) puttingDown = false;
+  }, true);
+  root.addEventListener('click', (e) => { if (puttingDown) { puttingDown = false; e.stopPropagation(); e.preventDefault(); } }, true);
   root.addEventListener('pointerdown', (e) => { if (!e.target.closest('.tb-menu')) ui.closeMenu(); finishAll(); }, true);
 
   // ---------- settings & resize ----------

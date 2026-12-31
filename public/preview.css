@@ -347,3 +347,24 @@
 .pv-fx[data-fx-src] { cursor: default; }
 .pv-fx[data-fx-src]:hover { background: rgba(143, 211, 255, .12); }
 .pv-effects + .pv-scripting, .pv-effects + .pv-tools, .pv-effects + .pv-actions { border-top: 1px solid rgba(201, 165, 90, .18); padding-top: 8px; }
+
+/* ── a phone (preview.js sizeCardPanel, layoutPhone): one panel at a time, and whatever doesn't fit scrolls ── */
+.pv-read { display: none; }
+.pv-under[hidden], .pv-panel.pv-gone { display: none; }
+.pv-phone .pv-backdrop { background: rgba(8, 6, 4, .82); }
+.pv-phone :is(.pv-sheet > .pv-body, .pv-under, .pv-term > .pv-body) { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.pv-phone .pv-sheet > .pv-body { max-height: inherit; }
+.pv-phone .pv-sheet .pv-cardholder { flex: none; }
+.pv-phone .pv-close { width: 40px; height: 40px; font-size: 24px; opacity: 1; }
+.pv-phone .pv-sheet .pv-close { position: sticky; top: 4px; right: auto; align-self: flex-end; flex: none; margin-bottom: -4px; } /* over the card, not on it: it would hide the cost */
+.pv-phone .pv-sheet .pv-under { flex: none; overflow: visible; }
+.pv-phone .pv-card.pv-side > .pv-body { position: static; }
+.pv-phone .pv-card.pv-side .pv-close { top: 6px; right: 6px; }
+.pv-phone .pv-card.pv-side .pv-under { max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); }
+.pv-phone .pv-card.pv-side .pv-read { display: block; font: 16px/1.4 var(--pv-text); color: var(--pv-ink); }
+.pv-read h3 { margin: 0 44px 2px 0; font: 700 18px/1.2 var(--pv-display); color: #f4e6c4; }
+.pv-read-cost { white-space: nowrap; font-size: 15px; }
+.pv-read-type { color: var(--pv-muted); font-style: italic; }
+.pv-read-text p { margin: 6px 0 0; }
+.pv-read .kw { color: #ecd49a; text-decoration: underline; text-underline-offset: .2em; }
+.pv-phone :is(.pv-action, .pv-flip, .pv-related, .pv-wikibtn, .pv-seg, .pv-menu-item) { min-height: 42px; }

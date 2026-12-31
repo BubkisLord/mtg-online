@@ -10,17 +10,19 @@ export function installLayout(tp, { ctx, el, root }) {
   // ---------- layout (positions only) ----------
   function scaleUnit() {
     const r = root.getBoundingClientRect();
-    return { u: Math.min(r.width / 1920, r.height / 1080), W: r.width, H: r.height };
+    const W = r.width, H = r.height;
+    // phone sized: a layout of its own (table.css, .tb-small; upright also .tb-tall), with everything larger for its screen
+    const small = H < 560 || W < 760, tall = small && H > W;
+    const u = tall ? Math.min(W / 800, H / 1250) : small ? Math.min(W / 1500, H / 760) : Math.min(W / 1920, H / 1080);
+    return { u, W, H, small, tall };
   }
   function applyScale() {
-    const { u, W, H } = scaleUnit();
+    const { u, W, H, small, tall } = scaleUnit();
     ctx.u = u;
     // chrome (text, buttons, panels) keeps a readable floor on small screens; cards follow u exactly
-    const uc = Math.max(u, Math.min(0.8, W / 1600, H / 900));
-    // phone sized: the ladder folds to the turn number and its switches, captions go (table.css, .tb-small)
-    const small = H < 560 || W < 760;
+    const uc = small ? u : Math.max(u, Math.min(0.8, W / 1600, H / 900));
     root.classList.toggle('tb-small', small);
-    root.classList.toggle('tb-tall', small && H > W);
+    root.classList.toggle('tb-tall', tall);
     ctx.uc = uc;
     root.style.setProperty('--u', `${uc}px`);
     // text has its own unit: it shrinks less than the layout on a laptop (at most to 92% of the
@@ -31,8 +33,15 @@ export function installLayout(tp, { ctx, el, root }) {
     root.style.setProperty('--tb-card', `${u * ctx.settings.cardScale}px`);
     // the resting hand shows ~64% of each card; my battlefield ends just above it
     const handCh = 180 * u * ctx.settings.cardScale * 88 / 63;
-    ctx.handShow = 0.64;
-    const myb = Math.round(handCh * ctx.handShow + 6 * u);
+    ctx.small = small; ctx.tall = tall;
+    ctx.handShow = tall ? 0.9 : small ? 0.57 : 0.64;
+    let myb = Math.round(handCh * ctx.handShow + 6 * u);
+    if (small) {
+      root.style.setProperty('--handh', `${myb}px`);
+      root.style.setProperty('--ladb', `${el.ladder.offsetTop + el.ladder.offsetHeight + 6}px`);
+      // upright: my plate, piles and buttons lie across the screen between the hand and my battlefield
+      if (tall) myb = Math.round(H - Math.min(el.plate.offsetTop, el.piles.offsetTop) + 6);
+    }
     root.style.setProperty('--myb', `${myb}px`);
     // the midline sits where both battlefields get the same height
     let oppTop = (tp.seatEls.size > 1 ? 100 : 96) * uc;
@@ -40,7 +49,8 @@ export function installLayout(tp, { ctx, el, root }) {
     const open = [...tp.seatEls.values()].filter((s) => s.parts.plate.isConnected && !s.seat.classList.contains('collapsed'));
     if (open.length) {
       const deep = Math.max(...open.map((s) => { const pr = s.parts.plate.getBoundingClientRect(); return pr.height ? pr.bottom - s.seat.getBoundingClientRect().top : 0; }));
-      if (deep) oppTop = Math.min(...open.map((s) => s.seat.getBoundingClientRect().top)) - root.getBoundingClientRect().top + deep + 6 * uc;
+      if (small && !tall && tp.seatEls.size === 1) oppTop = 8; // sideways the opponent's plate is in the left column
+      else if (deep) oppTop = Math.min(...open.map((s) => s.seat.getBoundingClientRect().top)) - root.getBoundingClientRect().top + deep + 6 * uc;
     }
     root.style.setProperty('--opptop', `${oppTop}px`);
     root.style.setProperty('--mid', `${Math.round((H - myb + oppTop) / 2)}px`);
@@ -54,7 +64,7 @@ export function installLayout(tp, { ctx, el, root }) {
     const rootR = root.getBoundingClientRect();
     const rel = (r) => ({ x: r.left - rootR.left, y: r.top - rootR.top, w: r.width, h: r.height });
     const k = ctx.settings.cardScale;
-    const maxW = 156 * ctx.u * k, minW = 44 * ctx.u;
+    const maxW = 156 * ctx.u * k, minW = (ctx.tall && tp.seatEls.size > 3 ? 28 : 44) * ctx.u;
     const bf = ctx.state.zones.battlefield;
     // attachments that sit on someone else's permanent are laid out with their host
     const foreign = new Map();
@@ -117,13 +127,13 @@ export function installLayout(tp, { ctx, el, root }) {
     if (!ctx.state) return;
     const rootR = root.getBoundingClientRect();
     const u = ctx.u, cw = 180 * u * ctx.settings.cardScale;
-    const left = el.plate.getBoundingClientRect().right - rootR.left + 20 * ctx.uc;
-    let right = el.rail.getBoundingClientRect().left - rootR.left - 20 * ctx.uc;
+    const left = ctx.tall ? 8 : el.plate.getBoundingClientRect().right - rootR.left + 20 * ctx.uc;
+    let right = ctx.tall ? rootR.width - 8 : el.rail.getBoundingClientRect().left - rootR.left - 20 * ctx.uc;
     right = layoutFlashback(right, rootR, cw);
     const uids = handUids();
     const dragging = tp.drag.payload?.from === 'hand' ? tp.drag.payload.uid : null;
     const list = dragging && ctx.handGap != null ? uids.filter((x) => x !== dragging) : uids;
-    const geom = layoutHand(list, { left, right, bottom: rootR.height, cw, show: ctx.handShow || 0.64, hover: ctx.handHover, gapAt: ctx.handGap, dragging: !!dragging });
+    const geom = layoutHand(list, { left, right, bottom: rootR.height, cw, small: ctx.small && { W: rootR.width, H: rootR.height }, show: ctx.handShow || 0.64, hover: ctx.handHover, gapAt: ctx.handGap, dragging: !!dragging });
     ctx.handGeom = geom;
     const playable = playableSet();
     for (const pl of geom.placements) {
@@ -132,12 +142,27 @@ export function installLayout(tp, { ctx, el, root }) {
       n.style.setProperty('--cw', `${pl.cw}px`);
       n.style.transform = `translate(${pl.x.toFixed(1)}px, ${pl.y.toFixed(1)}px) rotate(${pl.rot.toFixed(2)}deg) scale(${pl.scale})`;
       n.style.zIndex = pl.z;
-      n.classList.toggle('lifted', pl.scale > 1);
+      n.classList.toggle('lifted', pl.scale > 1 || !!pl.up);
       n.classList.toggle('playable', playable.has(pl.uid));
     }
+    placeHandBar(geom, playable);
     // the drop zone covers the resting hand
     const zr = { left, right, top: rootR.height - geom.ch * (ctx.handShow || 0.64) - 10 * u };
     Object.assign(el.handZone.style, { left: `${zr.left}px`, width: `${Math.max(0, zr.right - zr.left)}px`, top: `${zr.top}px` });
+  }
+  // A card tapped with a finger stands up large, with what you can do with it over it (a second tap on it plays it too).
+  function placeHandBar(geom, playable) {
+    const up = ctx.handTapped && ctx.handTapped === ctx.handHover && geom.placements.find((p) => p.uid === ctx.handTapped);
+    el.handBar.hidden = !up;
+    if (!up) return;
+    const card = cardOf(ctx.state, ctx.state.objects[up.uid]);
+    const play = el.handBar.querySelector('[data-act="hand-play"]');
+    play.textContent = card && isLand(card) ? 'Play' : 'Cast';
+    play.classList.toggle('dim', !playable.has(up.uid));
+    play.hidden = !ctx.me || ctx.state.phase !== 'playing';
+    const W = root.getBoundingClientRect().width, w = el.handBar.offsetWidth;
+    el.handBar.style.left = `${Math.max(6, Math.min(W - w - 6, up.x + up.cw * up.scale / 2 - w / 2))}px`;
+    el.handBar.style.top = `${Math.max(4, up.top - el.handBar.offsetHeight - 6)}px`;
   }
   // Cards I can cast from my graveyard (flashback and the like) or from exile (foretold, plotted, on an adventure, "you may
   // cast it this turn"): a smoky strip just right of the hand,
@@ -148,7 +173,7 @@ export function installLayout(tp, { ctx, el, root }) {
     const gy = (ctx.me && st.zones.byPlayer?.[ctx.me]?.graveyard) || [];
     const items = [...gy.filter((u) => cast[u]?.some((f) => f.from === 'graveyard')), ...(st.zones.exile || []).filter((u) => st.objects[u] && cast[u]?.some((f) => f.from === 'exile'))];
     const key = items.map((u) => { const f = cast[u][0]; return `${u}:${f.cost}:${f.ok && f.now !== false}`; }).join('|');
-    const fw = cw; // hand size
+    const fw = ctx.small ? cw * 0.8 : cw; // hand size
     if (el.flashback._key !== key) {
       el.flashback._key = key;
       el.flashback.replaceChildren();
@@ -171,7 +196,7 @@ export function installLayout(tp, { ctx, el, root }) {
     const step = real * 1.02, ch = real * 88 / 63, w = real + step * (items.length - 1);
     Object.assign(el.flashback.style, { left: `${right - w}px`, top: `${rootR.height - ch * (ctx.handShow || 0.64)}px`, width: `${w}px`, height: `${ch}px` });
     [...el.flashback.children].forEach((n, i) => { n.style.left = `${i * step}px`; });
-    return right - w - real * 1.5; // a card and a half of gap keeps it apart from the hand
+    return right - w - real * (ctx.small ? 0.2 : 1.5); // a card and a half of gap keeps it apart from the hand
   }
   function playableSet() {
     const s = new Set();
@@ -214,6 +239,7 @@ export function installLayout(tp, { ctx, el, root }) {
     root.classList.toggle('duel', n <= 1);
     root.classList.toggle('crowd', n >= 4); // five or more players: plates give their chips a row of their own
     el.opps.dataset.n = n;
+    el.opps.style.setProperty('--n', Math.min(4, Math.max(1, n - 1)));
     el.opps.classList.toggle('has-zoom', !!ctx.zoomPid);
     for (const [pid, s] of tp.seatEls) {
       s.seat.classList.toggle('zoomed', ctx.zoomPid === pid);

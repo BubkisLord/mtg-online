@@ -1236,3 +1236,7 @@ button.friend-who:hover { background: rgba(255, 235, 200, .045); }
   .acct-form { max-width: none; }
   .mod-find { flex-wrap: wrap; } .mod-find .input { flex: 1 1 100%; }
 }
+/* a phone: "Reconnecting…" is a slim line, under an open card preview rather than over its name */
+@media (max-width: 759px), (max-height: 559px) { .banner { z-index: 55; top: 4px; padding: 5px 14px; font-size: 13px; white-space: nowrap; } }
+/* the waiting room's top bar: the invite's icon alone, so it doesn't cover the table's code */
+@media (max-width: 480px) { #copyInvite { font-size: 0; gap: 0; } #copyInvite svg { width: 16px; height: 16px; } .wait-code { font-size: 19px; letter-spacing: .12em; } }

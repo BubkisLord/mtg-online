@@ -3,6 +3,7 @@
 // the next game of a match), two more pay, order triggers, answer "always yes" and swap decks after it, one starts a Commander game against a bot, and the Tutorial and every short tutorial are played to their wins (smoke-tutorials.mjs).
 // It fails on any page error, server error or step that can't be done. Needs Playwright (`npx playwright install chromium`; the GitHub check installs it).
 //   --only tutorials    just the tutorials; or one or more of them by id: --only haste,the-stack (`tutorial` is the whole guided game)
+//   --only phone        just the Commander game against a bot, and its table on a phone
 //   --only people       just friends, invites, Find a game, reports, recovery codes and deleting an account
 //   SMOKE_SHOTS=folder  also saves a picture after each step
 import fs from 'node:fs';
@@ -22,7 +23,7 @@ import { winnableSeed } from './tutorial-player.mjs';
 
 const at = process.argv.indexOf('--only'), only = at < 0 ? null : String(process.argv[at + 1] || '').split(',').filter(Boolean);
 const tutorials = !only || only.includes('tutorials') ? TUTORIAL_IDS : only;
-if (only && (!only.length || !only.includes('people') && tutorials.some((id) => !TUTORIAL_IDS.includes(id)))) { console.error(`--only takes "people", "tutorials", or any of: ${TUTORIAL_IDS.join(', ')}`); process.exit(2); }
+if (only && (!only.length || !only.includes('people') && !only.includes('phone') && tutorials.some((id) => !TUTORIAL_IDS.includes(id)))) { console.error(`--only takes "people", "phone", "tutorials", or any of: ${TUTORIAL_IDS.join(', ')}`); process.exit(2); }
 
 let chromium;
 try { ({ chromium } = createRequire(process.env.PLAYWRIGHT_FROM || import.meta.url)('playwright')); } catch { console.error('Playwright is missing: npm install --no-save playwright && npx playwright install chromium'); process.exit(2); }
@@ -66,7 +67,9 @@ const URL = await serve(DATA, { LOGIN_LIMIT: '60', SIGNUP_LIMIT: '60', QUEUE_TIC
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined }); // CHROMIUM: use this browser, not Playwright's own
 let shown = null, n = 0;
+const phoneOnly = !!only?.includes('phone'), PHONE = ['Commander against a bot', 'the same table on a phone'];
 async function step(name, fn) {
+  if (phoneOnly && !PHONE.includes(name)) return;
   try { await fn(); console.log(`ok   ${name}`); } catch (e) { problems.push(`${name}: ${e.message.split('\n').slice(0, 4).join(' ')}`); console.log(`FAIL ${name}`); }
   if (SHOTS && shown) await shown.screenshot({ path: path.join(SHOTS, `${String(++n).padStart(2, '0')}-${name.replace(/\W+/g, '-')}.png`) }).catch(() => {});
 }
@@ -234,7 +237,7 @@ async function people(ann) {
 
 smoke: try {
   if (only?.includes('people')) { await people(await player('ann')); break smoke; }
-  if (only) { await playThemAll(); break smoke; }
+  if (only && !phoneOnly) { await playThemAll(); break smoke; }
   let ann, bob;
   await step('log in', async () => { ann = shown = await player('ann'); bob = await player('bob'); await befriend(ann, bob, ['ann', 'bob']); });
   await step('deck library', async () => { await ann.click('#decksBtn'); await ann.getByText('Smoke Duel').first().waitFor(); });
@@ -536,6 +539,61 @@ smoke: try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cat.locator('.pv-panel, .pv-layer .mtg-card').first().waitFor({ timeout: 5000 });
     await cat.keyboard.press('Escape');
+    // a real phone's page (its browser's address bar takes some of the screen), sideways and upright
+    const tap = async (x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+    const swipe = async (x, y, dx, dy) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 12; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 12, y: y + dy * i / 12 }] }); await cat.waitForTimeout(16); }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    const tapOn = async (l) => { const r = await settled(l); await tap(r.x + r.width / 2, r.y + r.height / 2); };
+    const inside = async (sel) => { // everything it matches is whole on the screen
+      const bad = await cat.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1); }).map((e) => e.className || e.textContent.slice(0, 20)), sel);
+      if (bad.length) throw new Error(`off the screen: ${bad.slice(0, 4).join('; ')}`);
+    };
+    for (const [width, height] of [[810, 320], [412, 742]]) {
+      const at = `${width}×${height}`;
+      await cat.setViewportSize({ width, height });
+      await settled(cat.locator('.tb-handlayer .tb-obj').first());
+      await platesClear(cat, `${at}, 2`);
+      await inside('.tb-plate, .tb-iconbtn, .tb-actbtn, .tb-tool, .tb-mypiles, .tb-turnchip');
+      // a finger's width of every card in hand is there to tap, clear of the plate and the buttons
+      const slim = await cat.evaluate(() => { const r = [...document.querySelectorAll('.tb-handlayer .tb-obj')].map((e) => e.getBoundingClientRect()).sort((p, q) => p.left - q.left); return Math.min(...r.slice(1).map((x, i) => x.left - r[i].left), ...r.map((x) => innerHeight - x.top)); });
+      if (slim < 40) throw new Error(`${at}: only ${Math.round(slim)}px of a card in hand can be tapped`);
+      // a tap raises a card, large; Details opens it whole, and what doesn't fit scrolls
+      const first = await settled(cat.locator('.tb-handlayer .tb-obj').first());
+      await tap(first.x + 20, first.y + 24);
+      const big = await settled(cat.locator('.tb-handlayer .tb-obj.lifted'));
+      if (big.width < 170) throw new Error(`${at}: the raised card is only ${Math.round(big.width)}px wide`);
+      await inside('.tb-handlayer .tb-obj.lifted, .tb-handbar .tb-btn');
+      if (SHOTS) await cat.screenshot({ path: path.join(SHOTS, `phone-raised-${width}.png`) });
+      await tapOn(cat.locator('[data-act="hand-read"]'));
+      await settled(cat.locator('.pv-card.pv-in .pv-cardholder'));
+      await inside('.pv-cardholder, .pv-close');
+      const stuck = await cat.evaluate(() => { const box = [...document.querySelectorAll('.pv-sheet > .pv-body, .pv-side .pv-under')].find((e) => e.scrollHeight > e.clientHeight + 1); if (!box) return [...document.querySelectorAll('.pv-under')].some((e) => e.getBoundingClientRect().bottom > innerHeight + 1); box.scrollTop = 9999; return box.scrollTop < 1 || box.querySelector('.pv-under, :scope > :last-child').getBoundingClientRect().bottom > innerHeight + 1; });
+      if (stuck) throw new Error(`${at}: the preview is cut off and doesn’t scroll`);
+      if (height > width) { // it was left at its end: a finger pulls it back up
+        const top = () => cat.evaluate(() => document.querySelector('.pv-sheet > .pv-body').scrollTop);
+        const end = await top();
+        if (end < 1) throw new Error(`${at}: nothing to scroll in the preview, so nothing was checked`);
+        await swipe(width / 2, height * 0.35, 0, 200);
+        await cat.waitForTimeout(300);
+        if (await top() >= end) throw new Error(`${at}: a finger doesn’t scroll the preview`);
+      }
+      if (SHOTS) await cat.screenshot({ path: path.join(SHOTS, `phone-preview-${width}.png`) });
+      await tapOn(cat.locator('.pv-card .pv-close'));
+      await cat.locator('.pv-card').waitFor({ state: 'detached' });
+      // a tap anywhere else puts it down
+      await tapOn(cat.locator('.tb-turnchip'));
+      await cat.locator('.tb-handbar').waitFor({ state: 'hidden' });
+    }
+    // and a tap on Play plays it
+    const held0 = cat.locator('.tb-handlayer .tb-obj'), had = await held0.count();
+    const ready = await settled(cat.locator('.tb-handlayer .tb-obj.playable').first());
+    await tap(ready.x + 20, ready.y + 24);
+    await tapOn(cat.locator('[data-act="hand-play"]'));
+    for (let i = 0; i < 40 && await held0.count() === had; i++) await cat.waitForTimeout(100);
+    if (await held0.count() !== had - 1) throw new Error('Play on a raised card didn’t play it');
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     // a short window puts the tools beside the card: a click on them keeps it open, one in the space under them closes it
     await cat.setViewportSize({ width: 1280, height: 640 });
@@ -574,6 +632,7 @@ smoke: try {
     await fits('the waiting room');
     if (await dot.locator('#startBtn').evaluate((e) => e.getBoundingClientRect().bottom > innerHeight)) throw new Error('Start is off the screen');
   });
+  if (phoneOnly) break smoke;
   let eve, fay;
   await step('pay by hand, and order triggers', async () => {
     eve = shown = await player('eve');
