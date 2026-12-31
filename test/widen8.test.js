@@ -355,7 +355,7 @@ test("Galadriel's Dismissal: one creature, or a player's all", () => {
 });
 test("Smuggler's Surprise: cards, creatures, cover", () => {
   const x = start(["Smuggler's Surprise"], { lands: 12 }), { a } = x; stack(x, a, 'Bear', 'Bolt', 'Isle', 'Giant'); const s = x.toHand(x.g, a.id, "Smuggler's Surprise"); act(x, a, { type: 'cast', uid: s, modes: [0, 1] }); const c = x.g.choices[0]; assert.deepEqual(c.options.map((o) => o.label).sort(), ['Bear', 'Giant', 'Isle']); assert.equal(c.max, 2); x.say(...c.options.filter((o) => o.label !== 'Isle').map((o) => o.value));
-  const d = x.g.choices[0]; assert.equal(d.max, 2); x.say(...d.options.filter((o) => ['Bear', 'Giant'].includes(o.label)).slice(0, 2).map((o) => o.value)); assert.deepEqual([field(x, a, 'Bear').length, field(x, a, 'Giant').length], [1, 1]);
+  const d = x.g.choices[0]; assert.equal(d.max, 2); x.say(...['Bear', 'Giant'].map((n) => d.options.find((o) => o.label === n).value)); assert.deepEqual([field(x, a, 'Bear').length, field(x, a, 'Giant').length], [1, 1]);
   x.play(a, "Smuggler's Surprise", { modes: [2] }); assert.ok(has(x, field(x, a, 'Giant')[0], 'hexproof') && has(x, field(x, a, 'Giant')[0], 'indestructible') && !has(x, field(x, a, 'Bear')[0], 'hexproof'));
 });
 test('Parting Gust: back with a counter, or gone for a Fish', () => {
@@ -404,7 +404,8 @@ test("Tergrid's Lantern: a permanent, a card, or three life", () => {
 test("Brass's Tunnel-Grinder: a new hand, three bores, and a rift that discovers", () => {
   const x = start(["Brass's Tunnel-Grinder // Tecutlan, the Searing Rift"]), { a } = x, h = hand(x, a), t = x.on(a, "Brass's Tunnel-Grinder"); x.say(...x.mine(a, 'hand').slice(0, 3)); assert.equal(hand(x, a), h + 1); x.g.turn.descended = {}; step(x, 'end'); assert.ok(!x.o(t).counters.bore); nextTurn(x); nextTurn(x); step(x, 'main1');
   x.dead(a, 'Isle'); step(x, 'end'); assert.equal(x.o(t).counters.bore, 1); nextTurn(x); nextTurn(x); step(x, 'main1'); x.o(t).counters.bore = 2; x.dead(a, 'Bear'); step(x, 'end'); assert.equal(x.g.cardName(x.o(t)), 'Tecutlan, the Searing Rift'); assert.ok(!x.o(t).counters.bore); nextTurn(x); nextTurn(x); step(x, 'main1');
-  assert.ok(manaOf(x, t).includes('R')); act(x, a, { type: 'tap', uid: t }); const k = x.toHand(x.g, a.id, 'Bear'); stack(x, a, 'Isle', 'Giant', 'Bear'); act(x, a, { type: 'cast', uid: k }); const c = x.g.choices[0]; assert.match(c.prompt, /Bear/); x.say(c.options[0].value); assert.equal(field(x, a, 'Bear').length, 2);
+  assert.ok(manaOf(x, t).includes('R')); for (const z of ['hand', 'graveyard']) for (const u of [...x.mine(a, z)]) if (x.g.cardName(x.o(u)) === 'Bear') act(x, a, { type: 'move', uid: u, to: 'library', free: true }); // any drawn or thrown away on the way
+  act(x, a, { type: 'tap', uid: t }); const k = x.toHand(x.g, a.id, 'Bear'); stack(x, a, 'Isle', 'Giant', 'Bear'); act(x, a, { type: 'cast', uid: k }); const c = x.g.choices[0]; assert.match(c.prompt, /Bear/); x.say(c.options[0].value); assert.equal(field(x, a, 'Bear').length, 2);
 });
 test("Kazuul's Fury: a creature thrown; its Cliffs come in tapped", () => {
   const x = start(["Kazuul's Fury // Kazuul's Cliffs"]), { a, b } = x, u = x.on(a, 'Giant'), was = life(x, b); x.play(a, "Kazuul's Fury", { sacrifice: u, targets: [b.id] }); assert.equal(life(x, b), was - 5); assert.equal(field(x, a, 'Giant').length, 0); land(x, a, x.toHand(x.g, a.id, "Kazuul's Fury"), { face: 1 }); assert.ok(x.o(field(x, a, "Kazuul's Cliffs")[0]).tapped);
