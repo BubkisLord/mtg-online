@@ -31,7 +31,7 @@ import { landsAreDeserts } from './zones.js';
 import { blocksOf } from './util.js';
 import { castsOf } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
-import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs, oncePerView, scriptOf, hasStatic } from './layers.js';
+import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs, oncePerView, scriptOf, hasStatic, holds } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TYPE_WORDS = ['creature', 'land', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery', 'battle'];
@@ -120,6 +120,23 @@ function landTypes(game, o, line) {
   return line;
 }
 const goadLinked = (game, o) => (o.goadLinks || []).some((l) => { const s = game.objects.get(l.src); return s?.zone === 'battlefield' && s.controller === l.pid; }); // Kang, Suspicious Captain
+// Creature (and other) types that permanents give: "Other creatures you control are Assassins in addition to their other types", and with
+// `offField` "creature spells you control and creature cards you own that aren't on the battlefield" too (Roshan). Their own filters read
+// the printed types.
+let readingSub = false;
+function givenType(game, o, w) {
+  if (readingSub || !game.zones?.battlefield || !isSubtype(w)) return false;
+  const on = o.zone === 'battlefield', key = on ? 'addSubtype' : 'offField', pid = o.zone === 'stack' ? o.controller : o.owner;
+  readingSub = true;
+  try {
+    const givers = oncePerView(game, `types:${key}`, () => game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x && !x.faceDown && hasStatic(game, x, key)).flatMap((x) => (scriptOf(game, x)?.static || [])
+      .filter((s) => s.addSubtype && s[key] && (!s.if || holds(game, s.if, x.uid, x.controller))).map((s) => ({ ...s, source: x.uid, controller: x.controller, type: s.addSubtype === 'chosen' ? x.chosenType : s.addSubtype }))));
+    return givers.some((s) => s.type === w && (on ? matches(game, s.filter, o, s) : s.controller === pid && hasType(typeLine(game, o), 'Creature')));
+  } finally { readingSub = false; }
+}
+// Is it a Goblin, wherever it is? Its own types, changeling, and what permanents give it.
+const isKind = (game, o, line, w) => hasType(line, w) || (isSubtype(w) && isChangeling(game, o, line)) || givenType(game, o, w);
+export const typeWord = (game, o, w) => isKind(game, o, typeLine(game, o), w);
 export function matches(game, filter, target, ctx = {}) {
   // "artifact or enchantment or creature.flying": whole filters, any one of them ("target artifact,
   // enchantment, or creature with flying"); '|' shares its qualifiers, ' or ' doesn't
@@ -230,6 +247,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'instantOrSorcery') { if (!hasType(line, 'Instant') && !hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'commander') { if (!o.isCommander) return false; continue; }
     if (q === 'historic') { if (!hasType(line, 'Legendary') && !hasType(line, 'Artifact') && !hasType(line, 'Saga')) return false; continue; }
+    if (q === 'withFreerunning') { if (!(game.card(o.card)?.keywords || []).some((k) => /^freerunning$/i.test(k))) return false; continue; } // Jacob Frye
     if (q === 'withX') { if (!/\{X\}/.test(game.card(o.card)?.cost || '')) return false; continue; } // "a spell with {X} in its mana cost"
     if (q === 'colorless') { if (colorsOf(game, o).length) return false; continue; }
     if (q === 'colored') { if (!colorsOf(game, o).length) return false; continue; } // "one or more colors" (All Is Dust)
@@ -283,11 +301,11 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'greatestPower') { const ps = [...game.zones.battlefield.map((u) => game.objects.get(u)), ...(game.zones.battlefield.includes(o.uid) ? [] : [...(game.leftNow?.values() || [])].map((ev) => ev.snap).filter(Boolean))].filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) < Math.max(...ps)) return false; continue; }
     if (q === 'colored') { if (!colorsOf(game, o).length && !(live(game, o).colors || []).length) return false; continue; } // "that's one or more colors"
     if (q === 'noCounters') { if (Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
-    if (/^[A-Z]\w*\//.test(q)) { if (!q.split('/').some((t) => hasType(line, t) || (isSubtype(t) && isChangeling(game, o, line)))) return false; continue; } // "Goblin or Orc"
+    if (/^[A-Z]\w*\//.test(q)) { if (!q.split('/').some((t) => isKind(game, o, line, t))) return false; continue; } // "Goblin or Orc"
     if (/^was(Plains|Island|Swamp|Mountain|Forest)$/.test(q)) { if (!hasType(line, q.slice(3))) return false; continue; } // its printed type (Conversion)
     if (BASIC_LAND.test(q) && o.zone === 'battlefield' && hasType(line, 'Land')) { if (!hasType(landTypes(game, o, line), q)) return false; continue; }
     if (q === 'Desert' && o.zone !== 'battlefield' && hasType(line, 'Land') && landsAreDeserts(game, o.owner)) continue; // Dune Chanter: land cards you own
-    if (/^[A-Z]/.test(q)) { if (!hasType(line, q) && !(isSubtype(q) && isChangeling(game, o, line))) return false; continue; }
+    if (/^[A-Z]/.test(q)) { if (!isKind(game, o, line, q)) return false; continue; }
     if (TYPE_WORDS.includes(q)) { if (!hasType(line, q)) return false; continue; }
     throw new Error(`Unknown filter word "${q}" in ${filter}`);
   }

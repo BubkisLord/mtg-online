@@ -13,7 +13,7 @@ import { byCounters, lessForAll, moreElsewhere, noncreatureSpent, yardOpen, yard
 import { borrowedMana } from './borrowed.js';
 import { castBlocked, partySize } from './abilities.js';
 import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
-import { matches, countOf, handCardFits, everyTypeFor, manaValueOf } from './targets-filter.js';
+import { matches, countOf, handCardFits, everyTypeFor, manaValueOf, typeWord } from './targets-filter.js';
 import { scriptByName } from '../cards/registry.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
@@ -207,6 +207,9 @@ export function spendOnly(extra) {
   // "…, and that spell can't be countered." (Cavern of Souls, Delighted Halfling): sandbox.js marks the spell it paid for
   const safe = /^(Spend this mana only to cast [^,]+), and that spell can't be countered\.$/.exec(String(extra || '').trim());
   if (safe) { const o = spendOnly(`${safe[1]}.`); return o && { ...o, safe: true }; }
+  // "… an Assassin spell or a spell that has freerunning, or to activate an ability of an Assassin source." (Brotherhood Headquarters)
+  const free = /^Spend this mana only to cast an? ([A-Z][a-z]+) spell or a spell that has freerunning, or to activate an ability of an? \1 source\.$/.exec(String(extra || '').trim());
+  if (free) return { alts: [[free[1]]], chosen: false, abilityOf: free[1], freerunning: true };
   const m = /^Spend this mana only to cast (?:an? )?(.+?) spells?( of the chosen type)?(?: or (?:to )?activate .+?)?\.?(?: Activate only if you control \w+ or more lands\.?)?$/.exec(String(extra || '').trim());
   if (!m) return null;
   if (/^colorless(?: [A-Z][a-z]+)?$/.test(m[1])) return { alts: [m[1].split(' ').slice(1)], chosen: false, colorless: true, ...(/ to activate an ability\.?$/.test(extra) && { abilities: true }) }; // Shrine of the Forsaken Gods, Eldrazi Temple
@@ -222,7 +225,8 @@ export function spendOk(only, spell, chosenType = null) {
   if (spell?.foretell) return !!only.foretell; // paying to foretell a card (triggers.js)
   if (only.foretellSpells) return !!spell?.hasForetell; // "…or cast spells that have foretell" (Niko Defies Destiny)
   if (!spell) return !!only.abilities; // abilities: "or to activate an ability" (Sage of the Unknowable)
-  const has = (w) => new RegExp(`\\b${w}\\b`).test(spell.type) || (spell.changeling && /\bCreature\b/.test(spell.type) && !/^(Creature|Artifact|Enchantment|Instant|Sorcery|Planeswalker|Legendary|Land)$/.test(w));
+  if (only.freerunning && spell.hasFreerunning) return true;
+  const has = (w) => new RegExp(`\\b${w}\\b`).test(spell.type) || spell.given?.(w) || (spell.changeling && /\bCreature\b/.test(spell.type) && !/^(Creature|Artifact|Enchantment|Instant|Sorcery|Planeswalker|Legendary|Land)$/.test(w));
   if (only.colorless && !spell.colorless) return false;
   if (only.mono && !(spell.colors?.length === 1 && spell.colors[0] === only.mono)) return false; // "monocolored spells of that color"
   if (only.chosen && !(chosenType && has(chosenType))) return false;
@@ -242,7 +246,7 @@ export function sourcesFor(game, sources, spell) {
   });
 }
 // What a spell is, for restricted mana: its face's type line and whether it has changeling.
-export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', hasForetell: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^foretell$/i.test(k)), colors: f?.colors || game.card(o.card)?.colors || [], colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
+export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', given: (w) => /\bCreature\b/.test(f?.type || '') && typeWord(game, o, w), hasFreerunning: (game.card(o.card)?.keywords || []).some((k) => /^freerunning$/i.test(k)), hasForetell: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^foretell$/i.test(k)), colors: f?.colors || game.card(o.card)?.colors || [], colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
 
 const NUMS = { two: 2, three: 3, four: 4, five: 5 };
 // Every way to make n mana in any combination of colours (unordered): [['W','W'], ['W','U'], …]
@@ -319,7 +323,7 @@ export function parseManaAbilities(text) {
     // "Add {C} for each charge counter on this artifact" (Everflowing Chalice), "{G} for each +1/+1
     // counter on this creature" (Gyre Sage): worked out on the battlefield
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (\S+) counter on (?:~|this \w+)$/i.exec(what))) choices = { perCounter: m2[1], sym: syms[0] };
-    if (choices) out.push({ choices, extra: m[2].trim().replace(/^Activate only as an instant\.$/, ''), ...(lifeCost && { lifeCost }), ...(millCost && { millCost: 1 }) });
+    if (choices) out.push({ choices, extra: m[2].trim().replace(/^Activate only as an instant\.$|^When you do, mill two cards\.$/, ''), ...(lifeCost && { lifeCost }), ...(millCost && { millCost: 1 }) });
   }
   // "{T}, Pay {E}: Add one mana of any color." (Aether Hub): energy is a counter you have
   if (/^\{T\}, Pay \{E\}: Add one mana of any colou?r\.$/m.test(String(text || '').replace(/ ?\([^)]*\)/g, ''))) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: 'energy' });
@@ -1072,6 +1076,11 @@ export function altCostsFor(game, pid, card, o = null) {
     const ws = staticsOf(game, pid).find((s) => s.webSlingLegends)?.webSlingLegends;
     if (ws) out.push({ alt: 'web-slinging', cost: ws, from: 'hand', ok: game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); }), why: 'you have a tapped creature to return' });
   }
+  // "Assassin spells you cast have freerunning {B}{B}." (Ezio Auditore da Firenze)
+  if (o && ['hand', 'command', 'exile'].includes(o.zone) && !/\bLand\b/.test(castFaces(card)[0]?.type || '') && !out.some((x) => x.alt === 'freerunning')) {
+    const give = staticsOf(game, pid).find((s) => s.assassinFreerunning)?.assassinFreerunning;
+    if (give && typeWord(game, o, 'Assassin')) out.push({ alt: 'freerunning', cost: give, from: 'hand', ok: !!game.turn?.assassinHit?.[pid], why: 'you dealt combat damage to a player this turn with an Assassin or commander', noX: true });
+  }
   // "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards" (Underworld Breach)
   if (o?.zone === 'graveyard' && o.owner === pid && card.cost && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'escape')) {
     const n = staticsOf(game, pid).find((s) => s.escapeAll)?.escapeAll;
@@ -1208,7 +1217,9 @@ export function castableFor(game, pid) {
     out[uid] = faces.filter((f) => !isLandType(f.type)).map((f) => {
       const mx = maxX(game, p, o, f.face, own);
       const late = o.playableBy.flash ? null : timingProblem(game, pid, game.card(o.card), f);
-      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(own || f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(own || f.cost).x > 0, permanent: isPermanentType(f.type), from: 'exile', ...exileHelp(game, p, o, f.face, mx, own) };
+      // a card in exile can be cast for its freerunning cost too (one Edward Kenway took, Jacob Frye's copy)
+      const alts = altCostsFor(game, pid, game.card(o.card), o).filter((x) => x.alt === 'freerunning').map((x) => ({ ...x, met: x.ok, ok: x.ok && maxX(game, p, o, f.face, x.cost) >= 0 }));
+      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(own || f.cost), f.face), 0, 0), ...(alts.length && { alts, normal: mx >= 0 }), ok: mx >= 0 || alts.some((x) => x.ok), now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(own || f.cost).x > 0, permanent: isPermanentType(f.type), from: 'exile', ...exileHelp(game, p, o, f.face, mx, own) };
     });
     if (!out[uid].length) delete out[uid];
   }

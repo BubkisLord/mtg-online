@@ -288,7 +288,7 @@ export function libraryEffects() { return {
     if (!ctx.answer) {
       record(game, { type: 'searchedLibrary', pid: p.id }); // "Whenever an opponent searches their library"
       const options = searchOptions(game, p.id, spec);
-      const where = Array.isArray(spec.to) ? ` (the first onto the battlefield${spec.tapped ? ' tapped' : ''}, the next into your hand)` : '';
+      const where = Array.isArray(spec.to) && spec.to.length === 3 ? ` (the first two onto the battlefield${spec.tapped ? ' tapped' : ''}, the third into your hand)` : Array.isArray(spec.to) ? ` (the first onto the battlefield${spec.tapped ? ' tapped' : ''}, the next into your hand)` : '';
       const by = searcherOf(game, p.id);
       return { wait: { pid: by, kind: 'resolve', private: true, prompt: by === p.id ? `Search your library for ${searchWords(spec)}${where}` : `You control ${p.name}'s search for ${searchWords(spec)}: what they find is exiled, and you may play it`, options, min: 0, max: Math.min(n, options.length) } };
     }

@@ -623,6 +623,7 @@ function collectNow(game, ev, memo) {
     each('selfHitsPlayer', (x, t) => x.uid === ev.uid && !!ev.player && (!t.opponent || ev.player !== x.controller)); // "Whenever ~ deals damage to a player (an opponent)" (Abyssal Specter)
     each('attachedHitsPlayer', (x, t) => x.attachedTo === ev.uid && !!ev.player && (!t.opponent || ev.player !== x.controller) && (!t.combat || !!ev.combat)); // "Whenever enchanted creature deals damage to an opponent" (Curiosity) // "Whenever ~ deals combat damage to a player or planeswalker" (Dreadhorde Butcher)
   }
+  if (ev.type === 'turnedFaceUp') { const o = game.objects.get(ev.uid); each('yoursTurnedFaceUp', (x) => x.controller === (o?.controller ?? ev.pid)); } // Roshan
   if (ev.type === 'turnedFaceUp') each('turnedFaceUp', (x) => x.uid === ev.uid);
   if (ev.type === 'combatDamageCreature') each('combatDamageCreature', (x) => x.uid === ev.source);
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
