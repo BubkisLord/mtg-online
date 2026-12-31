@@ -20,7 +20,8 @@
 // back to it (closing the panels after it). Esc closes the newest panel; clicking the dimmed board closes all.
 
 import { raise } from './top-layer.js';
-import { renderCard, symbolsHTML } from './card-frame.js';
+import { renderCard, symbolsHTML, faceOf, rulesHTML } from './card-frame.js';
+import { byTouch } from './touch.js';
 import { findTerm, TERM_PATTERN } from './glossary-data.js';
 import { wikiLinksForCard } from './wiki-data.js';
 
@@ -107,7 +108,7 @@ function enhanceCardText(cardEl) {
     kw.setAttribute('aria-label', `${kw.textContent}: open glossary`);
   }
   const nodes = [];
-  for (const box of cardEl.querySelectorAll('.cf-text')) {
+  for (const box of cardEl.querySelectorAll('.cf-text, .pv-read-text')) {
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, {
       acceptNode: (n) => (n.parentElement.closest('.kw, .flavor, .adv-head, .adv-type, .pw-cost, .saga-nums') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
     });
@@ -398,7 +399,11 @@ export async function openPreview(card, { anchor, face = 0, actions = [], from, 
   if (fx) under.prepend(fx);
   // action strip (sandbox tools from the table)
   if (p.actions.length) under.append(actionStrip(p, title));
-  if (!under.childElementCount) under.remove();
+  p.tools = under.childElementCount > 0;
+  // on a phone held sideways the whole card is too small to read, so its words stand beside it (sizeCardPanel, .pv-phone)
+  const read = document.createElement('div');
+  read.className = 'pv-read';
+  under.prepend(read);
   drawCard(p);
   return addPanel(p);
 }
@@ -578,6 +583,11 @@ function drawCard(p) {
   holder.replaceChildren(cardEl);
   enhanceCardText(cardEl);
   wireLoyaltyRows(p, cardEl);
+  const read = p.el.querySelector('.pv-read'), f = faceOf(p.card, p.face);
+  if (read) {
+    read.innerHTML = `<h3>${esc(f.name || '')}${f.cost ? ` <span class="pv-read-cost">${symbolsHTML(f.cost)}</span>` : ''}</h3><div class="pv-read-type">${esc(f.type || '')}${f.pt ? ` · ${esc(f.pt)}` : ''}</div><div class="pv-read-text">${rulesHTML(f.text || '')}</div>`;
+    enhanceCardText(read);
+  }
   if (p.flipBtn) {
     const other = p.card.faces[(p.face + 1) % p.card.faces.length]?.name || 'other face';
     p.flipBtn.querySelector('.pv-flip-label').textContent = `Flip to ${other}`;
@@ -593,21 +603,36 @@ function drawCard(p) {
 // When the tools under it would squeeze the card below a readable size, they move beside it instead
 // (a scrolling column the card's height), so the card keeps the screen's full height.
 const SIDE_W = 300, READABLE = 430;
+// A phone: the preview takes the screen. Upright the card fills the width and the panel scrolls; sideways the whole card
+// stands beside its words and tools, which scroll. (The table's own idea of a phone: table-layout.js.)
+const PHONE_M = 10;
+const onPhone = () => innerHeight < 560 || innerWidth < 760;
 function sizeCardPanel(p) {
   const under = p.el.querySelector('.pv-under');
-  p.el.classList.remove('pv-side');
+  p.el.classList.remove('pv-side', 'pv-sheet');
+  if (under) under.hidden = !p.tools;
+  if (onPhone()) {
+    const wide = innerWidth > innerHeight, room = innerHeight - 2 * PHONE_M;
+    // upright, a strip of what is under the card stays in view, so it is plain that there is more
+    const w = wide ? Math.floor(Math.min(room * 63 / 88, innerWidth * 0.45)) : Math.floor(Math.min(innerWidth - 2 * PHONE_M, 488, (room - 46 - (p.tools ? 90 : 0)) * 63 / 88));
+    const side = wide ? Math.min(380, innerWidth - 2 * PHONE_M - w - 10) : 0;
+    if (wide) under.hidden = false;
+    p.el.classList.add(wide ? 'pv-side' : 'pv-sheet');
+    p.el.style.setProperty('--pv-side-w', `${side}px`);
+    return setCardWidth(p, w, wide ? w + side + 10 : w);
+  }
   p.el.style.removeProperty('--pv-side-w');
   let w = 488;
   for (let i = 0; i < 3; i++) {
     p.el.style.setProperty('--pv-card-w', `${w}px`);
-    const extra = under ? under.offsetHeight + 10 : 0;
+    const extra = p.tools ? under.offsetHeight + 10 : 0;
     const byH = Math.floor((innerHeight - 2 * MARGIN - extra) * 63 / 88);
     const next = Math.max(240, Math.min(488, byH, innerWidth - 2 * MARGIN));
     if (next === w) break;
     w = next;
   }
   let total = w;
-  if (under?.childElementCount && w < READABLE) {
+  if (p.tools && w < READABLE) {
     const tall = Math.max(240, Math.min(488, Math.floor((innerHeight - 2 * MARGIN) * 63 / 88), innerWidth - 2 * MARGIN - SIDE_W - 10));
     if (tall > w + 24) {
       w = tall; total = w + SIDE_W + 10;
@@ -615,6 +640,9 @@ function sizeCardPanel(p) {
       p.el.style.setProperty('--pv-side-w', `${SIDE_W}px`);
     }
   }
+  setCardWidth(p, w, total);
+}
+function setCardWidth(p, w, total) {
   p.cardW = w;
   p.width = total;
   p.el.style.setProperty('--pv-card-w', `${w}px`);
@@ -660,12 +688,34 @@ export function openGlossary(term, { from, anchor } = {}) {
   return addPanel({ key, kind: 'term', el, title, width: TERM_W });
 }
 
+// On a phone one panel shows at a time, in the middle, with the one before it as a tab on its left to go back by.
+function layoutPhone(panels, vw, vh) {
+  const last = panels.length - 1, room = vh - 2 * PHONE_M;
+  panels.forEach((p, i) => {
+    const tab = i === last - 1;
+    p.el.classList.toggle('pv-folded', i < last);
+    p.el.classList.toggle('pv-gone', i < last - 1);
+    const left = last ? PHONE_M + TAB_W + 6 : PHONE_M, free = vw - left - PHONE_M;
+    const w = tab ? TAB_W : Math.min(p.width || TERM_W, free);
+    p.el.style.width = `${w}px`;
+    p.el.style.maxHeight = `${room}px`;
+    p.el.style.setProperty('--pv-row-h', `${room}px`);
+    p.el.style.left = `${tab ? PHONE_M : Math.round(left + (free - w) / 2)}px`;
+    const high = tab ? Math.min(room, 300) : Math.min(room, p.el.querySelector('.pv-body').scrollHeight || room);
+    p.el.style.top = `${Math.round((vh - high) / 2)}px`;
+  });
+  layer.el.classList.toggle('pv-has-folds', last > 0);
+}
+
 // ── Layout: left to right, folding the oldest panels into tabs when the row is too wide ─────────
 function layout() {
   if (!layer) return;
   const { panels } = layer;
   if (!panels.length) return;
   const vw = innerWidth, vh = innerHeight, avail = vw - 2 * MARGIN;
+  layer.el.classList.toggle('pv-phone', onPhone());
+  if (onPhone()) return layoutPhone(panels, vw, vh);
+  for (const p of panels) p.el.classList.remove('pv-gone');
   const widths = panels.map((p) => Math.min(p.width || TERM_W, avail));
   const rowWidth = (k) => k * (TAB_W + GAP) + widths.slice(k).reduce((a, b) => a + b, 0) + GAP * (panels.length - k - 1);
   let folded = 0;
@@ -826,6 +876,7 @@ async function showHover(owner, getCard, face, extra) {
 
 export function attachHoverPreview(element, getCard, { delay = HOVER_DELAY, face, extra = null } = {}) {
   const enter = (e) => {
+    if (byTouch()) return; // a tap sends a mouse's events after it: nothing is hovering
     // a page can hold hover previews back for a while (the table does, while aiming a blocker)
     if (isPreviewOpen() || e.buttons || element.closest('.pv-hover-off')) return;
     clearTimeout(hover.timer);

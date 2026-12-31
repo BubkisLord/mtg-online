@@ -1147,33 +1147,167 @@
 .mat-starmap { --pm-bg: radial-gradient(ellipse 80% 90% at 55% 40%, #24305c, #0b0f22 90%); --pm-edge: #b9c6ff55; --pm-art-o: .75;
   --pm-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='240' fill='%23dfe6ff' stroke='%23b9c6ff'%3E%3Cg stroke-width='.6' stroke-opacity='.45' fill='none'%3E%3Cpath d='M40 60 92 36 138 74 190 58M138 74 150 128M236 176 280 140 322 168 300 212ZM60 180 104 200'/%3E%3C/g%3E%3Cg stroke='none'%3E%3Ccircle cx='40' cy='60' r='1.8'/%3E%3Ccircle cx='92' cy='36' r='2.4'/%3E%3Ccircle cx='138' cy='74' r='1.8'/%3E%3Ccircle cx='190' cy='58' r='1.5'/%3E%3Ccircle cx='150' cy='128' r='2'/%3E%3Ccircle cx='236' cy='176' r='1.8'/%3E%3Ccircle cx='280' cy='140' r='2.5'/%3E%3Ccircle cx='322' cy='168' r='1.6'/%3E%3Ccircle cx='300' cy='212' r='2'/%3E%3Ccircle cx='60' cy='180' r='1.6'/%3E%3Ccircle cx='104' cy='200' r='2'/%3E%3Ccircle cx='220' cy='26' r='.9'/%3E%3Ccircle cx='330' cy='60' r='1'/%3E%3Ccircle cx='20' cy='130' r='.9'/%3E%3Ccircle cx='190' cy='210' r='.9'/%3E%3C/g%3E%3C/svg%3E"); }
 
-/* ---------- phone-sized screens (table.js applyScale): what can't fit goes; the turn banner still says the step ---------- */
-.tb-small { --lw: max(76px, calc(var(--u) * 158)); --rw: max(124px, calc(var(--u) * 292)); }
-.tb-small .tb-ladder { top: 8px; left: 8px; transform: none; width: calc(var(--lw) - 10px); gap: 2px; }
+/* ---------- phone-sized screens (table-layout.js applyScale) ----------
+   Sideways (.tb-small): the turn, the opponent (in a duel) and me down the left, the stack, piles and buttons down the right.
+   Upright (.tb-small.tb-tall): no side columns. From the top: the turn and the menu buttons, the opponents, the two battlefields,
+   my plate and piles, the buttons, the hand. --handh: the hand's height; --ladb: where the left column's top block ends. */
+.tb-small { --lw: 134px; --rw: 136px; }
+.tb-small .tb-ladder { top: 6px; left: 8px; transform: none; width: calc(var(--lw) - 12px); gap: 5px; }
 .tb-small .tb-ladgroup, .tb-small .tb-ladfor, .tb-small .tb-ladkey > .tb-stopdot { display: none; }
-.tb-small .tb-ladhead { padding: 0 0 4px; margin: 0; }
+.tb-small .tb-ladhead { padding: 0; margin: 0; border: 0; min-width: 0; max-width: 100%; }
 .tb-small .tb-turnno { letter-spacing: .06em; white-space: nowrap; }
-.tb-small .tb-ladkey { padding: 4px 0 0; flex-direction: column; align-items: flex-start; gap: 5px; }
-.tb-small .tb-fullctl { padding: 5px 8px; font-size: 10.5px; }
-.tb-small .tb-rail { padding: 8px 8px 10px 6px; gap: 7px; }
-.tb-small .tb-tablename, .tb-small .tb-pile-cap { display: none; }
-.tb-small .tb-railhead { justify-content: space-between; gap: 2px; }
-.tb-small .tb-railhead button { flex: 0 1 27px; min-width: 0; width: 27px; height: 27px; padding: 0; font-size: 13px; }
-.tb-small .tb-tool { min-height: 30px; }
-.tb-small .tb-actbtn { height: 44px; padding: 0 4px; }
-.tb-small .tb-act-main { white-space: nowrap; letter-spacing: .02em; }
-.tb-small .tb-tool kbd { display: none; }
-.tb-small .tb-myplate { left: 8px; bottom: 8px; }
+.tb-small .tb-whose { max-width: 100%; }
+.tb-small .tb-ladkey { padding: 0; border: 0; flex-flow: row nowrap; gap: 4px; max-width: none; width: auto; }
+.tb-small .tb-fullctl { padding: 7px 6px; font-size: 10px; }
+.tb-small .tb-rail { padding: 6px 8px 8px 6px; gap: 7px; }
+.tb-small .tb-tablename, .tb-small .tb-pile-cap, .tb-small .tb-setbtn, .tb-small .tb-fullbtn:not([hidden]) ~ .tb-wikibtn, .tb-small .tb-tool kbd { display: none; }
+.tb-small .tb-railhead { justify-content: space-between; gap: 6px; }
+.tb-small .tb-railhead button { width: 36px; height: 36px; padding: 0; font-size: 17px; }
+.tb-small .tb-wikibtn:has(~ .tb-fullbtn:not([hidden])) { display: none; }
+.tb-small .tb-tool { min-height: 34px; font-size: 12px !important; }
+.tb-small .tb-actbtn { height: 46px; padding: 0 6px; min-width: 0; }
+.tb-small .tb-act-main, .tb-small .tb-act-sub { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .02em; line-height: 1.15; }
+.tb-small .tb-act-main { font-size: 15px !important; }
+.tb-small .tb-turnchip { max-width: calc(100% - 12px); padding: 5px 12px; gap: 6px; }
+.tb-small .tb-chipwho { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tb-small .tb-sby { white-space: nowrap; }
+.tb-small .tb-sname, .tb-small .tb-sby { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* sideways the narrow column has no room for the window's words, and the big button under it is Pass already */
+.tb-small:not(.tb-tall) .tb-window :is(.tb-wtext, .tb-btn[data-act="pass"]) { display: none; }
+.tb-small .tb-wrow .tb-btn { min-height: 34px; flex: 1; }
+.tb-small .tb-wrow .tb-btn { padding-inline: 6px; letter-spacing: 0; }
+.tb-small:not(.tb-tall) .tb-window.can-counter .tb-wrow { flex-wrap: nowrap; }
+/* a tutorial's tip lies over the table until the table is touched (coach.js) */
+.tb-small .tb-coach { right: calc(var(--rw) + 8px); bottom: calc(var(--myb) + 8px); width: min(430px, calc(100% - var(--lw) - var(--rw) - 16px)); max-height: calc(100% - var(--myb) - 16px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; background: #211912; }
+.tb-small.tb-tall .tb-coach { left: 8px; right: 8px; bottom: calc(var(--myb) + 8px); width: auto; max-height: 55%; }
+.tb-small.tb-root .tb-coach.folded { left: auto; width: auto; background: none; overflow: visible; bottom: calc(var(--myb) + 6px); }
+.tb-small .tb-coach-fold { padding: 10px; }
+.tb-small .tb-coach.folded .tb-coach-pill { padding: 10px 14px; }
+.tb-small :is(.tb-coach-btn, .tb-coach-hintbtn, .tb-coach-more) { min-height: 36px; }
+/* the turn clock's line keeps its room while it has nothing to say: the players' plates are placed under it */
+.tb-small .tb-ladhead .tb-clock { display: block; min-height: 13px; }
+.tb-small .tb-ladhead .tb-clock[hidden] { visibility: hidden; }
+/* sideways the log opens over the table, not in the narrow column */
+.tb-small:not(.tb-tall) .tb-rail:has(> .tb-logbox.open) { z-index: 9; }
+.tb-small:not(.tb-tall) .tb-logbox { position: absolute; top: 48px; right: 8px; bottom: 8px; width: min(360px, 60vw); background: #1a1410; z-index: 3; }
+.tb-small .tb-logline { font-size: 14px; }
+.tb-small .tb-chatin { font-size: 16px !important; } /* an iPhone zooms in on anything smaller */
+.tb-small :is(.tb-chatsend, .tb-logclose) { width: 36px; height: 36px; }
+.tb-small .tb-emote { padding: 9px 11px; }
+.tb-small .tb-menu button { min-height: 40px; }
+.tb-small .tb-menu kbd, .tb-small .collapsed .tb-zoom { display: none; }
+.tb-root:not(.tb-small) .tb-fullbtn { display: none; }
+.tb-small .tb-toast { max-width: 96%; padding: 8px 14px; letter-spacing: .02em; }
+.tb-small .tb-pickbar { max-width: calc(100% - 12px); width: max-content; flex-wrap: wrap; justify-content: center; border-radius: 18px; padding: 8px 12px; gap: 8px; line-height: 1.25; }
+.tb-small .tb-pickbar .tb-btn, .tb-small .tb-dialog .tb-btn { min-height: 36px; font-size: 13px !important; }
+
+/* my plate */
+.tb-small .tb-myplate { left: 6px; bottom: 6px; }
+.tb-small .tb-plate.mine { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "por life" "info info" "mana mana"; gap: 4px 8px; width: calc(var(--lw) - 10px); max-width: none; padding: 7px 8px; border-radius: 14px; }
+.tb-small .tb-plate .tb-portrait { width: 28px; height: 28px; }
 .tb-small .tb-plate .tb-portrait .tb-mono { font-size: 10px; }
-.tb-tall .tb-plate .tb-portrait .tb-mono { font-size: 7px; }
-.tb-tall::after { content: 'Turn your phone sideways for a bigger table'; position: absolute; left: var(--lw); right: var(--rw); top: calc(var(--mid) + 22px); text-align: center; font: 500 12px/1.3 var(--tb-sans); color: var(--tb-muted); pointer-events: none; }
+.tb-small .tb-plate .tb-life-n { font-size: 24px; min-width: 0; }
+.tb-small .tb-plate.mine .tb-pinfo { display: flex; }
+.tb-small .tb-plate .tb-pname { font-size: 12px; min-width: 0; }
+.tb-small .tb-plate.mine .tb-mana { padding-top: 4px; gap: 2px; justify-content: space-between; }
+.tb-small.no-hands .tb-mana-pip:not(.on), .tb-small.no-hands .tb-mana:not(:has(.on)) { display: none; }
+
+/* sideways, a duel: the opponent's plate heads the left column, which leaves the height to the battlefields */
+.duel.tb-small:not(.tb-tall) .tb-seat .tb-plate { left: calc(8px - var(--lw) - var(--u) * 6); top: calc(var(--ladb, 60px) - var(--u) * 10); transform: none; width: calc(var(--lw) - 10px);
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "por life hand" "info info info" "piles piles piles"; gap: 4px 8px; padding: 6px 8px; border-radius: 14px; }
+.duel.tb-small .tb-portrait { grid-area: por; }
+.duel.tb-small .tb-life { grid-area: life; }
+.duel.tb-small .tb-pinfo { grid-area: info; }
+.duel.tb-small .tb-handbacks { grid-area: hand; height: 26px; min-width: 0; justify-self: end; }
+.duel.tb-small .tb-minipiles { grid-area: piles; padding: 0; border: 0; }
+.duel.tb-small:not(.tb-tall) .tb-seat .tb-handbacks i:nth-of-type(n+4) { display: none; }
+.duel.tb-small .tb-pile.mini { --pw: 22px; }
+
+/* upright */
+.tb-tall { --lw: 0px; --rw: 0px; --bar: 48px; }
+.tb-tall .tb-ladder { width: auto; height: 36px; flex-direction: row; align-items: center; gap: 10px; max-width: calc(100% - 140px); }
+.tb-tall .tb-ladhead { flex: 0 1 auto; }
+.tb-tall .tb-ladkey { flex: none; }
+.tb-tall .tb-rail { display: contents; }
+.tb-tall .tb-rail::before { display: none; }
+.tb-tall .tb-railhead { position: absolute; top: 6px; right: 8px; z-index: 5; }
+.tb-tall .tb-logbox { position: absolute; left: 8px; right: 8px; top: var(--bar); height: 60%; z-index: 9; background: #1a1410; }
+.tb-tall .tb-stack, .tb-tall .tb-logbox:not(.open) + .tb-stack { position: absolute; left: 8px; right: 8px; bottom: calc(var(--myb) + 4px); max-height: 42%; z-index: 5; }
+.tb-tall .tb-stack.is-empty:not(.has-window) { display: none; }
+.tb-tall .tb-stack { background: rgba(26, 20, 15, .95); }
+.tb-tall .tb-opps { top: var(--bar); height: calc(var(--mid) - var(--bar)); padding: 0 6px; gap: 6px; }
+.tb-tall .tb-seat > .tb-field { top: calc(var(--opptop) - var(--bar)); bottom: 14px; }
+.tb-tall .tb-myfield { top: calc(var(--mid) + 14px); }
+.duel.tb-tall .tb-seat .tb-plate { left: 0; right: 0; transform: none; padding: 5px 10px; border-radius: 14px; gap: 10px; }
+.duel.tb-tall .tb-pinfo { flex: 1; }
+.duel.tb-tall .tb-pile.mini { --pw: 25px; }
+.tb-tall .tb-actions { position: absolute; left: 8px; right: 8px; bottom: calc(var(--handh) + 4px); z-index: 5; flex-direction: row; gap: 6px; align-items: stretch; }
+.tb-tall .tb-tools { flex: 0 0 auto; flex-direction: row; gap: 6px; }
+.tb-tall .tb-tool { padding-inline: 12px; border-radius: 14px; }
+.tb-tall .tb-adjdmg { align-self: stretch; }
+.tb-tall .tb-actrow { flex: 1; min-width: 0; }
+.tb-tall .tb-myplate { left: 8px; bottom: calc(var(--handh) + 56px); }
+.tb-tall .tb-plate.mine { width: auto; max-width: calc(100vw - 180px); grid-template-columns: auto auto minmax(0, auto); grid-template-areas: "por life info" "mana mana mana"; padding: 6px 12px 6px 7px; }
+.tb-tall .tb-mypiles { position: absolute; right: 8px; bottom: calc(var(--handh) + 56px); z-index: 5; margin: 0; padding: 5px 8px 9px; gap: 8px; grid-template-columns: repeat(3, 30px); }
+.tb-tall .tb-mypiles.cmdr { grid-template-columns: repeat(4, 30px); gap: 6px; }
+
+/* upright, several opponents: a strip each; the one opened (tap it) takes the width, the others a row of plates above it */
+.ffa.tb-tall .tb-opps .tb-seat .tb-plate { left: 0; right: 0; top: 0; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "por life hand" "info info info"; gap: 3px 6px; padding: 5px 6px; border-radius: 12px; }
+.ffa.tb-tall .tb-opps .tb-seat .tb-portrait { width: 22px; height: 22px; }
+.ffa.tb-tall .tb-opps .tb-seat .tb-life-n { font-size: 19px; }
+.ffa.tb-tall .tb-opps .tb-seat .tb-pinfo { display: flex; align-self: stretch; }
+.ffa.tb-tall .tb-opps .tb-seat .tb-handbacks { height: 22px; min-width: 0; justify-self: end; align-self: center; }
+.ffa.tb-tall .tb-opps .tb-seat .tb-handbacks i:nth-of-type(n+2) { display: none; }
+.ffa.tb-tall .tb-opps .tb-seat:not(.zoomed) .tb-minipiles { display: none; }
+.ffa.tb-tall .tb-opps .tb-seat.zoomed .tb-plate { grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "por life info hand piles"; }
+.ffa.tb-tall .tb-opps.has-zoom { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); gap: 5px; }
+.ffa.tb-tall .tb-opps.has-zoom > .tb-seat { order: 0; width: auto; height: auto; }
+.ffa.tb-tall .tb-opps.has-zoom > .tb-seat.collapsed .tb-plate { position: relative; }
+.ffa.tb-tall .tb-opps.has-zoom > .tb-seat.zoomed { order: 1; grid-column: 1 / -1; width: auto; height: auto; }
+.tb-small .tb-zoom { opacity: 1 !important; }
+
+.ffa.tb-tall .tb-opps .tb-seat .tb-pname { justify-self: stretch; align-self: stretch; justify-content: flex-start; }
+.crowd.tb-tall .tb-seat:not(.zoomed) > .tb-field { bottom: 2px; }
+.crowd.tb-tall .tb-opps .tb-seat:not(.collapsed) .tb-plate { grid-template-areas: "por life hand" "info info info" "chips chips chips"; }
+/* sideways, several opponents: the name over everything else, as there is no width for it beside them */
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-plate { left: 4px; right: 4px; top: 4px; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "info info info hand" "por life piles piles"; gap: 2px 5px; padding: 4px 8px 6px; border-radius: 12px; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-pinfo { display: flex; flex-flow: row nowrap; align-items: center; align-self: center; gap: 6px; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-pname { flex: 1 1 auto; justify-self: stretch; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-chips { flex: 0 1 auto; flex-wrap: nowrap; padding: 0 !important; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-portrait { width: 20px; height: 20px; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-mono { font-size: 9px; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-life-n { font-size: 19px; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-handbacks { height: 20px; min-width: 0; align-self: center; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-handbacks i:nth-of-type(n+2) { display: none; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-minipiles { gap: 3px; padding-left: 5px; justify-self: end; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-pile.mini { --pw: 18px; }
+.tb-small .tb-pile.mini .tb-pile-n { padding: 2px 3px; min-width: 16px; bottom: -4px; }
+
+/* a card in hand raised by a tap: what to do with it */
+.tb-handbar { position: absolute; z-index: 9; display: flex; gap: 8px; }
+.tb-handbar[hidden] { display: none; }
+.tb-handbar .tb-btn { min-height: 44px; padding: 0 20px; font-size: 15px !important; box-shadow: 0 6px 18px rgba(0, 0, 0, .6); }
+.tb-handbar .tb-btn:not(.primary) { background: #2a2018; }
+.tb-handbar .tb-btn.dim { filter: grayscale(.8) brightness(.75); }
+@media (hover: none) { .tb-myfield.is-empty::after { content: 'Your battlefield · tap a card in your hand to play it' !important; white-space: normal !important; width: 90%; text-align: center; line-height: 1.3 !important; } }
+
+/* dialogs, sheets and the opening hand */
+.tb-small :is(.tb-sheet-foot, .tb-btn) kbd { display: none; }
+.tb-small .tb-sheet-panel { max-width: calc(100vw - 16px); max-height: calc(100% - 12px); padding: 12px; gap: 10px; }
+.tb-small .tb-sheet-panel.wide { min-width: min(560px, calc(100vw - 16px)); }
+.tb-tall .tb-sheet-head { flex-wrap: wrap; gap: 4px 12px; }
+.tb-small .tb-dialog { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow: auto; }
+.tb-tall .tb-dialog.has-card { flex-direction: column; align-items: center; }
+.tb-small .tb-mull-inner { gap: 12px; }
+.tb-tall .tb-mull-inner { gap: 20px; }
+.tb-small .tb-mull-title { font-size: 26px; margin: 4px 0; }
+.tb-small .tb-mull-cards { gap: 8px; flex-wrap: wrap; padding: 0 8px; }
+.tb-small .tb-mull-players { flex-wrap: wrap; justify-content: center; }
 
 /* a finger on a card drags it or reads it (hold: long-press.js), never scrolls the page or selects its text */
 .tb-root { touch-action: manipulation; -webkit-touch-callout: none; }
 .tb-root .tb-obj, .tb-root .tb-pile { touch-action: none; }
 .tb-small .tb-mono-s { font-size: 0; } /* too small for initials: the colour is enough beside the name */
 .tb-small .tb-mull-foot kbd { display: none; }
-.tb-small .tb-mull-foot > * { min-height: 38px; padding-inline: 20px; }
+.tb-small .tb-mull-foot > * { min-height: 44px; padding-inline: 20px; }
 .tb-small .tb-choice { flex-direction: column; align-items: stretch; }
-.tb-small .tb-ladkey { max-width: none; }
-.tb-small .tb-fullctl { padding: 5px 6px; }

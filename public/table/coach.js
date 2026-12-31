@@ -8,20 +8,29 @@
 // step count, and "Got it" on the steps that only explain; its place is kept per game code.
 import { h, esc, store, ICON } from './util.js';
 import { coachTip } from './coach-data.js';
+import { touchWords } from '../touch.js';
 import { markLessonDone } from '../lesson-data.js';
 import { newProgress, saveProgress, markTutorialGameDone } from '../guide-data.js';
 
 const FOLD_KEY = 'mtg.coach.folded';
-const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const rich = (s) => esc(touchWords(s)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 
 export function mountCoach(root) {
   let el = null;
   let lastId = null;
   let hintFor = null;
   let folded = !!store.get(FOLD_KEY, false);
+  let tucked = false; // a phone: the tip covers the table, so touching the table folds it, until there is something new to read
   let prog = null, progCode = null; // the Tutorial game's progress (guide-data.js)
   let last = { state: null, me: null };
   const leave = () => root.dispatchEvent(new CustomEvent('table:leave', { bubbles: true }));
+
+  const onTouchTable = (e) => {
+    if (!el || el.hidden || folded || tucked || !root.classList.contains('tb-small') || el.contains(e.target)) return;
+    tucked = true;
+    el.classList.add('folded');
+  };
+  root.addEventListener('pointerdown', onTouchTable, true);
 
   function build() {
     el = h('aside.tb-coach', { role: 'status', 'aria-live': 'polite' },
@@ -103,7 +112,7 @@ export function mountCoach(root) {
   }
 
   function setFolded(v) {
-    folded = v;
+    folded = v; tucked = false;
     store.set(FOLD_KEY, v);
     el?.classList.toggle('folded', v);
     if (last.state) { lastId = null; update(last.state, last.me); }
@@ -117,7 +126,8 @@ export function mountCoach(root) {
     if (prog && prog.done.size + prog.shown.size !== before) keep();
     if (!state?.practice || !me) { el?.remove(); el = null; lastId = null; hintFor = null; glow(null); return; }
     if (!el) build();
-    el.classList.toggle('folded', folded);
+    if (tucked && tip && tip.id !== lastId && (tip.guide || tip.end || (tip.lesson && tip.lesson.state !== 'playing'))) tucked = false;
+    el.classList.toggle('folded', folded || tucked);
     el.hidden = !tip;
     glow(tip?.target);
     if (!tip || tip.id === lastId) return;
@@ -134,6 +144,6 @@ export function mountCoach(root) {
     el.classList.add('fresh');
   }
 
-  function destroy() { glow(null); el?.remove(); el = null; }
+  function destroy() { root.removeEventListener('pointerdown', onTouchTable, true); glow(null); el?.remove(); el = null; }
   return { update, destroy };
 }
