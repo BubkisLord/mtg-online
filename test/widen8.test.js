@@ -165,7 +165,9 @@ test('Case of the Locked Hothouse: solved at seven lands, then the top of the li
   const x = start(['Case of the Locked Hothouse'], { lands: 6 }), { a } = x, k = x.on(a, 'Case of the Locked Hothouse'); for (const n of ['Isle', 'Bog']) land(x, a, x.toHand(x.g, a.id, n)); for (const n of ['Isle', 'Bog']) kill(x, a, field(x, a, n)[0]); // a land more a turn
   nextTurn(x); assert.ok(!x.o(k).solved); x.on(a, 'Isle'); myTurn(x, a); assert.ok(!x.o(k).solved); stack(x, a, 'Bear', 'Bolt', 'Isle'); assert.ok(!face(x, a, x.mine(a, 'library')[0]));
   myTurn(x, a); assert.ok(x.o(k).solved); stack(x, a, 'Bear', 'Bolt'); const u = x.mine(a, 'library')[0]; assert.ok(face(x, a, u).ok); act(x, a, { type: 'cast', uid: u }); assert.equal(field(x, a, 'Bear').length, 1);
-  assert.ok(!face(x, a, x.mine(a, 'library')[0])); stack(x, a, 'Isle'); land(x, a, x.mine(a, 'library')[0]); assert.equal(field(x, a, 'Isle').length, 2);
+  assert.ok(!face(x, a, x.mine(a, 'library')[0]));
+  act(x, a, { type: 'move', uid: cardIn(x, a, 'graveyard', 'Isle'), to: 'library' }); stack(x, a, 'Isle'); // the others may all have been drawn
+  land(x, a, x.mine(a, 'library')[0]); assert.equal(field(x, a, 'Isle').length, 2);
 });
 test('Cultivator Colossus: lands from hand, a card for each', () => {
   const x = start(['Cultivator Colossus']), { a } = x; for (const u of [...x.mine(a, 'hand')]) act(x, a, { type: 'move', uid: u, to: 'library' }); const [p, q] = [x.toHand(x.g, a.id, 'Isle'), x.toHand(x.g, a.id, 'Bog')]; stack(x, a, 'Bolt', 'Bolt');
