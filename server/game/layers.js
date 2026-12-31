@@ -371,7 +371,8 @@ function compute(game, o) {
   // the Archetypes: "… lose flying and can't have or gain flying"
   for (const s of statics) if (s.strip && matches(game, s.filter, o, s)) for (const k of s.strip) keywords.delete(k);
   // "Enchanted creature is an Insect artifact creature … and loses all other … card types" (Darksteel Mutation): { setType }
-  for (const s of statics) if (s.setType && matches(game, s.filter, o, s)) { const sub = c.type.split(/\s*—\s*/)[1]; c.type = sub ? `${s.setType} — ${sub}` : s.setType; c.creature = isCreatureType(s.setType); }
+  for (const s of statics) if (s.setName && matches(game, s.filter, o, s)) c.name = s.setName; // Witness Protection
+  for (const s of statics) if (s.setType && matches(game, s.filter, o, s)) { const sub = c.type.split(/\s*—\s*/)[1]; const sup = s.keepSupertypes ? /^(?:(?:Legendary|Snow|Basic|World) )*/.exec(c.type)[0] : ''; c.type = `${sup}${s.setType}${sub ? ` — ${sub}` : ''}`; c.creature = isCreatureType(s.setType); }
   for (const s of statics) if (s.setSubtype && matches(game, s.filter, o, s)) c.type = `${c.type.split(/\s*—\s*/)[0]} — ${s.setSubtype}`;
   if (o.temp?.creature && !c.creature && statics.some((s) => s.setType && matches(game, s.filter, o, s))) { c.creature = true; c.type = c.type.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' '); } // crewed after it became a Vehicle
   for (const s of statics) if (s.setColors && matches(game, s.filter, o, s)) c.colors = [...s.setColors]; // "is a green Elk creature" (Kenrith's Transformation)
@@ -386,6 +387,7 @@ function compute(game, o) {
     n += cda.plus || 0; // "1 plus the number of lands you control"
     p = n; if (!cda.powerOnly) t = n; else if (t == null) t = 0;
   }
+  if (!o.temp?.pt && t != null) for (const s of statics) if (s.baseToughness != null && matches(game, s.filter, o, s)) t = s.baseToughness; // Maha
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
   add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …
   // hone counters: "Each hone counter on an Equipment grants +1/+0 to equipped creature"

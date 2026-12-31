@@ -28,6 +28,7 @@ import { widen4Chosen } from './effects-widen4.js';
 import { anyColorPips, sacOk, equipAnyTime } from './effects-widen6.js';
 import { again7, stateTriggers, anyColorHere } from './effects-widen7.js';
 import { widen8Triggers } from './effects-widen8.js';
+import { widen11Triggers, unlockDoor } from './effects-widen11.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -664,6 +665,7 @@ function collectNow(game, ev, memo) {
   preconTriggers(game, ev, { each, out }); // effects-precon.js
   precon2Triggers(game, ev, { each, out, add, field, triggersOf }); // effects-precon2.js
   widen8Triggers(game, ev, { each });
+  widen11Triggers(game, ev, { each });
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
   laneCTriggers(game, ev, { each }); // one-off deck cards (effects-lanec.js)
   // Conditions on the trigger itself (Mulldrifter's evoke sacrifice, "if you control an artifact").
@@ -1274,7 +1276,7 @@ export function lifeCostOf(game, p, def) {
 
 // Mana for an ability, with discounts (Fervent Champion's equip discount).
 function abilityManaCost(game, o, def, targets) {
-  const cost = anyColorPips(game, o.controller ?? o.owner, blackByLife(game, o.controller ?? o.owner, printedManaCost(game, o, def, targets)), anyColorHere(game, o)), c = def.chosenColorOnly && o.chosenColor;
+  const cost = anyColorPips(game, o.controller ?? o.owner, blackByLife(game, o.controller ?? o.owner, printedManaCost(game, o, def, targets)), !!def.anyMana || anyColorHere(game, o)), c = def.chosenColorOnly && o.chosenColor;
   if (c && cost.generic) { cost.pips.push(...parseCost(`{${c}}`.repeat(cost.generic)).pips); cost.generic = 0; } // "Spend only mana of the chosen color to activate this ability." (Throne of Eldraine)
   return cost;
 }
@@ -1340,7 +1342,7 @@ export function freeEquip(game, pid) {
 // What a "Tap N untapped … you control" cost may tap: tokens and noncreatures first, so the creatures stay free.
 function tapCandidates(game, pid, o, def, c = parseAbilityCost(def.cost)) {
   return game.zones.battlefield.map((u) => game.objects.get(u))
-    .filter((x) => !x.tapped && !(c.tap && x.uid === o.uid) && matches(game, def.tapCost.filter, x, { controller: pid, source: o.uid }))
+    .filter((x) => !!x.tapped === !!def.tapCost.untap && !(c.tap && x.uid === o.uid) && matches(game, def.tapCost.filter, x, { controller: pid, source: o.uid }))
     .sort((x, y) => (characteristics(game, x).creature ? 1 : 0) - (characteristics(game, y).creature ? 1 : 0) || (y.token ? 1 : 0) - (x.token ? 1 : 0));
 }
 
@@ -1388,11 +1390,11 @@ export function activate(game, p, a) {
   // "Tap two untapped artifacts you control": the ones named (a.tapFor), else the first that fit, tokens first
   let tapFor = null;
   if (ab.def.tapCost) {
-    const { filter, n } = ab.def.tapCost;
-    const fits = (x) => !!x && x.zone === 'battlefield' && !x.tapped && !(c.tap && x.uid === o.uid) && matches(game, filter, x, { controller: p.id, source: o.uid });
+    const { filter, n, untap = false } = ab.def.tapCost; // untap: "Untap a tapped creature you control" (Halo Fountain)
+    const fits = (x) => !!x && x.zone === 'battlefield' && !!x.tapped === untap && !(c.tap && x.uid === o.uid) && matches(game, filter, x, { controller: p.id, source: o.uid });
     const named = [...new Set([].concat(a.tapFor ?? a.tapWith ?? []))].map((u) => game.objects.get(u));
     tapFor = named.length ? named : tapCandidates(game, p.id, o, ab.def, c).slice(0, n);
-    if (tapFor.length !== n || !tapFor.every(fits)) throw new GameError(`${name}: tap ${n} untapped ${filter.split('.')[0]}${n > 1 ? 's' : ''} you control`);
+    if (tapFor.length !== n || !tapFor.every(fits)) throw new GameError(`${name}: ${untap ? 'untap' : 'tap'} ${n} ${untap ? 'tapped' : 'untapped'} ${filter.split('.')[0]}${n > 1 ? 's' : ''} you control`);
   }
   // Crew N: the untapped creatures named, other than this, with total power N or more
   let crew = null;
@@ -1426,10 +1428,14 @@ export function activate(game, p, a) {
     water = named.length ? { tapped: named, payment: waterPay(cost, opts, named) } : waterHelp(game, cost, opts, can);
     if (named.length > (cost.generic || 0) + (cost.x || 0) * x) throw new GameError('That is more than it takes to waterbend this');
   }
-  const payment = water ? water.payment : ab.def.waterbend ? null : solve(cost, { pool: poolFor(game, p, null, 0, o), sources, life: p.life, x });
+  // a land about to become a creature isn't tapped for its own ability when something else can pay (Mutavault)
+  const others = a.pay == null && (ab.def.do || []).some((e) => e.animate && e.to === 'self') ? sources.filter((s) => s.uid !== o.uid) : sources;
+  const payWith = (from) => solve(cost, { pool: poolFor(game, p, null, 0, o), sources: from, life: p.life, x });
+  const payment = water ? water.payment : ab.def.waterbend ? null : payWith(others) || (others !== sources ? payWith(sources) : null);
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)}${a.pay != null ? ' from the sources you picked' : ''})`);
   applyPayment(game, p, payment);
   if (water) { for (const u of water.tapped) game.objects.get(u).tapped = true; noteBend(game, p.id, 'water'); }
+  if (ab.def.unlock != null) { unlockDoor(game, p, o, ab.def.unlock); return; } // a Room's locked door: a special action
   if (ab.def.dredge) { // dredge: chosen ahead of the draw it replaces (zones.js drawCards)
     p.dredge = o.uid;
     game.emit('note', { text: `${p.name} will dredge ${game.cardName(o)} instead of their next draw.` }, { by: p.id });
@@ -1474,7 +1480,7 @@ export function activate(game, p, a) {
     for (let n = ab.def.removeCounters.n; n > 0; n--) { const k = Object.keys(o.counters).filter((x) => o.counters[x] > 0).sort((x, y) => (x === '+1/+1') - (y === '+1/+1'))[0]; if (!k) break; o.counters[k] -= 1; if (!o.counters[k]) delete o.counters[k]; }
   } else if (ab.def.removeCounters) { const { kind } = ab.def.removeCounters, n = ab.def.removeCounters.n === 'all' ? (o.counters?.[kind] || 0) : ab.def.removeCounters.n; countersRemoved = n; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
-  for (const x of tapFor || []) x.tapped = true;
+  for (const x of tapFor || []) if (ab.def.tapCost.untap) untapOne(game, x); else x.tapped = true;
   o.activatedTurn = game.turn?.number;
   if (/^Boast\b/.test(ab.def.text || '')) o.boasted = { turn: game.turn?.number, n: o.boasted?.turn === game.turn?.number ? o.boasted.n + 1 : 1 };
   if (ab.def.timesPerTurn) { const k = ab.def.text, t = game.turn?.number; const u = (o.uses ||= {}); u[k] = u[k]?.turn === t ? { turn: t, n: u[k].n + 1 } : { turn: t, n: 1 }; } // "Activate no more than twice each turn"
@@ -1550,11 +1556,11 @@ export function abilitiesFor(game, pid) {
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid && discardFits(game, ab.def, game.objects.get(u))) : null;
       const tapWith = ab.def.tapCost ? game.zones.battlefield.filter((u) => !(parseAbilityCost(ab.def.cost).tap && u === o.uid) && matches(game, ab.def.tapCost.filter, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
-      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? (ab.def.counterFrom ? `no ${ab.def.counterFrom} counter to remove` : ab.def.bounceCost ? 'nothing to return' : ab.def.exileCost ? 'no creature to exile' : 'nothing to sacrifice') : null) || (hand && hand.length < (ab.def.discardN || 1) ? (ab.def.discardN > 1 ? 'too few cards to discard' : 'no card to discard') : null) || (ab.def.discardMvTarget && !sameMvPair(game, pid) ? 'no spell with the mana value of a card in your hand' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
+      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? (ab.def.counterFrom ? `no ${ab.def.counterFrom} counter to remove` : ab.def.bounceCost ? 'nothing to return' : ab.def.exileCost ? 'no creature to exile' : 'nothing to sacrifice') : null) || (hand && hand.length < (ab.def.discardN || 1) ? (ab.def.discardN > 1 ? 'too few cards to discard' : 'no card to discard') : null) || (ab.def.discardMvTarget && !sameMvPair(game, pid) ? 'no spell with the mana value of a card in your hand' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough ${ab.def.tapCost.untap ? 'tapped' : 'untapped'} ${ab.def.tapCost.filter.split('.')[0]}s to ${ab.def.tapCost.untap ? 'untap' : 'tap'}` : null);
       if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
       const yardXCost = ab.def.exileGraveCost?.n === 'X';
       if (yardXCost) maxX = graveCostCards(game, pid, ab.def, o).length;
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...(((cost.x && !ab.def.xIsTargetMv) || ab.def.loyaltyX || xFodder || yardXCost) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }), ...(ab.def.exileCost && { exile: true }), ...(ab.def.counterFrom && { counterFrom: ab.def.counterFrom }) }), ...(ab.def.discardMvTarget && { sameMv: true }), ...(hand && { discard: hand, ...(ab.def.discardN > 1 && { discardN: ab.def.discardN }) }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...(((cost.x && !ab.def.xIsTargetMv) || ab.def.loyaltyX || xFodder || yardXCost) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }), ...(ab.def.exileCost && { exile: true }), ...(ab.def.counterFrom && { counterFrom: ab.def.counterFrom }) }), ...(ab.def.discardMvTarget && { sameMv: true }), ...(hand && { discard: hand, ...(ab.def.discardN > 1 && { discardN: ab.def.discardN }) }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith, ...(ab.def.tapCost.untap && { untap: true }) } }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, (characteristics(game, x).power || 0) + crewBonusOf(game, x)) })) } }) };
     });
   }
