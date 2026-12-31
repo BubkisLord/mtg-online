@@ -340,6 +340,8 @@ test('Breach the Multiverse: one from each graveyard, all Phyrexians', () => {
 test('Tainted Pact: on until you take one, or a second copy of a name', () => {
   const x = start(['Tainted Pact', 'Study']);
   const uid = x.toHand(x.g, x.a.id, 'Tainted Pact'), two = x.toHand(x.g, x.a.id, 'Tainted Pact');
+  // the opening hand may hold the cards the library needs: back they go
+  for (const u of x.mine(x.a, 'hand').filter((v) => ['Bear', 'Study'].includes(x.g.cardName(x.o(v))))) x.g.act(x.a.id, { type: 'move', uid: u, to: 'library', free: true });
   stack(x, x.a, 'Study', 'Bear', 'Bear', 'Study', 'Bear');
   const h = hand(x, x.a);
   act(x, x.a, { type: 'cast', uid });
