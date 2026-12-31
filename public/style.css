@@ -824,6 +824,9 @@ dialog.dlg.off-dlg { width: min(1040px, 100vw - 32px); }
 .auto-meter { display: grid; gap: 8px; }
 .auto-meter .bar { width: 100%; height: 6px; }
 .auto-meter p { font: 13px/1.35 var(--font-ui); color: var(--text-2); }
+/* the cards in "Request automation" */
+.by-hand-list.ask-list { grid-template-columns: minmax(0, 1fr); max-height: min(320px, 45vh); font: 14px/1.35 var(--font-ui); }
+.by-hand-list.ask-list > li { grid-template-columns: minmax(0, 1fr) auto; padding: 4px 0; align-items: center; }
 /* the cards a deck plays by hand, under the automation meter */
 .by-hand { margin-top: 10px; font: 13px/1.35 var(--font-ui); color: var(--text-2); }
 .by-hand summary { cursor: pointer; color: var(--text-1, inherit); }

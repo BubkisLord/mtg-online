@@ -4,6 +4,7 @@
 //   openMenu(button, items, { label, icon, onPick })   shows it: tap or click, arrow keys, Esc
 
 // me: { player, host }. A deck that isn't yours can be cloned into your decks and exported; the host may delete anyone's.
+// deck.byHand: how many of its cards the table can't play by itself; deck.requested: this player has asked for them.
 export function deckActions(deck, { player = null, host = false } = {}) {
   const mine = !!player && !!deck.mine;
   return [
@@ -11,6 +12,7 @@ export function deckActions(deck, { player = null, host = false } = {}) {
     mine && { id: 'customise', label: 'Customise', icon: 'wand' },
     player && { id: 'clone', label: 'Clone', icon: 'copy' },
     { id: 'export', label: 'Export', icon: 'download' },
+    player && deck.byHand > 0 && (deck.requested ? { id: 'automate', label: 'Automation requested', icon: 'check' } : { id: 'automate', label: 'Request automation', icon: 'gear' }),
     player && (mine || host) && { id: 'delete', label: 'Delete', icon: 'trash', danger: true },
   ].filter(Boolean);
 }

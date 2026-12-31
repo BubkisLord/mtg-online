@@ -31,10 +31,11 @@ import zlib from 'node:zlib';
 import { readReplay, replayInfo, replayPart, replayOpen, hasReplay } from './replays.js';
 
 const simLimit = rateLimiter(10, 3600000); // 200 games each, on the server's processor
+const requestLimit = rateLimiter(20, 60000);
 const MAX_DECKS = 300; // per player
 const matUploads = rateLimiter(30, 60000); // playmat and card back pictures: each is redrawn, which takes the server a moment
 
-export function makeApi({ getDb, auth, games, anyoneHere, sight, social, accounts, socialApi, refreshCards, reloadSets, onReview, onPlaymat, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
+export function makeApi({ cardRequests, getDb, auth, games, anyoneHere, sight, social, accounts, socialApi, refreshCards, reloadSets, onReview, onPlaymat, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
   // Decks and custom sets are seen by their owner and the owner's friends (tables.js); the host can open any by id.
   const seesDeck = (who, d) => sight.seesOwned(who.player?.id, d.owner);
@@ -45,7 +46,7 @@ export function makeApi({ getDb, auth, games, anyoneHere, sight, social, account
 function deckForClient(d, who) {
     const nameOf = (ref) => db.get(ref)?.name || ref;
     const mode = d.format === 'commander' ? MODES.commander : MODES['1v1'];
-    return { ...d, mine: d.owner === who.player?.id, check: checkDeck(d, mode, db), text: exportDeckText(d, nameOf), played: playsOf(d.id), approval: approvalFor(d, db, who.player?.id) };
+    return { ...d, mine: d.owner === who.player?.id, check: checkDeck(d, mode, db), text: exportDeckText(d, nameOf), played: playsOf(d.id), requested: cardRequests.inDeck(d, db), approval: approvalFor(d, db, who.player?.id) };
   }
   
   // What the library and the waiting room show for each deck without opening it: colour identity,
@@ -145,7 +146,7 @@ function deckForClient(d, who) {
       const owned = me ? readCollection(me).cards : {};
       const have = Object.keys(owned).length ? (d) => { const o = ownedOf(d, owned, (ref) => db.get(ref)); return { owned: { have: o.have, total: o.total } }; } : () => ({});
       const shown = listDeckObjects().filter((d) => seesDeck(who, d)).map((d) => ({ d, approval: approvalFor(d, db, me) })).filter(({ d, approval }) => approval?.status !== 'draft' || !me || d.owner === me || (!d.owner && who.host)); // a draft is its owner's alone
-      return json(res, 200, shown.map(({ d, approval }) => ({ ...librarySummary(d), ...(approval && { approval }), ...have(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0 })));
+      return json(res, 200, shown.map(({ d, approval }) => ({ ...librarySummary(d), ...(approval && { approval }), ...have(d), ...cardRequests.stateOf(d, db, me), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0 })));
     }
     if (req.method === 'GET' && id === 'most-played') { // ?limit=20&bots=1&mode=commander: decks ranked by plays
       const q = url.searchParams;
@@ -205,6 +206,13 @@ function deckForClient(d, who) {
       const { id: _id, owner: _o, version: _v, updatedAt: _u, ...rest } = deck;
       const copy = saveDeck({ ...rest, name, version: 1, source: 'built', tags: (deck.tags || []).filter((t) => t !== 'baseline' && t !== 'precon'), meta: { ...(deck.meta || {}), copiedFrom: deck.id } }, { owner: me });
       return json(res, 201, deckForClient(copy, who));
+    }
+    if (req.method === 'POST' && sub === 'automate') { // "Request automation": its cards played by hand are next (card-requests.js)
+      if (!requestLimit.allow(me)) throw new HttpError(429, 'That is a lot of requests: wait a minute');
+      const r = cardRequests.add(deck, db, me);
+      if (!r.cards.length) throw new HttpError(400, 'Every card in this deck runs by itself already');
+      if (r.added) console.log(`Automation requested by ${who.player.name}: ${r.added} new card${r.added === 1 ? '' : 's'} on the list (npm run card-requests)`);
+      return json(res, 200, r);
     }
     if (req.method === 'GET') return json(res, 200, deckForClient(deck, who));
     if (req.method === 'PUT' && sub === 'cosmetics') return json(res, 200, deckForClient(saveCosmetics(id, await readBody(req), { owner: me }), who));

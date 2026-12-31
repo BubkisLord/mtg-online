@@ -515,6 +515,16 @@ smoke: try {
       }
     }, ['Smoke Captain', 'Mountain', 'Smoke Riddle'].map((n) => db.named(n).id));
     await cat.reload();
+    // Request automation: the riddle goes on the list, and the menu says so
+    await cat.click('#decksBtn');
+    const riddles = cat.locator('.deck-cell', { hasText: 'Cat Riddles' }).locator('.deck-dots');
+    await riddles.click(); await cat.locator('.menu [data-act=automate]', { hasText: 'Request automation' }).click();
+    await cat.locator('.ask-list li', { hasText: 'Smoke Riddle' }).waitFor();
+    if (SHOTS) await cat.screenshot({ path: path.join(SHOTS, 'request-automation.png') });
+    await cat.click('#askGo'); await cat.getByText('1 card is on the list to automate next').waitFor();
+    await riddles.click(); await cat.locator('.menu [data-act=automate]', { hasText: 'Automation requested' }).click();
+    await cat.locator('.ask-list li', { hasText: 'Next up' }).waitFor(); await cat.locator('dialog button[data-close]', { hasText: 'Close' }).click();
+    await cat.reload();
     await button(cat, 'Create game').click();
     await cat.click('[data-mode=commander]');
     await cat.locator('.deck-row:enabled', { hasText: 'Cat Riddles' }).waitFor();

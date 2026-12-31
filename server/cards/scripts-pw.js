@@ -273,10 +273,10 @@ export const PW_SCRIPTS = {
   'Jiang Yanggu, Wildcrafter': { status: 'full', static: [{ grantMana: 'any', filter: 'creature.you.plusCounter' }], activated: [
     L(-1, '−1: Put a +1/+1 counter on target creature.', { target: 'creature', do: [{ addCounter: 1 }] }),
   ] },
-  'Sorin Markov': { status: 'partial', activated: [
+  'Sorin Markov': { status: 'full', activated: [
     L(2, '+2: Sorin Markov deals 2 damage to any target and you gain 2 life.', { target: 'any', do: [{ damage: 2 }, { gainLife: 2 }] }),
     L(-3, '−3: Target opponent’s life total becomes 10.', { target: 'opponent', do: [{ lifeBecomes: 10 }] }),
-    // −7 "You control target player during that player's next turn": by hand (HANDOFF-planeswalkers.md)
+    L(-7, '−7: You control target player during that player’s next turn.', { target: 'player', do: [{ controlNextTurn: true }] }),
   ] },
   'Ajani Steadfast': { status: 'full', activated: [
     L(1, '+1: Until end of turn, up to one target creature gets +1/+1 and gains first strike, vigilance, and lifelink.', { target: 'creature', upTo: 1, do: [{ pump: [1, 1] }, { grantKeyword: 'first strike' }, { grantKeyword: 'vigilance' }, { grantKeyword: 'lifelink' }] }),

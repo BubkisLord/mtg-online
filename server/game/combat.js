@@ -591,6 +591,7 @@ function applyDamage(game, p, next, { mode, first }) {
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;
     }
     // "Whenever ~ deals combat damage to a player"; and the monarch passes to whoever hit them
+    for (const d of next.dealers || []) { const x = game.objects.get(d.uid); if (x && d.n > 0) x.everDealt = true; } // "hasn't dealt damage yet"
     for (const d of next.dealers || []) record(game, { type: 'combatDamageDealt', uid: d.uid, controller: d.controller, n: d.n });
     // a creature dealt damage to a player or planeswalker (Vraska, Swarm's Eminence; her Assassin)
     for (const h of next.hits || []) record(game, { type: 'creatureHits', ...h, combat: true });
@@ -829,6 +830,8 @@ function declareAttackers(game, p) {
   for (const o of atk) if (!hasKeyword(game, o, 'vigilance')) o.tapped = true;
   for (const o of atk) { o.temp.attacked = true; o.temp.attacks = (o.temp.attacks || 0) + 1; delete o.temp.becameBlocked; } // "creatures that attacked this turn", "for the first time each turn"
   for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, ...(o.attackPerm && { defenderPerm: o.attackPerm }), controller: o.controller });
+  // "if they were attacked this turn by an Assassin you controlled" (Ramses)
+  if (game.turn) for (const o of atk) if (!o.attackPerm && /\bAssassin\b/.test(characteristics(game, o).type)) ((game.turn.assassinAt ||= {})[o.attacking] ||= []).push(o.controller);
   if (game.turn) game.turn.attackedWith = (game.turn.attackedWith || 0) + atk.length;
   // "the number of opponents you attacked this turn" (Battlefront): the players themselves, not their planeswalkers
   if (game.turn) (game.turn.attackedPlayers ||= {})[p.id] = [...new Set([...(game.turn.attackedPlayers[p.id] || []), ...atk.filter((o) => !o.attackPerm).map((o) => o.attacking)])];

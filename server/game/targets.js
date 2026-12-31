@@ -75,6 +75,10 @@ export function legalTargets(game, src, part, controller = src.controller) {
     for (const p of game.players) for (const uid of game.zones.byPlayer[p.id]?.graveyard || []) if (ok(game.objects.get(uid))) out.push(uid);
     return out;
   }
+  if (kind === 'exiled') { // "target creature card in exile with a memory counter on it" (The Animus)
+    for (const uid of game.zones.exile || []) if (matches(game, filter, game.objects.get(uid), ctx)) out.push(uid);
+    return out;
+  }
   if (['any', 'player', 'opponent'].includes(kind) || kind.split('|').some((k) => k === 'player' || k === 'opponent')) { // 'player|planeswalker'
     const players = [...game.players].sort((a, b) => (a.id === controller) - (b.id === controller));
     for (const p of players) if (ok(p.id)) out.push(p.id);

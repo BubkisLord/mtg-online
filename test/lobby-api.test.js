@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildIndex, paths } from '../server/scryfall/index.js';
+import { scriptStatus } from '../server/cards/status.js';
 import { oracleFixture, tempDir, fixtureDb, signUp, freePort } from './helpers.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -115,4 +116,19 @@ test('a named player with no games has an empty record; an unknown id is 404', a
   const r = await (await call('/api/profile/bo', BO)).json();
   assert.equal(r.games, 0); assert.equal(r.name, 'Bo'); assert.deepEqual(r.recent, []);
   assert.equal((await call('/api/profile/nobody', BO)).status, 404);
+});
+
+test('any player who sees a deck can ask for its cards to be automated; one that runs by itself has nothing to ask for', async () => {
+  const byHand = db.cards ? [...(db.cards.values?.() || db.cards)].find((c) => scriptStatus(c) !== 'full' && !c.custom) : null;
+  assert.ok(byHand, 'the fixture has a card played by hand');
+  const made = await (await call('/api/decks', ANN, { method: 'POST', body: { name: 'By hand', format: 'constructed', main: [{ card: byHand.id, qty: 1 }, { card: ref('Mountain'), qty: 59 }] } })).json();
+  const row = async () => (await (await call('/api/decks', ANN)).json()).find((d) => d.id === made.id);
+  assert.deepEqual([(await row()).byHand, (await row()).requested], [1, false]);
+  const r = await call(`/api/decks/${made.id}/automate`, ANN, { method: 'POST' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { cards: [byHand.name], added: 1 });
+  assert.equal((await row()).requested, true);
+  assert.deepEqual((await (await call(`/api/decks/${made.id}`, ANN)).json()).requested, [byHand.id]);
+  assert.equal((await call(`/api/decks/${made.id}/automate`, BO, { method: 'POST' })).status, 404, 'not a friend: they can’t see it');
+  assert.equal((await call('/api/decks/baseline-burn/automate', BO, { method: 'POST' })).status, 400);
 });

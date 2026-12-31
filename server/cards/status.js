@@ -30,6 +30,12 @@ export function byHandCards(deck, db, { sideboard = false } = {}) {
   return [...new Set(ids)].map((id) => db.get(id)).filter((c) => scriptStatus(c) !== 'full').map((c) => c?.name || 'an unknown card');
 }
 
+// The same as cards of the index, each once.
+export function byHandCardsOf(deck, db, { sideboard = false } = {}) {
+  const ids = [...(deck.main || []), ...(sideboard ? deck.sideboard || [] : [])].map((e) => e.card).concat(deck.commander || [], deck.partner || []);
+  return [...new Set(ids)].map((id) => db.get(id)).filter((c) => c && scriptStatus(c) !== 'full');
+}
+
 // For the card preview: how much runs, whether the drafter read it from the text, and the lines the
 // table still does by hand (when the drafter knows them).
 export function scriptInfo(card) {

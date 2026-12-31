@@ -48,6 +48,7 @@ import { widen8Effects, hostSafe, noteRed } from './effects-widen8.js';
 import { widen9Effects } from './effects-widen9.js';
 import { widen10Effects } from './effects-widen10.js';
 import { widen11Effects, barricaded, graced } from './effects-widen11.js';
+import { assassinEffects } from './effects-assassins.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
@@ -281,6 +282,7 @@ export function searchBlocked(game, pid) {
 function noteDealt(game, src, n) {
   if (!src) return;
   const turn = game.turn?.number ?? 0;
+  if (n > 0) src.everDealt = true; // "as long as ~ hasn't dealt damage yet"
   src.dealt = src.dealt?.turn === turn ? { turn, n: src.dealt.n + n } : { turn, n };
   // noncombat damage, for "whenever that creature deals damage this turn" (Niko Aris +1) and "Whenever this creature deals
   // damage, you gain that much life" (triggers.js dealsDamage)
@@ -472,6 +474,7 @@ Object.assign(EFFECTS, widen9Effects());
 Object.assign(EFFECTS, widen10Effects());
 Object.assign(EFFECTS, widen11Effects());
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
+Object.assign(EFFECTS, assassinEffects()); // Ezio's Brotherhood (effects-assassins.js)
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)
 Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)
