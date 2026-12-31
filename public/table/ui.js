@@ -2,6 +2,7 @@
 import { h, esc, clamp, cardOf } from './util.js';
 import { renderCard, symbolsHTML } from '../card-frame.js';
 import { cardEl } from './cards.js';
+import { touchWords } from '../touch.js';
 
 export function makeUI(ctx) {
   const layer = h('div.tb-ui');
@@ -268,7 +269,7 @@ export function makeUI(ctx) {
   // click a permanent on the battlefield
   function pickTarget(prompt, filter, cb) {
     cancelPick();
-    const bar = h('div.tb-pickbar', {}, h('span', { text: prompt }), h('button.tb-btn.ghost', { type: 'button', text: 'Cancel', on: { click: () => cancelPick() } }));
+    const bar = h('div.tb-pickbar', {}, h('span', { text: touchWords(prompt) }), h('button.tb-btn.ghost', { type: 'button', text: 'Cancel', on: { click: () => cancelPick() } }));
     layer.append(bar);
     ctx.root.classList.add('tb-picking');
     const onClick = (e) => {
@@ -288,7 +289,7 @@ export function makeUI(ctx) {
     return new Promise((resolve) => {
       const chosen = new Set();
       const ok = h('button.tb-btn.primary', { type: 'button', text: okLabel, on: { click: () => { const out = [...chosen]; finish(); resolve(out); } } });
-      const bar = h('div.tb-pickbar', {}, h('span', { text: prompt }), ok, h('button.tb-btn.ghost', { type: 'button', text: 'Cancel', on: { click: () => cancelPick() } }));
+      const bar = h('div.tb-pickbar', {}, h('span', { text: touchWords(prompt) }), ok, h('button.tb-btn.ghost', { type: 'button', text: 'Cancel', on: { click: () => cancelPick() } }));
       const mark = () => { for (const n of ctx.root.querySelectorAll('.tb-obj.tb-picked')) if (!chosen.has(n.dataset.uid)) n.classList.remove('tb-picked'); for (const u of chosen) ctx.nodes?.get(u)?.classList.add('tb-picked'); ok.textContent = chosen.size ? `${okLabel} (${chosen.size})` : okLabel; };
       const onClick = (e) => {
         const node = e.target.closest('.tb-obj[data-uid]');
@@ -346,7 +347,7 @@ export function makeUI(ctx) {
       const extraBtns = extras.map((x) => h('button.tb-btn.small', { type: 'button', text: x.label, on: { click: () => end([x.value]) } }));
       const list = h('button.tb-btn.small.ghost', { type: 'button', text: 'List', title: 'Choose from a list instead', on: { click: () => { const keep = [...chosen]; finish(); pickList(prompt, [...options, ...extras], { min, max, okLabel, sub, selected: keep }).then(resolve); } } });
       const stop = h('button.tb-btn.small.ghost', { type: 'button', text: 'Cancel', on: { click: () => end(null) } });
-      const bar = h('div.tb-pickbar.tb-choosebar', {}, h('span.tb-pickprompt', { text: prompt }), ...(single ? [] : [count]), ...offBtns, ...extraBtns, ...(single ? [] : [ok]), list, ...(cancel ? [stop] : []));
+      const bar = h('div.tb-pickbar.tb-choosebar', {}, h('span.tb-pickprompt', { text: touchWords(prompt) }), ...(single ? [] : [count]), ...offBtns, ...extraBtns, ...(single ? [] : [ok]), list, ...(cancel ? [stop] : []));
       if (sub) bar.title = sub;
       function toggle(v) {
         if (!values.has(v)) return;
@@ -458,6 +459,7 @@ export function makeUI(ctx) {
   // Short notices, one above the other and clear of the turn banner; the same one twice shows once.
   let notices = null;
   function toast(text, { ms = 2600, kind = '' } = {}) {
+    text = touchWords(text);
     if (!notices?.isConnected) layer.append(notices = h('div.tb-toasts'));
     for (const old of [...notices.children]) if (old.textContent === text) old.remove();
     while (notices.children.length > 2) notices.firstChild.remove();

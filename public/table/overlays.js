@@ -4,6 +4,7 @@ import { renderCard } from '../card-frame.js';
 import { withTokenArt } from '../token-art.js';
 import { h, esc, cardOf, cardName, playerColour, initials, plural, ICON, tokenCard, clamp } from './util.js';
 import { cardEl } from './cards.js';
+import { touchWords } from '../touch.js';
 import { moveObj, noHands } from './actions.js';
 import { nextLesson } from '../lesson-data.js';
 
@@ -65,7 +66,7 @@ function makeOverlays(ctx) {
     const label = { graveyard: 'Graveyard', exile: 'Exile', command: 'Command zone' }[zone] || zone;
     const panel = h('div.tb-sheet-panel', {},
       h('header.tb-sheet-head', {}, h('h3', {}, h('span.tb-seatdot', { style: { '--seat': playerColour(ctx.state, pid) } }), `${label}`, h('span.tb-sheet-sub', { text: ` · ${owner?.id === ctx.me ? 'yours' : owner?.name || ''} · ${plural(uids.length, 'card')}` })),
-        h('span.tb-sheet-hint', { text: pid === ctx.me && ctx.state.options?.sandbox !== false ? 'Drag a card out to move it · right-click for tools' : zone === 'graveyard' || zone === 'exile' ? 'Right-click to read a card, or play it' : 'Right-click to read a card' }),
+        h('span.tb-sheet-hint', { text: touchWords(pid === ctx.me && ctx.state.options?.sandbox !== false ? 'Drag a card out to move it · right-click for tools' : zone === 'graveyard' || zone === 'exile' ? 'Right-click to read a card, or play it' : 'Right-click to read a card') }),
         h('button.tb-iconbtn', { type: 'button', html: ICON.close, 'aria-label': 'Close', on: { click: closePile } })));
     const grid = h('div.tb-sheet-grid');
     if (!uids.length) grid.append(h('div.tb-empty', { text: 'Empty' }));
@@ -124,7 +125,7 @@ function makeOverlays(ctx) {
           : m === 'surveil' ? 'Click a card to put it into your graveyard (or back). Drag to reorder: the left of “Top” is the top.'
             : m === 'arrange' ? 'Drag to reorder: the left is the top of your library.'
             : `Only you can see these. Drag cards between the rows: the left of “Top” is the top of ${whose}.`;
-    const panel = h(`div.tb-sheet-panel.wide.tb-peek-${m}`, {}, h('header.tb-sheet-head', {}, h('h3', { text: title }), h('span.tb-sheet-hint', { text: hint })));
+    const panel = h(`div.tb-sheet-panel.wide.tb-peek-${m}`, {}, h('header.tb-sheet-head', {}, h('h3', { text: title }), h('span.tb-sheet-hint', { text: touchWords(hint) })));
     const cw = U(m === 'search' ? 132 : 168) * ctx.settings.cardScale;
     const row = (name, label, uids, cls = '') => {
       const r = h(`div.tb-peekrow${cls}`, { dataset: { drop: 'peek', row: name } }, h('div.tb-peekrow-label', {}, h('b', { text: label }), h('span', { text: uids.length ? '' : 'drop here' })));
@@ -224,7 +225,9 @@ function makeOverlays(ctx) {
       {}, h('div.tb-mull-kicker', {}, fp && !n && stage === 'decide' && h('i.tb-mull-coin'), h('span', { text: fp ? [fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, whyFirst(ctx, fp)].filter(Boolean).join(' · ') : 'Opening hand' })),
       h('h2.tb-mull-title', { text: stage === 'decide' ? (n ? `Mulligan ${n}` : 'Your opening hand') : stage === 'bottom' ? `Put ${plural(me.toBottom, 'card')} on the bottom` : 'Hand kept' }),
       h('p.tb-mull-sub', { text: stage === 'decide' ? (n ? `Keeping means putting ${plural(bottomCount, 'card')} on the bottom.${free && n === 1 ? ' Your first mulligan is free.' : ''}` : free ? 'Commander: your first mulligan is free.' : 'Keep these seven, or shuffle and draw a new seven.') : stage === 'bottom' ? `Click ${me.toBottom === 1 ? 'the card' : 'cards'} to send to the bottom, in order.` : 'Waiting for the others to decide…' }));
-    const cw = clamp((innerWidth - U(240)) / Math.max(7, hand.length) - U(14), U(120), U(224)) * ctx.settings.cardScale;
+    // a phone held upright: four to a row; sideways: as many as fit, no taller than the space between the title and the buttons
+    const cw = ctx.tall ? Math.min(150, (innerWidth - 24) / 4 - 8) : ctx.small ? Math.min((innerWidth - 24) / Math.max(7, hand.length) - 8, (innerHeight - 150) * 63 / 88)
+      : clamp((innerWidth - U(240)) / Math.max(7, hand.length) - U(14), U(120), U(224)) * ctx.settings.cardScale;
     const row = h('div.tb-mull-cards');
     hand.forEach((uid, i) => {
       const o = st.objects[uid];

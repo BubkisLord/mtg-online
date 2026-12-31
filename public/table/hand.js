@@ -17,10 +17,10 @@ export function orderedHand(ctx, uids) {
 export function saveHandOrder(ctx, uids) { store.set(handOrderKey(ctx), uids); }
 
 // geometry: area = { left, right, bottom } in px; returns placements per uid
-export function layoutHand(uids, { left, right, bottom, cw, show = 0.64, hover, gapAt, dragging }) {
+export function layoutHand(uids, { left, right, bottom, cw, show = 0.64, hover, gapAt, dragging, small = null }) {
   const ch = cw * 88 / 63;
   const n = uids.length + (gapAt != null ? 1 : 0);
-  const maxAng = Math.min(12, 1.6 * (n - 1));
+  const maxAng = Math.min(small ? 5 : 12, 1.6 * (n - 1)); // a phone has no room for a wide arc
   // the end cards lean outwards: keep their top corners inside the area too
   const lean = Math.sin(maxAng * Math.PI / 180) * ch * 0.92; // rotation pivots on the bottom edge, below the screen
   left += lean; right -= lean;
@@ -29,7 +29,8 @@ export function layoutHand(uids, { left, right, bottom, cw, show = 0.64, hover, 
   const total = cw + step * (n - 1);
   const x0 = left + (avail - total) / 2;
   const restTop = bottom - ch * show;
-  const lift = 1.36;
+  // on a phone the raised card is big enough to read: most of the screen's height sideways, half its width upright (small: { W, H })
+  const lift = small ? Math.max(1.36, Math.min((small.H - 64) * 63 / 88, small.W * 0.56, 300) / cw) : 1.36;
   const out = [];
   let slot = 0;
   const hi = hover == null ? -1 : uids.indexOf(hover);
@@ -43,8 +44,14 @@ export function layoutHand(uids, { left, right, bottom, cw, show = 0.64, hover, 
     if (hi >= 0 && !dragging) {
       if (i === hi) {
         scale = lift; rot = 0; z = 200;
+        if (small) { // redrawn at its size, not stretched: its text stays sharp
+          const w = cw * lift, top = bottom - w * 88 / 63 - 8;
+          out.push({ uid, x: Math.max(6, Math.min(small.W - w - 6, x + (cw - w) / 2)), y: top, top, rot: 0, scale: 1, z, cw: w, up: true });
+          slot++;
+          return;
+        }
         y = bottom - ch - 8; // transform origin is the bottom edge, so the scaled card grows upwards
-      } else {
+      } else if (!small) {
         const d = i - hi;
         const spread = Math.max(0, (cw * lift - step) / 2 + cw * 0.06);
         x += Math.sign(d) * spread * Math.max(0, 1 - (Math.abs(d) - 1) * 0.3);
