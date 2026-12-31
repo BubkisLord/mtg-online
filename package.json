@@ -17,6 +17,7 @@
     "backup": "node scripts/backup.mjs",
     "report": "node scripts/report.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "load-test": "node scripts/load-test.mjs",
     "bot-games": "node scripts/bot-games.mjs",
     "win-rate": "node scripts/win-rate.mjs"
   },

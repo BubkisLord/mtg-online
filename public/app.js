@@ -1,7 +1,7 @@
 // The app shell: login state, the socket, screen switching, the tavern, the waiting room, and
 // mounting the game table (table/table.js) when a game starts. Decks live in decks.js, player
 // settings and the small shared UI helpers in settings.js.
-import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSettingsChange } from './settings.js';
+import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, setHost, getSettings, onSettingsChange } from './settings.js';
 import { forgetCustom, initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
 import { initOfficial, openOfficial } from './official.js';
 import { initStats, openStats } from './stats.js';
@@ -12,6 +12,7 @@ import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
 import { LESSONS, lessonsDone } from './lesson-data.js';
 import { tutorialGameDone } from './guide-data.js';
 import { setCustomTerms } from './glossary-data.js';
+import { initPeople, refreshPeople, openPlayer, pickPlayer, inviteFriends, invited, onQueued, offQueue, requeue, recoveryNudge } from './people.js';
 import { installLongPress } from './long-press.js';
 
 const $ = (id) => document.getElementById(id);
@@ -71,7 +72,7 @@ function show(name) {
     if (on) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
   }
   document.title = name === 'waiting' && state ? `Table ${state.code} · MTG Online` : name === 'lobby' ? 'MTG Online' : `${TITLES[name]} · MTG Online`;
-  if (name === 'lobby') { refreshOpenGames(); loadRecord(); renderLearn(); }
+  if (name === 'lobby') { refreshPeople(); refreshOpenGames(); loadRecord(); renderLearn(); }
 }
 
 // ---------------------------------------------------------------- seats remembered per game (reconnects)
@@ -91,7 +92,7 @@ function connect() {
     everConnected = true; retry = 0;
     banner(null); window.Sound?.setOnline?.(true);
     const code = new URLSearchParams(location.search).get('game') || sessionStorage.getItem('mtg.game');
-    if (code) { wantRoom = true; send({ type: 'join', code, token: seats()[code]?.token }); }
+    if (code) { wantRoom = true; send({ type: 'join', code, token: seats()[code]?.token }); } else requeue();
   };
   ws.onclose = () => {
     window.Sound?.setOnline?.(false);
@@ -124,6 +125,16 @@ function connect() {
       toast(msg.type === 'kicked' ? 'The host removed you from that table' : 'That table has closed');
     } else if (msg.type === 'reviews') { // a deck was sent for review or answered, or a custom card changed
       reviewsChanged(msg.deck); if (!msg.deck) refreshDecks().catch(() => {});
+    } else if (msg.type === 'friends') { // a request, an answer, or a friend's setting changed
+      friendsChanged();
+    } else if (msg.type === 'queued') { onQueued(msg);
+    } else if (msg.type === 'unqueued') { offQueue();
+    } else if (msg.type === 'matched') {
+      offQueue(); toast('Found a game!', 'ok'); window.Sound?.alert?.('turn');
+      for (const d of document.querySelectorAll('dialog[open]')) d.close();
+    } else if (msg.type === 'invited') { invited(msg);
+    } else if (msg.type === 'inviteSent') {
+      toast(msg.online ? 'Invited' : 'They’re offline: the table is on their list if they log in', 'ok');
     } else if (msg.type === 'reported') {
       toast('Report saved on the host’s PC. Thanks!', 'ok');
     } else if (msg.type === 'error') {
@@ -135,6 +146,12 @@ function connect() {
 function send(m) { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); else toast('Not connected to the server yet', 'error'); }
 const act = (action) => send({ type: 'action', action });
 const join = (code, extra = {}) => send({ type: 'join', code, token: seats()[code]?.token, ...extra });
+
+async function friendsChanged() {
+  refreshPeople(); refreshOpenGames();
+  try { ME.players = (await api('/api/me')).players; } catch { return; }
+  refreshDecks().catch(() => {});
+}
 
 function leaveLocal() {
   teardownTable();
@@ -189,7 +206,7 @@ function ensureTable() {
       const mod = await import('./table/table.js');
       if (tableFor !== key) return null;
       root.innerHTML = '';
-      t = mod.mountTable(root, { me, send: (action) => send({ type: 'action', action }), preview: pv, onLeave: leaveTable, onReport: (note) => send({ type: 'report', note }), onReplay: watchReplay, settings: { getSettings, onSettingsChange, openSettings } });
+      t = mod.mountTable(root, { me, send: (action) => send({ type: 'action', action }), preview: pv, onLeave: leaveTable, onReport: (note) => send({ type: 'report', note }), onPlayers: ME.player ? () => pickPlayer(state) : null, onReplay: watchReplay, settings: { getSettings, onSettingsChange, openSettings } });
     } catch (e) {
       console.warn('The table could not be loaded:', e);
       t = fallbackTable(root, e);
@@ -287,19 +304,20 @@ async function refreshOpenGames() {
   const rank = (g) => (seatedAt(g) ? 0 : g.phase === 'lobby' ? 1 : 2);
   const list = lastGames.slice().sort((x, y) => rank(x) - rank(y));
   if (!list.length) {
-    box.innerHTML = `<div class="empty">${icon('table')}<span>No open tables right now.<br>Create one, then share its code.</span></div>`;
+    box.innerHTML = `<div class="empty">${icon('table')}<span>No open tables right now.<br>Create one, or find a game.</span></div>`;
   } else {
     box.innerHTML = list.map((g) => {
       const mine = seatedAt(g);
       const lobby = g.phase === 'lobby';
-      const full = g.players.length >= (STATIC?.modes[g.mode]?.maxPlayers || 4);
+      const full = g.players.length >= (g.seats || STATIC?.modes[g.mode]?.maxPlayers || 4);
+      const why = { friend: 'Friend', invited: 'Invited' }[g.why];
       const canJoin = lobby && !full && ME.player;
       const label = mine ? 'Return' : canJoin ? 'Join' : 'Watch';
       const what = `${label} table ${g.code}`;
       return `<div class="table-row${mine ? ' mine' : ''}">
         <span class="table-code">${esc(g.code)}</span>
         <div class="table-meta">
-          <div class="line1"><span class="tag ${lobby ? 'ok' : 'brass'}">${phaseLabel(g.phase)}</span><span class="mode">${esc(modeName(g.mode))}</span>${mine ? '<span class="you-dot" title="You have a seat here"><i class="dot"></i><span>Your seat</span></span>' : ''}${!mine && full && lobby ? '<span class="muted">· Full</span>' : ''}</div>
+          <div class="line1"><span class="tag ${lobby ? 'ok' : 'brass'}">${phaseLabel(g.phase)}</span><span class="mode">${esc(modeName(g.mode))}</span>${mine ? '<span class="you-dot" title="You have a seat here"><i class="dot"></i><span>Your seat</span></span>' : ''}${why ? `<span class="tag brass">${why}</span>` : ''}${g.visibility === 'private' ? `<span class="tbl-lock" title="Private table">${icon('lock')}</span>` : ''}${!mine && full && lobby ? '<span class="muted">· Full</span>' : ''}</div>
           <div class="line2"><span class="stack-av">${g.players.map((n) => avatar(n, { cls: 'sm' })).join('')}</span><span class="names">${esc(nameList(g.players))}</span></div>
         </div>
         <button class="btn ${label === 'Watch' ? '' : 'primary'} sm" data-join="${esc(g.code)}" data-watch="${label === 'Watch' ? 1 : ''}" aria-label="${esc(what)}">${label === 'Watch' ? icon('eye') : ''}${label}</button>
@@ -520,6 +538,9 @@ function setupWaiting() {
   };
   $('copyInvite').innerHTML = `${icon('copy')}Copy invite`;
   $('copyInvite').onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
+  $('inviteFriends').innerHTML = `${icon('users')}<span class="lbl">Invite friends</span>`;
+  $('inviteFriends').ariaLabel = 'Invite friends';
+  $('inviteFriends').onclick = () => inviteFriends();
   $('randomDeck').innerHTML = `${icon('dice')}Random`;
   $('randomDeck').onclick = () => {
     const list = legalDecks().filter((d) => d.id !== mine()?.deck);
@@ -643,7 +664,7 @@ function renderWaiting() {
       ${p.id === me ? '<span class="tag brass you-tag">You</span>' : ''}
       ${match ? `<span class="tag brass match-wins" title="Games won in this match">${match.wins[p.id] || 0}</span>` : ''}
       ${host && p.id !== me ? `<button class="icon-btn kick" data-kick="${esc(p.id)}" title="Remove ${esc(p.name)} from the table" aria-label="Remove ${esc(p.name)}">${icon('x')}</button>` : ''}
-      ${avatar(p.name, { cls: 'lg', dot: p.connected ? 'on' : 'away', key: p.account || p.name })}
+      ${p.account && p.id !== me && ME.player ? `<button type="button" class="seat-face" data-player="${esc(p.account)}" title="Add, block or report ${esc(p.name)}" aria-label="${esc(p.name)}: add, block or report">` : ''}${avatar(p.name, { cls: 'lg', dot: p.connected ? 'on' : 'away', key: p.account || p.name })}${p.account && p.id !== me && ME.player ? '</button>' : ''}
       <div class="seat-name">${p.id === (state.host ?? state.players[0]?.id) ? `<span title="Host">${icon('crown')}</span>` : ''}<span>${esc(p.name)}</span></div>
       ${p.bot ? '<span class="tag bot-tag" title="Played by the server: lands, creatures, attacks, blocks and counters">Bot</span>' : ''}
       ${p.bot && host && !match
@@ -662,6 +683,7 @@ function renderWaiting() {
   $('seats').style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))${canAdd ? ' 88px' : ''}`;
   $('seats').innerHTML = seatsHtml.join('');
   for (const b of $('seats').querySelectorAll('[data-copy-invite]')) b.onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
+  for (const b of $('seats').querySelectorAll('[data-player]')) b.onclick = () => openPlayer(b.dataset.player, state.players.find((x) => x.account === b.dataset.player)?.name || b.dataset.player, { code: state.code });
   for (const b of $('seats').querySelectorAll('[data-add-bot]')) b.onclick = () => send({ type: 'addBot' });
   for (const b of $('seats').querySelectorAll('[data-add-seat]')) b.onclick = () => send({ type: 'option', key: 'seats', value: n + 1 });
   for (const b of $('seats').querySelectorAll('[data-remove-seat]')) b.onclick = () => send({ type: 'option', key: 'seats', value: n - 1 });
@@ -687,7 +709,9 @@ function renderWaiting() {
     if (howto) { $('modeHowto').dataset.wiki = howto[0]; $('modeHowto').textContent = howto[1]; }
     for (const b of $('modeCards').querySelectorAll('[data-mode]')) b.onclick = () => { if (b.dataset.mode !== o.mode) send({ type: 'option', key: 'mode', value: b.dataset.mode }); };
     const dis = host && !match ? '' : 'disabled';
-    $('houseRules').innerHTML = `${m.maxPlayers === 2 ? `
+    $('houseRules').innerHTML = `
+      <div class="rule-row"><span class="t">Public table</span>${sw('visibility', o.visibility === 'public', dis)}<span class="d">On: everyone sees it under Open tables and can join. Off: only people with the code or link, and friends you invite${host ? '' : ' (or the host lets in)'}.</span></div>
+      ${m.maxPlayers === 2 ? `
       <div class="rule-row"><span class="t">Best of three</span>${sw('bestOf', o.bestOf === 3, dis)}<span class="d">First to two wins. Sideboard between games; the loser chooses who plays first.</span></div>` : ''}
       <div class="rule-row"><span class="t">Response window</span><span class="val num" id="rwVal">${o.responseWindow} s</span>
         <input class="range" type="range" min="2" max="8" step="1" value="${o.responseWindow}" id="rwRange" ${dis} aria-label="Response window in seconds">
@@ -701,7 +725,7 @@ function renderWaiting() {
     fill();
     rw.oninput = () => { $('rwVal').textContent = `${rw.value} s`; fill(); };
     rw.onchange = () => send({ type: 'option', key: 'responseWindow', value: Number(rw.value) });
-    for (const c of $('houseRules').querySelectorAll('input[data-opt]')) c.onchange = () => send({ type: 'option', key: c.dataset.opt, value: c.dataset.opt === 'bestOf' ? (c.checked ? 3 : 1) : c.dataset.opt === 'triggerWindows' ? (c.checked ? 'always' : 'canRespond') : c.checked });
+    for (const c of $('houseRules').querySelectorAll('input[data-opt]')) c.onchange = () => send({ type: 'option', key: c.dataset.opt, value: c.dataset.opt === 'visibility' ? (c.checked ? 'public' : 'private') : c.dataset.opt === 'bestOf' ? (c.checked ? 3 : 1) : c.dataset.opt === 'triggerWindows' ? (c.checked ? 'always' : 'canRespond') : c.checked });
   }
 
   document.querySelector('.deck-pick').classList.toggle('in-match', !!match);
@@ -914,12 +938,15 @@ async function loadPreviewHandlers() {
   try {
     ME = await api('/api/me');
     STATIC = await api('/api/static');
+    setHost(ME.host);
   } catch (e) {
     if (e.message !== 'Logged out') { document.body.insertAdjacentHTML('beforeend', `<div class="banner">${esc(e.message)}</div>`); }
     return;
   }
   setupTavern();
   setupWaiting();
+  initPeople({ api, toast, askConfirm, send, join: (code) => { wantRoom = true; join(code); }, ME, getDecks, modes: () => STATIC.modes, state: () => state, openStats });
+  recoveryNudge();
   initDecks({ openReviews, ai: !!STATIC.ai, api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
   initOfficial({ api, toast, show, ME, openLibrary, openBuilder, refreshDecks, cardData, hoverCard, hideHover });
   initStats({ api, show, ME, modeName, getPreview: () => preview, watch: watchReplay });

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { buildIndex, paths } from '../server/scryfall/index.js';
 import { outcomesOf, applyOutcome } from '../server/profiles-store.js';
-import { oracleFixture, tempDir, signUp, freePort } from './helpers.js';
+import { oracleFixture, tempDir, signUp, befriend, freePort } from './helpers.js';
 
 const PORT = await freePort(), BASE = `http://127.0.0.1:${PORT}`;
 const CARD = { name: 'Eager Padawan', cost: 'W', type: 'Creature — Human Jedi', pt: '2/1', text: 'Vigilance' };
@@ -30,6 +30,7 @@ before(async () => {
   proc = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server/index.js')], { env: { ...process.env, MTG_CONFIG: path.join(dir, 'config.json'), MTG_DATA: dir, LIBRARY_SYNC: '0', SIM_GAMES: '3', PORT: String(PORT), HOST: '127.0.0.1', PUBLIC_IP: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, no) => { proc.stdout.on('data', (d) => /listening/.test(d) && ok()); proc.on('exit', () => no(new Error('no server'))); });
   for (const who of ['ann', 'bo', 'cy']) cookies[who] = await signUp(BASE, who);
+  await befriend(BASE, cookies);
   assert.equal((await api('bo', 'POST', 'sets', { name: 'Star Wars' })).status, 201);
   assert.equal((await api('bo', 'POST', 'sets/star-wars/cards', { card: CARD })).saved, 'eager-padawan');
   plains = (await api('bo', 'GET', 'cards/named?name=Plains')).id;

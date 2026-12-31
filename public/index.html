@@ -37,9 +37,10 @@
           <span id="heroSigil"></span>
           <p class="eyebrow" id="greeting">Welcome</p>
           <h1 class="display">MTG Online</h1>
-          <p class="lede">Magic: The Gathering, among friends. Pull up a chair, shuffle up and play.</p>
+          <p class="lede">Pull up a chair, shuffle up and play: a table with friends, or a game with whoever’s waiting.</p>
           <div class="hero-actions">
             <button id="createBtn" class="btn primary lg"></button>
+            <button id="findBtn" class="btn lg"></button>
             <div class="code-join">
               <label for="code">Join</label>
               <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" aria-describedby="codeHint">
@@ -48,6 +49,7 @@
           </div>
           <div id="rejoin"></div>
           <div id="learnNudge"></div>
+          <div id="recoveryNudge"></div>
         </div>
         <div id="heroFan" class="hero-fan" aria-hidden="true"></div>
       </section>
@@ -73,6 +75,11 @@
           </nav>
         </section>
 
+        <section class="panel friends-panel" aria-labelledby="friendsTitle">
+          <header class="panel-head"><h2 id="friendsTitle">Friends</h2><span id="friendsCount" class="tile-count hidden" title="Friend requests"></span><span class="spacer"></span><button id="friendsAdd" class="btn ghost sm"></button></header>
+          <div id="friendsBody" class="friends-body"></div>
+        </section>
+
         <section class="panel learn-panel" aria-labelledby="learnTitle">
           <header class="panel-head"><h2 id="learnTitle">Learn to play</h2></header>
           <div id="learnBody" class="learn-body"></div>
@@ -80,6 +87,7 @@
       </div>
     </main>
     <footer class="tavern-foot"><span id="cardStatus"></span><button id="refreshCards" class="btn ghost sm hidden" title="Download the latest Scryfall card data (host only)"></button></footer>
+    <p class="fan-note">An unofficial fan project, free to play. Not made or endorsed by Wizards of the Coast. Magic: The Gathering, its cards and its art are © Wizards of the Coast LLC.</p>
   </section>
 
   <!-- Waiting room -->
@@ -89,6 +97,7 @@
       <div class="appbar-title"><h1>Table <span id="waitCode" class="wait-code"></span></h1><span id="waitMode" class="tag brass"></span></div>
       <span class="spacer"></span>
       <div class="invite"><span id="shareLink"></span><button id="copyInvite" class="btn sm"></button></div>
+      <button id="inviteFriends" class="btn sm"></button>
       <button class="icon-btn gear" data-open-settings aria-label="Settings" title="Settings"></button>
     </header>
     <main class="wait-main">
