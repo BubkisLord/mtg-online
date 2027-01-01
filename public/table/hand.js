@@ -25,9 +25,10 @@ export function layoutHand(uids, { left, right, bottom, cw, show = 0.64, hover, 
   const lean = Math.sin(maxAng * Math.PI / 180) * ch * 0.92; // rotation pivots on the bottom edge, below the screen
   left += lean; right -= lean;
   const avail = right - left;
-  const step = n > 1 ? Math.min(cw * 1.127, (avail - cw) / (n - 1)) : 0;
+  const side = small && small.W > small.H; // a phone held sideways: a tight fan that starts at the left, under the thumb
+  const step = n > 1 ? Math.min(cw * (side ? 0.66 : 1.127), (avail - cw) / (n - 1)) : 0;
   const total = cw + step * (n - 1);
-  const x0 = left + (avail - total) / 2;
+  const x0 = side ? left : left + (avail - total) / 2;
   const restTop = bottom - ch * show;
   // on a phone the raised card is big enough to read: most of the screen's height sideways, half its width upright (small: { W, H })
   const lift = small ? Math.max(1.36, Math.min((small.H - 64) * 63 / 88, small.W * 0.56, 300) / cw) : 1.36;

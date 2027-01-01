@@ -335,6 +335,12 @@ export function installCombat(tp, { ctx, el, root, ui }) {
         const f = relRect(src.querySelector('.tb-face') || src);
         const a = { x: f.x - f.hw + 1, y: f.y + f.hh * 0.05 }, end = targetEnd(l.to, a);
         if (!end) continue;
+        if (ctx.tall) { // upright the stack lies over the table: the line leaves it upwards or downwards, unless what it points at is under it
+          const box = relRect(el.side), up = end.y < box.y;
+          if (Math.abs(end.y - box.y) < box.hh) continue;
+          svg += lineSvg({ x: f.x, y: box.y + (up ? -box.hh : box.hh) }, end, LINE.spell, { out: { x: 0, y: up ? -1 : 1 }, into: end.into, cls: 'target' });
+          continue;
+        }
         svg += lineSvg(a, end, LINE.spell, { out: { x: -1, y: end.y > a.y ? 0.35 : -0.35 }, into: end.into, cls: 'target' });
       }
     }

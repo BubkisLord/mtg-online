@@ -2,7 +2,7 @@
 // A part of the game table: mountTable (table.js) installs it and shares its state through `tp`. Split out of table.js on 27 Dec 2026.
 import { h, esc, cardOf, isLand, manaPipHTML } from './util.js';
 import { cardEl } from './cards.js';
-import { layoutSeat, fitWidth } from './field.js';
+import { layoutSeat, fitWidth, fitBeside } from './field.js';
 import { placeDungeon } from './dungeon.js';
 import { orderedHand, layoutHand } from './hand.js';
 import { castCard } from './actions.js';
@@ -40,10 +40,9 @@ export function installLayout(tp, { ctx, el, root }) {
     const rest = tall ? 0.9 : small ? 0.76 : 0.6;
     // while the bar asks for an answer the hand sinks a little, so the two don't crowd each other
     ctx.handShow = tall || !root.classList.contains('tb-answering') ? rest : rest - (small ? 0.08 : 0.125);
-    let myb = Math.round(handCh * rest + (small ? 6 * u : 52 / 0.75 * u));
+    let myb = Math.round(handCh * rest + (small ? (tall || tp.seatEls.size > 1 ? 6 * u : 30) : 52 / 0.75 * u)); // sideways the bar and the raised corners need the room
     if (small) {
       root.style.setProperty('--handh', `${myb}px`);
-      root.style.setProperty('--ladb', `${el.ladder.offsetTop + el.ladder.offsetHeight + 6}px`);
       // upright: my plate, piles and buttons lie across the screen between the hand and my battlefield
       if (tall) myb = Math.round(H - Math.min(el.plate.offsetTop, el.piles.offsetTop) + 6);
     }
@@ -54,7 +53,7 @@ export function installLayout(tp, { ctx, el, root }) {
     const open = [...tp.seatEls.values()].filter((s) => s.parts.plate.isConnected && !s.seat.classList.contains('collapsed'));
     if (open.length) {
       const deep = Math.max(...open.map((s) => { const pr = s.parts.plate.getBoundingClientRect(); return pr.height ? pr.bottom - s.seat.getBoundingClientRect().top : 0; }));
-      if (small && !tall && tp.seatEls.size === 1) oppTop = 50 * u; // sideways the opponent's plate is in the left column
+      if (small && !tall && tp.seatEls.size === 1) oppTop = 54; // sideways the opponent's plate is in the left column
       else if (deep) oppTop = Math.min(...open.map((s) => s.seat.getBoundingClientRect().top)) - root.getBoundingClientRect().top + deep + 6 * uc;
     }
     root.style.setProperty('--opptop', `${oppTop}px`);
@@ -92,7 +91,8 @@ export function installLayout(tp, { ctx, el, root }) {
     for (const seat of seats) seat.rect = placeDungeon(ctx, seat.pid, seat.rect, { hidden: seat.hidden, maxW: 250 * ctx.u * k, floor: seat.mirror ? Infinity : Math.max(plateTop - 4 * ctx.u, seat.rect.y + seat.rect.h * 0.4), clear: 0 });
     // a duel shares one card size between both halves so the table reads as balanced
     const duel = seats.length === 2;
-    const shared = duel ? Math.min(...seats.map((x) => fitWidth(x.rect.h))) : null;
+    const beside = ctx.small && !ctx.tall && duel;
+    const shared = duel ? Math.min(...seats.map((x) => (beside ? fitBeside : fitWidth)(x.rect.h))) : null;
     const seatUids = (pid) => bf.filter((u) => ctx.state.objects[u]?.controller === pid && !foreignSet.has(u));
     // side-by-side opponent strips share one card size (the most crowded strip sets it), so the top
     // half reads as one even row of boards rather than a patchwork of scales
@@ -111,7 +111,7 @@ export function installLayout(tp, { ctx, el, root }) {
         continue;
       }
       const want = Math.min(maxW, seat.mirror && stripW ? stripW : (shared ?? fitWidth(rect.h)));
-      const { placements, cw } = layoutSeat(ctx.state, rect, uids, { cw: want, minW, mirror: seat.mirror, hoverKey: ctx.hoverPile, foreignAttachments: foreign, beside: ctx.small && !ctx.tall && duel, aside: duel && seat.mirror && clearFor(seat.pid) });
+      const { placements, cw } = layoutSeat(ctx.state, rect, uids, { cw: want, minW, mirror: seat.mirror, hoverKey: ctx.hoverPile, foreignAttachments: foreign, beside, aside: duel && seat.mirror && clearFor(seat.pid) });
       seat.field.style.setProperty('--fcw', `${cw}px`);
       for (const pl of placements) {
         const n = ctx.nodes.get(pl.uid);
@@ -137,7 +137,7 @@ export function installLayout(tp, { ctx, el, root }) {
     if (!ctx.state) return;
     const rootR = root.getBoundingClientRect();
     const u = ctx.u, cw = HAND * u * ctx.settings.cardScale;
-    const left = ctx.tall ? 8 : el.plate.getBoundingClientRect().right - rootR.left + (ctx.small ? 8 : 12) * ctx.uc;
+    const left = ctx.tall ? 8 : el.plate.getBoundingClientRect().right - rootR.left + (ctx.small ? (tp.seatEls.size > 1 ? 14 : 48) : 12 * ctx.uc);
     let right = ctx.tall ? rootR.width - 8 : el.rail.getBoundingClientRect().left - rootR.left - 12 * ctx.uc;
     right = layoutFlashback(right, rootR, cw);
     const uids = handUids();
@@ -230,7 +230,16 @@ export function installLayout(tp, { ctx, el, root }) {
     const left = ctx.tall ? 0 : el.plate.getBoundingClientRect().right - rootR.left, right = ctx.tall ? rootR.width : el.rail.getBoundingClientRect().left - rootR.left;
     const w = el.answer.offsetWidth, h = el.answer.offsetHeight, top = rootR.height - (g?.ch || 0) * ctx.handShow;
     el.answer.style.left = `${Math.round(Math.max(8, Math.min((left + right - w) / 2, rootR.width - w - 8)))}px`;
-    el.answer.style.top = `${Math.round(Math.max(8, (ctx.tall ? parseFloat(root.style.getPropertyValue('--mid')) + h / 2 : top) - h * (ctx.small ? 0.95 : 0.98)))}px`;
+    // upright it takes the place of the turn buttons, which have nothing to say while an answer is asked for
+    const a = ctx.tall ? el.action.getBoundingClientRect() : null;
+    el.answer.style.top = `${Math.round(Math.max(8, a ? a.top - rootR.top + a.height / 2 - h / 2 : top - h * (ctx.small ? 0.95 : 0.98)))}px`;
+  }
+  // The sidebar's last events: as many whole ones as its height holds, the newest always.
+  function fitRecent() {
+    const list = el.recent.firstChild, rows = [...list.children];
+    for (const r of rows) r.hidden = false;
+    if (el.recent.hidden) return;
+    for (let i = 0; i < rows.length - 1 && list.scrollHeight > list.clientHeight + 1; i++) rows[i].hidden = true;
   }
   function layout() {
     if (!ctx.state) return;
@@ -239,6 +248,7 @@ export function installLayout(tp, { ctx, el, root }) {
     layoutField();
     layoutHandNodes();
     placeAnswer();
+    fitRecent();
     tp.drawCombatLines();
     tp.drawTargets();
   }

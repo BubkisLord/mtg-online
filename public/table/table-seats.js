@@ -190,7 +190,7 @@ export function installSeats(tp, { ctx, openCardMenu }) {
     if (isCommander()) {
       for (const src of commanderSources(p.id)) {
         const n = p.commanderDamage?.[src.uid] || 0;
-        if (!n && p.id !== selfId()) continue; // opponents' plates: only damage they have actually taken
+        if (!n || (mineP && state.players.length > 2)) continue; // what was done to you stands on each opponent's own panel; the player menu changes any of it
         ch += `<button type="button" class="tb-chip cmd${n >= 15 ? ' hot' : ''}" style="--src:${src.colour}" data-act="cmd" data-pid="${esc(p.id)}" data-from="${esc(src.uid)}" title="Commander damage from ${esc(src.name)} (click +1, right-click −1)">${ICON.sword}<b>${n}</b></button>`;
       }
     }

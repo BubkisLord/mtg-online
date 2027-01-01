@@ -1099,6 +1099,14 @@ export function playerActions(ctx, pid) {
       if (r && r.kind && Number(r.delta)) send({ type: 'counter', pid, kind: r.kind.trim(), delta: Number(r.delta) });
     } },
   ];
+  const generals = Object.values(state.objects).filter((o) => o.isCommander && o.commanderId && o.owner !== pid);
+  if (generals.length) A.push({ label: 'Commander damage…', run: async () => {
+    const nm = (o) => { const c = cardOf(state, o); return c ? cardName(c) : 'their commander'; };
+    const o = generals.length === 1 ? generals[0] : await ctx.ui.choose(`Commander damage to ${p.id === me ? 'you' : p.name} from`, [...generals.map((g) => ({ label: `${nm(g)}: ${p.commanderDamage?.[g.commanderId] || 0}`, value: g })), { label: 'Cancel', value: null }]);
+    if (!o) return;
+    const r = await ctx.ui.form(`Damage from ${nm(o)}`, [{ name: 'delta', label: `Add to ${p.commanderDamage?.[o.commanderId] || 0} (negative removes)`, type: 'number', value: 1 }]);
+    if (Number(r?.delta)) send({ type: 'cmdDamage', pid, from: o.commanderId, delta: Number(r.delta) });
+  } });
   if (noHands(ctx)) A.length = 0;
   if (pid !== me && !noHands(ctx)) A.push({ label: 'Look at their hand', run: () => send({ type: 'peek', of: pid }) });
   if (pid === me) {

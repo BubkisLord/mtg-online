@@ -22,7 +22,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
       const o = ctx.state.objects[uid];
       if (!o) return;
       const n = ensureNode(uid, 'stack');
-      fillObjNode(ctx, n, o, 'stack');
+      fillObjNode(ctx, n, o, i ? 'stack' : 'hand'); // the spell in question is a whole card to read
       n.style.setProperty('--cw', i ? 'var(--stackrow)' : uids.length > 1 ? 'var(--stackmid)' : 'var(--stacktop)');
       n.style.transform = '';
       n.style.zIndex = '';

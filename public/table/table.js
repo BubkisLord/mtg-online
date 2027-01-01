@@ -61,7 +61,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
   const el = {
     felt: h('div.tb-felt'),
     opps: h('div.tb-opps'),
-    mid: h('div.tb-mid', {}, h('div.tb-midline'), h('div.tb-turnchip')),
+    mid: h('div.tb-mid', {}, h('div.tb-midline'), h('button.tb-turnchip', { type: 'button', dataset: { act: 'turn-panel' }, title: 'The turn, and where it stops for you' })),
     myField: h('div.tb-myfield', { dataset: { drop: 'battlefield' } }),
     bf: h('div.tb-bflayer'),
     ladder: h('div.tb-ladder'),
@@ -563,6 +563,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       case 'hold': return ctx.send({ type: 'hold' });
       case 'counter': return counterNow(e?.shiftKey);
       case 'stop': return toggleStop(t.dataset.step);
+      case 'turn-panel': return el.ladder.classList.toggle('shown'); // a phone: the whole turn, over the table
       case 'phase': return tp.openPhase(t.dataset.phase);
       case 'fullControl': return toggleFull();
       case 'autoSkip': return toggleSkip();
@@ -610,10 +611,10 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     puttingDown = !!ctx.handTapped && !e.target.closest('.tb-handbar, .tb-handlayer .tb-obj');
     if (!puttingDown) return;
     tp.tapHand(null);
-    if (e.target.closest('button') || root.classList.contains('tb-picking')) puttingDown = false;
+    if (e.target.closest('button:not(.tb-turnchip)') || root.classList.contains('tb-picking')) puttingDown = false;
   }, true);
   root.addEventListener('click', (e) => { if (puttingDown) { puttingDown = false; e.stopPropagation(); e.preventDefault(); } }, true);
-  root.addEventListener('pointerdown', (e) => { if (!e.target.closest('.tb-menu')) ui.closeMenu(); finishAll(); }, true);
+  root.addEventListener('pointerdown', (e) => { if (!e.target.closest('.tb-ladder, .tb-turnchip')) el.ladder.classList.remove('shown'); if (!e.target.closest('.tb-menu')) ui.closeMenu(); finishAll(); }, true);
 
   // ---------- settings & resize ----------
   const onSettings = (fresh) => {
