@@ -20,6 +20,7 @@ import { settle, ask } from './triggers.js';
 import { restartGame } from './restart.js';
 import { enchantPlayer } from './triggers-more.js';
 import { askLand } from './effects-widen4.js';
+import { askMutate, mutateOnto } from './mutate.js';
 
 export const HOLD_MS = 30000;
 const MAX_RESOLVES = 100; // a guard: nothing at the table should resolve more than this in one go
@@ -137,6 +138,11 @@ export function resolveTop(game, uid = top(game)) {
   const aura = permanent && !o.faceDown && !o.bestowFizzled ? scriptFor(game, o)?.aura : null;
   if (aura && o.targets?.length) {
     const host = o.targets.find((t) => legalTargets(game, o, targetedPart({ aura }), o.controller).includes(t));
+    if (o.mutating) {
+      if (!host) { delete o.mutating; o.targets = []; resolveTop(game, uid); return; } // it resolves as a creature
+      if (!o.mutateSide) askMutate(game, o, host, name); else mutateOnto(game, o, host, name);
+      return;
+    }
     if (!host && o.bestowed) { o.bestowFizzled = true; o.targets = []; resolveTop(game, uid); return; } // it resolves as a creature
     if (!host) {
       const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true });

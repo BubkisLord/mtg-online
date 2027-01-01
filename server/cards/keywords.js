@@ -277,6 +277,8 @@ export const KEYWORDS = {
   ingest: { glossary: 'ingest', rules: 'trigger', triggers: [{ on: 'combatDamagePlayer', text: 'Ingest: that player exiles the top card of their library.', do: [{ ingest: true }] }] },
   rampage: { glossary: 'rampage', rules: 'trigger', triggers: [{ on: 'becomesBlocked', n: true, text: 'Rampage: +N/+N until end of turn for each creature blocking it beyond the first.', do: [{ rampage: '$N' }] }] },
   // Bestow {cost}: cast as an Aura with enchant creature; unattached, it's a creature again (effects.js scriptFor, layers.js, triggers.js sba: obj.bestowed)
+  // Mutate {cost}: onto a non-Human creature you own, over or under it (game/mutate.js: obj.mutate)
+  mutate: { glossary: 'mutate', rules: 'casting', alt: (text) => altCost(text, 'Mutate') },
   bestow: { glossary: 'bestow', rules: 'casting', alt: (text) => altCost(text, 'Bestow') },
   // Speed: 1 as you first control it, then one more on each of your turns in which an opponent loses life, to 4 (abilities.js trackSpeed)
   'start your engines!': { glossary: 'start your engines', rules: 'static' },

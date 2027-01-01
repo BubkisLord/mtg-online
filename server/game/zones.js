@@ -138,6 +138,11 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   const wearing = from === 'battlefield' ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x?.attachedTo === old.uid).map((x) => ({ by: x.controller, type: characteristics(game, x).type })) : []; // what was attached, and whose
   const attachedBefore = from === 'battlefield' ? game.zones.battlefield.filter((u) => game.objects.get(u)?.attachedTo === old.uid) : [];
   removeObject(game, old);
+  if (from === 'battlefield' && old.mutate) for (const c of old.mutate.parts) { // a mutated creature leaves: each card of it goes with it
+    const o = newObject(game, { card: c.card, owner: c.owner, zone: to, isCommander: c.isCommander, commanderId: c.commanderId, faceDown: FACE_DOWN_ZONES.has(to) && !!faceDown });
+    insert(zoneList(game, to, c.owner), o.uid, to, index);
+    if (c.isCommander) (game.cmdMoved ||= []).push(o.uid);
+  }
   if (from === 'stack' && old.cascadeHits) cascadeEnds(game, old); // a cascade hit nobody cast: to the bottom
   let obj = null;
   if (!(old.token && to !== 'battlefield')) {

@@ -279,6 +279,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     action.x = s.length;
   }
   if (alt === 'bestow' && chosen?.bestow) chosen = { ...chosen, targets: chosen.bestow }; // an Aura: the creature it enchants
+  if (alt === 'mutate' && chosen?.mutate) chosen = { ...chosen, targets: chosen.mutate }; // the creature it goes onto
   // Fuse: both halves are cast, so each half's targets in turn
   if (alt === 'fuse' && chosen?.fuse) {
     const lists = [];

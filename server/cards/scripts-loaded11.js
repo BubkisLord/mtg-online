@@ -94,5 +94,6 @@ export const LOADED11_SCRIPTS = {
   'Reconnaissance Partition': plus({ activated: [{ cost: '{T}', removeCounters: { kind: 'any', n: 1 }, text: '{T}, Remove a counter from this creature: Choose one — • Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. • Draw a card.', do: [{ fx: 'partition' }] }] }),
   'The Immortal Sun': plus({ static: [{ loyaltyOff: true }, { costLess: 1, anySpell: true }] }),
   'Conquest Mission': full({ triggers: [{ on: 'etb', who: 'artifact.you.nontoken', text: 'Whenever a nontoken artifact you control enters, put a quest counter on this enchantment. Create a 1/1 colorless Borg artifact creature token. If this enchantment has six or more quest counters on it, create two of those tokens instead.', do: [{ addCounter: { n: 1, kind: 'quest' }, to: 'self' }, { fx: 'conquest', arg: BORG }] }] }),
+  Gemrazer: plus({ triggers: [{ on: 'ev:mutated', ok: 'mutatedMe', target: 'artifact.notYou or enchantment.notYou', text: 'Whenever this creature mutates, destroy target artifact or enchantment an opponent controls.', do: [{ destroy: true }] }] }), // mutate: cards/keywords.js, game/mutate.js
   'Hive Mind Coprocessor': full(hits('you may pay 1 life. If you do, draw a card.', [{ fx: 'hiveMind' }])),
 };

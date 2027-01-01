@@ -35,6 +35,7 @@ Object.assign(WORDS, {
   Active: (g, o) => (o?.id ?? o) === g.turn?.active,
 });
 Object.assign(OK, {
+  mutatedMe: (g, x, ev) => ev.uid === x.uid, // "Whenever this creature mutates" (Gemrazer: it or anything merged with it)
   pringFallen: (g, x, ev) => ev.from === 'battlefield' && ev.to === 'graveyard' && (ev.snap?.temp?.pring || []).includes(x.controller), // T'Pring, Never Parted
 });
 

@@ -86,6 +86,7 @@ export function fusedScript(card) {
 }
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
+export const MUTATES_ONTO = 'creature.nonHuman.youOwn'; // "target non-Human creature you own"
 export function scriptFor(game, o, face = o?.face || 0) {
   if (o?.ability) return { spell: [o.ability.def], ability: true };
   if (!o || o.faceDown || (o.token && !o.token.spellCopy)) return null; // a storm copy runs the card's script
@@ -94,6 +95,7 @@ export function scriptFor(game, o, face = o?.face || 0) {
   if (o.fused) return fusedScript(card);
   const name = (card.layout === 'transform' ? card.faces?.[face]?.name : castFaces(card)[face]?.name) || card.name;
   const script = withModes(scriptByName(name, card) || (name !== card.name ? scriptByName(card.name, card) : null), o.modes);
+  if (o.mutating) return { ...(script || {}), aura: MUTATES_ONTO }; // cast for its mutate cost: it needs a creature to go onto (mutate.js)
   if (o.bestowed && script) return { ...script, aura: 'creature' }; // cast for its bestow cost: an Aura (rule 702.103)
   return o.overloaded && script?.overload ? { ...script, spell: script.overload } : script; // cast for its overload cost
 }

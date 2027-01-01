@@ -35,8 +35,10 @@ export function copyOf(o) {
   if (o?.temp?.copied) return o.temp.copied;
   const until = o?.untilTurn; // the latest "until your next turn" copy wins (asked on every rules check: no copies of the list)
   if (until) for (let i = until.length - 1; i >= 0; i--) if (until[i].copied) return until[i].copied;
-  return o?.copied || null;
+  return o?.mutate?.top || o?.copied || null; // mutated: what was put on top (mutate.js)
 }
+// What lies under a mutated creature, whose abilities it has as well; not while it's a copy of something else for the turn
+const belowOf = (o) => (o?.mutate?.below.length && !o.faceDown && copyOf(o) === (o.mutate.top || o.copied || null) ? o.mutate.below : null);
 
 // The face an object shows: its type line, printed P/T, keywords and text.
 // "in addition to its other types": a subtype goes at the end, a card type (Saheeli Rai: "an artifact in
@@ -62,6 +64,12 @@ function withAddedTypes(type, add) {
   return newSubs.length ? `${t}${/—/.test(t) ? ' ' : ' — '}${newSubs.join(' ')}` : t;
 }
 export function faceOf(game, o) {
+  const f = faceShown(game, o), below = belowOf(o);
+  if (!below) return f;
+  const under = below.map((b) => { const u = faceShown(game, b); return b.token || b.copied?.token ? { ...u, keywords: [...u.keywords, ...tokenKeywords(u.text)] } : u; });
+  return { ...f, keywords: [...f.keywords, ...under.flatMap((u) => u.keywords)], text: [f.text, ...under.map((u) => u.text)].filter(Boolean).join('\n') };
+}
+function faceShown(game, o) {
   if (copyOf(o)) return copiedFace(game, o);
   { const w = wordsOf(game, o); if (w) { const other = faceOf(game, { card: w.card, token: w.token, face: w.face }); return { ...faceOf(game, { ...o, words: null }), keywords: other.keywords, text: other.text }; } }
   const card = game.card(o.card);
@@ -149,6 +157,21 @@ function lostHere(game, o, lost) {
 // "Exchange the text boxes of those creatures" (Exchange of Words), while the enchantment is there: { card, token, face } of the other
 const wordsOf = (game, o) => (o?.words && o.zone === 'battlefield' && game.objects.get(o.words.by)?.zone === 'battlefield' ? o.words : null);
 function baseScript(game, o) {
+  const s = scriptShown(game, o), below = belowOf(o);
+  return below ? piled(o.mutate, [s, ...below.map((b) => scriptShown(game, b))]) : s;
+}
+// the scripts of a mutated creature as one: every list joined, anything else the topmost that has it
+const pileMemo = new WeakMap();
+function piled(key, scripts) {
+  const was = pileMemo.get(key);
+  if (was && was.scripts.every((s, i) => s === scripts[i])) return was.out;
+  const out = {};
+  for (const s of scripts) for (const [k, v] of Object.entries(s || {})) out[k] = Array.isArray(v) && Array.isArray(out[k]) ? [...out[k], ...v] : out[k] ?? v;
+  const val = scripts.some(Boolean) ? out : null;
+  pileMemo.set(key, { scripts, out: val });
+  return val;
+}
+function scriptShown(game, o) {
   if (!o || o.faceDown) return null;
   const cp = copyOf(o);
   if (cp) return scriptOf(game, { card: cp.card, token: cp.token, face: cp.face || 0 });

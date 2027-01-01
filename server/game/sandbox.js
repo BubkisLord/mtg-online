@@ -18,7 +18,7 @@ import { noteBend } from './effects-bend.js';
 import { revealable } from './effects-precon.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
-import { scriptFor, fusedScript, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect, EFFECTS } from './effects.js';
+import { scriptFor, fusedScript, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect, EFFECTS, MUTATES_ONTO } from './effects.js';
 import { normCounterKind } from '../../public/counters.js';
 import { handActions } from '../cards/hand-actions.js';
 import { scriptInfo } from '../cards/status.js';
@@ -288,6 +288,7 @@ export const SANDBOX = {
     // A scripted spell with a target picks it now: the one named, or the only choice (a counter: the top spell).
     let script = to === 'stack' && !faceDownCast ? scriptFor(game, foretoldCast || (o.zone === 'exile' && o.faceDown) ? { ...o, faceDown: false } : o, face) : null;
     if (alt?.alt === 'bestow') script = { ...script, aura: 'creature' }; // an Aura spell with enchant creature
+    if (alt?.alt === 'mutate') script = { ...script, aura: MUTATES_ONTO };
     if (alt?.alt === 'fuse') { script = fusedScript(card); if (!script) throw new GameError(`${name}: one of its halves is played by hand, so cast them one at a time`); }
     if (script?.overload && alt?.alt === 'overload') script = { ...script, spell: script.overload }; // "each", no targets
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
@@ -664,6 +665,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
     if (obj && convoke.length) obj.convokedBy = [...convoke]; // "Each creature that convoked this spell" (Lethal Scheme)
     if (obj && alt?.alt === 'bestow') obj.bestowed = true;
+    if (obj && alt?.alt === 'mutate') obj.mutating = true;
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
     if (obj && alt?.alt === 'fuse') obj.fused = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes
