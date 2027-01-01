@@ -6,7 +6,7 @@ const moreThopters = (game, ctx, pid) => { const n = extraThopters(game, pid); i
 import { noteHurt } from './tally.js';
 import { becomeCopy, zoneList, moveObject, newObject, cleanType, creatureTypesOf } from './zones.js';
 import { scriptByName } from '../cards/registry.js';
-import { isCreature, characteristics } from './layers.js';
+import { isCreature, characteristics, copyOf } from './layers.js';
 import { targetName } from './targets.js';
 import { record, untapOne } from './triggers.js';
 import { matches, withAmounts } from './targets-filter.js';
@@ -427,6 +427,7 @@ export function permanentEffects() { return {
       for (let i = 0; i < (n || 1); i++) {
         const o = newObject(game, { card: src.card || null, owner: p.id, controller: p.id, zone: 'battlefield', token: structuredClone(token) });
         game.zones.battlefield.push(o.uid);
+        if (copyOf(src)) o.copied = { ...structuredClone(copyOf(src)), ...(eff.notLegendary && { notLegendary: true }), ...(eff.pt && { pt: [...eff.pt] }) }; // a copy of a Clone is a copy of what the Clone copies
         o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
         if (eff.tapped) o.tapped = true; // "create a tapped token that's a copy of it" (Kambal)
         if (eff.addArtifact) o.addTypes = ['Artifact']; // "except it's an artifact in addition to its other types" (Saheeli Rai)

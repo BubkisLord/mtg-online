@@ -1,4 +1,5 @@
 // What the cards of cards/scripts-widen3.js need beyond the usual effects (30 Dec 2026).
+import { cageNoCast } from './effects-widen13.js';
 import { putCounters } from './counters.js';
 import { moveObject, zoneList, shuffleLibrary, drawCards } from './zones.js';
 import { characteristics, isCreature, allStatics } from './layers.js';
@@ -35,7 +36,7 @@ export function veiled(game, t, ctrl, src) {
   return game.turn.veils.some((v) => v.on.includes(id) && (colors || []).some((c) => v.colors.includes(c)));
 }
 // Why a card outside the hand can't be cast (Drannith Magistrate), or null
-export const handOnly = (game, pid, zone) => (zone !== 'hand' && allStatics(game).some((s) => s.opponentsCastFromHandOnly && s.controller !== pid) ? "only from your hand while an opponent's Drannith Magistrate is there" : null);
+export const handOnly = (game, pid, zone) => (cageNoCast(game, zone) ? 'only from outside graveyards and libraries while Grafdigger’s Cage is there' : zone !== 'hand' && allStatics(game).some((s) => s.opponentsCastFromHandOnly && s.controller !== pid) ? "only from your hand while an opponent's Drannith Magistrate is there" : null);
 // "If a source you control would deal damage …, it deals double/triple that damage instead": { timesDamage: { n, foes } }
 export const damageTimes = (statics, n, foe, combat = false) => statics.reduce((k, s) => (s.timesDamage && (!s.timesDamage.foes || foe) && !(combat && s.timesDamage.noncombat) ? k * s.timesDamage.n : k), n);
 // "If an opponent would lose life during your turn, they lose twice that much life instead." (Bloodletter of Aclazotz)

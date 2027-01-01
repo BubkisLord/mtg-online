@@ -37,7 +37,7 @@ Friends, public tables, Find a game and moderation are built. What's left is you
 
 ## Later
 
-- **More of the most-played Commander cards (M):** every one of the 2,000 most-played runs by itself, and 2,202 of the 2,239 most-played (1 Jan 2027). Next, the 37 left of those (`DESIGN.md`, twelfth batch), the cards players asked for (`CARD-REQUESTS.md` when there is one; `npm run card-requests -- save` on the host's PC writes it), then the cards ranked after those.
+- **More of the most-played Commander cards (M):** every one of the 2,250 most-played runs by itself (1 Jan 2027; `DESIGN.md`, thirteenth batch). Next, the cards players asked for (`CARD-REQUESTS.md` when there is one; `npm run card-requests -- save` on the host's PC writes it), then the cards ranked after those.
 - **Every card of the built-in decks (done, 1 Jan 2027):** the 137 decks the repository builds play fully by themselves. Decks a player imports can still bring a card that is played by hand: `npm run coverage -- 500 all` on the host's PC lists them.
 
 ## Postponed

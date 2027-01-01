@@ -8,6 +8,7 @@ import { hexproofFrom } from './effects-widen5.js';
 import { shareCreatureType } from './effects-widen6.js';
 import { weldOk } from './effects-widen8.js';
 import { printedPower } from './effects-widen12.js';
+import { hexproofOf } from './effects-widen13.js';
 import { GameError } from './errors.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { hasKeyword, allStatics, characteristics } from './layers.js';
@@ -30,7 +31,7 @@ export function targetWord(filter) {
 }
 
 // Can this target be chosen by `ctrl` (keywords that stop targeting)?
-function targetable(game, t, ctrl, srcObj = null) {
+function targetable(game, t, ctrl, srcObj = null, ability = false) {
   // "Your opponents and permanents your opponents control with hexproof can be the targets of spells and
   // abilities you control as though they didn't have hexproof" (Kaya, Bane of the Dead): { ignoreHexproof: true }
   const ignore = ctrl != null && allStatics(game).some((st) => (st.ignoreHexproof && st.controller === ctrl) || (st.exposeFoes && typeof t !== 'string' && t.zone === 'battlefield' && t.controller !== st.controller && /\bCreature\b/.test(characteristics(game, t).type))); // exposeFoes: Nowhere to Run
@@ -45,7 +46,7 @@ function targetable(game, t, ctrl, srcObj = null) {
   if (t.zone !== 'battlefield') return true;
   if (hasKeyword(game, t, 'shroud')) return false;
   if (hasKeyword(game, t, 'hexproof') && t.controller !== ctrl && !ignore) return false;
-  if (!ignore && t.controller !== ctrl && hexproofFrom(game, t, srcObj)) return false; // "hexproof from red" (Skrelv)
+  if (!ignore && t.controller !== ctrl && (hexproofFrom(game, t, srcObj) || hexproofOf(game, t, srcObj, ability))) return false; // "hexproof from red" (Skrelv)
   if (srcObj && protectedFrom(game, t, srcObj)) return false; // protection: not the target of what it names
   return true;
 }
@@ -69,7 +70,7 @@ export function legalTargets(game, src, part, controller = src.controller) {
   const kind = String(filter).split('.')[0];
   const out = [];
   const srcObj = game.objects.get(ctx.source) || null;
-  const ok = (t) => matches(game, filter, t, ctx) && targetable(game, t, controller, srcObj);
+  const ok = (t) => matches(game, filter, t, ctx) && targetable(game, t, controller, srcObj, !!(src.sourceUid || src.ability));
   if (kind === 'spell') {
     for (const uid of [...game.zones.stack].reverse()) if (uid !== src.uid && ok(game.objects.get(uid))) out.push(uid);
     return out;

@@ -415,7 +415,7 @@ export function manaAbilitiesOf(game, o) {
   // Granted by a static ("Each creature you control with a counter on it has '{T}: Add {G}.'").
   if (o.zone === 'battlefield') {
     for (const st of allStatics(game)) {
-      if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: st.grantMana === 'any' ? WUBRG.map((c) => [c]) : [[...st.grantMana]], extra: '', ...(st.manaFor && { only: { alts: st.manaFor.map((t) => [t]), chosen: false, ...(st.manaAbilities && { abilityOf: st.manaAbilities }) } }) });
+      if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: st.grantMana === 'any' ? WUBRG.map((c) => [c]) : st.grantMana === 'any2' ? WUBRG.map((c) => [c, c]) : [[...st.grantMana]], extra: '', ...(st.manaFor && { only: { alts: st.manaFor.map((t) => [t]), chosen: false, ...(st.manaAbilities && { abilityOf: st.manaAbilities }) } }) });
       if (st.grantManaPer && o.counters?.[st.grantManaPer] > 0 && matches(game, st.filter, o, { controller: st.controller, source: st.source })) abilities.unshift({ choices: WUBRG.map((c) => Array(o.counters[st.grantManaPer]).fill(c)), extra: '', most: true }); // The Eternity Elevator
       if (st.grantManaSac && matches(game, st.filter, o, { controller: st.controller, source: st.source })) abilities.push({ choices: WUBRG.map((x) => [x]), extra: '', sacrifice: true, tap: true }); // "{T}, Sacrifice this artifact: Add one mana of any color" (Minimus Containment)
     }
@@ -483,6 +483,7 @@ export function manaAbilitiesOf(game, o) {
     }
     // High Tide: "whenever a player taps an Island for mana, that player adds an additional {U}" this turn
     if (game.turn?.highTide && o.zone === 'battlefield' && Array.isArray(choices) && /\bIsland\b/.test(characteristics(game, o).type)) choices = choices.map((ch) => [...ch, ...Array(game.turn.highTide).fill('U')]);
+    if (game.turn?.muck && o.zone === 'battlefield' && Array.isArray(choices) && /\bSwamp\b/.test(characteristics(game, o).type)) choices = choices.map((ch) => [...ch, ...Array(game.turn.muck).fill('B')]); // Bubbling Muck
     // Forsaken Monument: "Whenever you tap a permanent for {C}, add an additional {C}."
     if (o.zone === 'battlefield' && Array.isArray(choices)) {
       const cx = allStatics(game).filter((st) => st.colorlessExtra && st.controller === o.controller).length;
@@ -562,8 +563,8 @@ function readManaSources(game, pid) {
     const open = new Set(singles.filter((a) => !a.only).flatMap((a) => a.choices.map((c) => c[0])));
     const only = restricted.length ? { ...restricted[0].only, colors: [...new Set(restricted.flatMap((a) => a.choices.map((c) => c[0])))].filter((c) => !open.has(c)) } : (!singles.length && abilities[0].only ? { ...abilities[0].only, colors: COLORS } : null);
     // "{T}: Add {C}. {T}: Add {C}{C}. Spend this mana only …" (Eldrazi Temple, Shrine of the Forsaken Gods): more of it, where that's allowed
-    const more = singles.length ? abilities.find((a) => a.only && a.choices.length === 1 && a.choices[0].length > units.length) : null;
-    const rich = more && { only: more.only, units: more.choices[0].map((c) => [c]) };
+    const more = singles.length ? abilities.find((a) => a.only && Array.isArray(a.choices) && a.choices[0]?.length > units.length) : null;
+    const rich = more && { only: more.only, units: more.choices[0].map((_, i) => [...new Set(more.choices.map((c) => c[i]))]) };
     // "If you tap a permanent for mana, it produces three times as much of that mana instead." (Nyxbloom Ancient)
     if (abilities[0].tap !== false) for (const list of [units, rich?.units]) if (list) { const was = [...list]; for (let k = manaTimes(game, pid) * manaTwice(game, pid); k > 1; k--) list.push(...was.map((u) => [...u])); }
     const pain = {};
@@ -916,7 +917,7 @@ export function castHelpOf(card) {
 export function helpAvailable(game, pid, o, { kicked = false } = {}) {
   const h = castHelpOf(game.card(o.card));
   if (!h.improvise && !/\bArtifact\b/.test(game.card(o.card)?.type || '') && staticsOf(game, pid).some((s) => s.improviseNonartifact)) h.improvise = true; // Inspiring Statuary
-  const convokeGiven = !h.convoke && staticsOf(game, pid).some((s) => (s.exileConvoke && o.zone === 'exile') || (s.grantConvoke && new RegExp(`\\b${s.grantConvoke}\\b`).test(game.card(o.card)?.type || ''))); // "Spells you cast from exile have convoke." (Hoarding Broodlord)
+  const convokeGiven = !h.convoke && staticsOf(game, pid).some((s) => (s.exileConvoke && o.zone === 'exile' && !(s.exileConvoke === 'noncreature' && /\bCreature\b/.test(castFaces(game.card(o.card))[0]?.type || ''))) || (s.grantConvoke && new RegExp(`\\b${s.grantConvoke}\\b`).test(game.card(o.card)?.type || ''))); // "Spells you cast from exile have convoke." (Hoarding Broodlord)
   if (convokeGiven) h.convoke = true;
   if (!h.improvise && game.turn && game.playerById(pid)?.nextImprovise === game.turn.number) h.improvise = true; // Archway of Innovation
   { const mist = handHelp(game, pid, o); if (mist) return { creatures: [], graveyard: mist.cards, handHelp: { each: mist.each, label: mist.label } }; } // March of Swirling Mist: cards of the hand, {2} each
@@ -1031,7 +1032,9 @@ export function altCostsFor(game, pid, card, o = null) {
   if (!out.some((x) => x.alt === 'free') && o && castsFree(game, staticsOf(game, pid), o)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true }); // Dracogenesis
   const em = (k) => (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s[k]));
   // "Once during each of your turns, you may cast a spell without paying its mana cost." (Chandra, Pride of Avishkar's emblem)
-  if ((!o || o.zone === 'hand') && game.turn?.active === pid && game.playerById(pid)?.freeOnceTurn !== game.turn?.number && !out.some((x) => x.alt === 'free') && em('freeOncePerYourTurn')) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, once: true });
+  // (One with the Multiverse: from your hand or the top of your library)
+  const onceFree = () => staticsOf(game, pid).some((s) => s.freeOncePerYourTurn);
+  if ((!o || o.zone === 'hand' || o.zone === 'library') && game.turn?.active === pid && game.playerById(pid)?.freeOnceTurn !== game.turn?.number && !out.some((x) => x.alt === 'free') && (o?.zone === 'library' ? onceFree() && !!castFromTopBy(game, pid, o) : em('freeOncePerYourTurn') || onceFree())) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, once: true });
   // "Once each turn, you may pay {0} rather than pay the mana cost for a colorless spell you cast from your hand." (Darksteel Monolith)
   if (o?.zone === 'hand' && !(card.colors || []).length && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'free')) {
     const used = game.playerById(pid)?.monolith;
@@ -1268,7 +1271,8 @@ export function castableFor(game, pid) {
       const life = via.castFromTop.lifeForMv ? manaValueOf(game, top) : null; // Bolas's Citadel: life instead of mana
       const mx = life != null ? (p.life >= life ? 0 : -1) : maxX(game, p, top, f.face);
       const late = timingProblem(game, pid, game.card(top.card), f);
-      return { face: f.face, name: f.name, cost: life != null ? '{0}' : costText(reduced(game, top, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: life == null && parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'library', ...(life != null && { payLife: life }), via: via.source ? game.cardName(game.objects.get(via.source)) : via.name };
+      const alts = altCostsFor(game, pid, game.card(top.card), top).filter((x) => x.alt === 'free').map((x) => ({ ...x, met: x.ok })); // One with the Multiverse, Dracogenesis
+      return { face: f.face, name: f.name, cost: life != null ? '{0}' : costText(reduced(game, top, parseCost(f.cost), f.face), 0, 0), ...(alts.length && { alts, normal: mx >= 0 }), ok: mx >= 0 || alts.length > 0, now: !late, late, maxX: Math.max(0, mx), hasX: life == null && parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'library', ...(life != null && { payLife: life }), via: via.source ? game.cardName(game.objects.get(via.source)) : via.name };
     });
     if (list.length) out[top.uid] = list;
   }

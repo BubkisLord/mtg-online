@@ -13,6 +13,7 @@ import { toVoid } from './effects-widen2.js';
 import { late } from './loaded-kit.js';
 import { yardShut } from './effects-widen11.js';
 import { millTimes } from './effects-widen12.js';
+import { cagedIn } from './effects-widen13.js';
 import { cascadeEnds } from './cascade.js';
 
 
@@ -87,6 +88,8 @@ function insert(list, uid, zone, index) {
 // leaving the battlefield, which cease to exist. Returns { obj (new or null), old }.
 export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null, sacrifice = false } = {}) {
   const from = old.zone;
+  // Grafdigger's Cage: it stays where it is
+  if (cagedIn(game, old, to)) { game.emit?.('note', { text: `${game.cardName(old)} can't enter the battlefield from a ${from} (Grafdigger's Cage).` }, { by: null, manual: false }); return { obj: old, old }; }
   // "play one of them" (Lobelia, Summons of Saruman): playing one ends the others' permission
   const grp = old.playableBy?.group;
   if (grp && (from === 'exile' || from === 'graveyard') && (to === 'stack' || to === 'battlefield')) for (const x of game.objects.values()) if (x !== old && x.playableBy?.group === grp) delete x.playableBy;
@@ -387,7 +390,7 @@ function cloneOnEntry(game, o, enter, x) {
   const base = copyBase(src);
   const srcName = characteristics(game, src).name;
   if (spec.tapped) o.tapped = true; // Vesuva
-  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.cda && { cda: spec.cda }), ...(spec.noLegendRule && { noLegendRule: true }), ...(spec.name && { name: spec.name }), ...(spec.pt && { pt: spec.pt }), ...(spec.vehicle && { vehicle: spec.vehicle }) };
+  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.cda && { cda: spec.cda }), ...(spec.noLegendRule && { noLegendRule: true }), ...(spec.name && { name: spec.name }), ...(spec.pt && { pt: spec.pt }), ...(spec.activated && { extraActivated: structuredClone(spec.activated) }), ...(spec.vehicle && { vehicle: spec.vehicle }) };
   // "When you do, exile that card." (Superior Spider-Man)
   if (spec.exileCopied) (game.pendingTriggers ||= []).push({ source: o.uid, card: o.card, controller: o.controller, name: spec.name, def: { on: 'reflex', text: 'Exile that card.', do: [{ exileYardCard: pick }] }, event: null });
   const isA = (t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, o).type);

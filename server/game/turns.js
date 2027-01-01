@@ -258,7 +258,7 @@ function beginTurn(game, pid) {
   turn.grantedStatics = []; turn.redirect = {}; turn.elsewhere = {}; turn.castLog = {}; turn.castOnlyOne = {}; // effects-played.js
   turn.preventCombat = false; turn.preventCombatExcept = null; turn.attackedPlayers = {}; turn.nonlandDiscarded = {}; turn.stripHexShroud = [];
   dayNight(game, lastActive, turn.spellsCast || {});
-  turn.extraPhases = []; turn.veils = []; turn.inkshield = {}; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; newTurn(turn); turn.creatureCast = {}; turn.stripHexInd = [];
+  turn.extraPhases = []; turn.veils = []; turn.inkshield = {}; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.muck = 0; turn.noLifeLoss = false; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; newTurn(turn); turn.creatureCast = {}; turn.stripHexInd = [];
   emptyPools(game);
   // goad lasts until the goading player's next turn: this is it
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o?.goadedBy?.includes(pid)) { o.goadedBy = o.goadedBy.filter((x) => x !== pid); if (!o.goadedBy.length) delete o.goadedBy; } }

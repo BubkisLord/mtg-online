@@ -19,6 +19,7 @@ import { outOfReach } from './effects-widen9.js';
 import { blocksOf, stopBlocking } from './util.js';
 import { attackPips } from './effects-widen11.js';
 import { blockHeld, combatUnpreventable } from './effects-widen12.js';
+import { damageMills, millInstead } from './effects-widen13.js';
 import { followPlan, noteExcess } from './effects-loaded.js';
 import { late } from './loaded-kit.js';
 import { unpreventable, redirectTo, pariahOf, flyersBarred } from './effects-played.js';
@@ -422,6 +423,7 @@ export function autoDamage(game) {
     n = shield(pid, n);
     if (n <= 0) return;
     if (zombieMills(game, src)) { (out.mill ||= {})[pid] = (out.mill[pid] || 0) + n; return; } // Undead Alchemist: mills instead of damage
+    if (!free && damageMills(game, src.controller, pid)) { for (const p of game.players) if (!p.lost && p.id !== src.controller) (out.mill ||= {})[p.id] = (out.mill[p.id] || 0) + n; return; } // The Mindskinner
     if (kw.get(src.uid).has('infect')) (out.infect ||= {})[pid] = (out.infect[pid] || 0) + n; // infect: poison counters, not life (applied once, below)
     else out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
@@ -599,10 +601,10 @@ function applyDamage(game, p, next, { mode, first }) {
     inklings(game, next.inkshield);
     for (const x of next.palmed || []) palmed(game, x.pid, x.uid, x.n);
     // toxic N: combat damage to a player also gives them N poison counters ({ toxic: n } in the creature's script)
-    for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? toxicOf(game, x) : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + playerCountersAfter(game, x.controller, tox); }
+    for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? toxicOf(game, x) : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + playerCountersAfter(game, x.controller, tox, d.player); }
     // infect: the damage to players was poison counters
-    for (const [pid, n] of Object.entries(next.infect || {})) { const t = game.playerById(pid); if (t && !t.lost) t.poison = (t.poison || 0) + playerCountersAfter(game, game.turn.active, n); }
-    for (const [pid, n] of Object.entries(next.mill || {})) for (const u of zoneList(game, 'library', pid).slice(0, n)) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }); // Undead Alchemist
+    for (const [pid, n] of Object.entries(next.infect || {})) { const t = game.playerById(pid); if (t && !t.lost) t.poison = (t.poison || 0) + playerCountersAfter(game, game.turn.active, n, pid); }
+    millInstead(game, next.mill); // Undead Alchemist, The Mindskinner
     for (const [pid, by] of Object.entries(next.cmd)) {
       const t = game.playerById(pid);
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;

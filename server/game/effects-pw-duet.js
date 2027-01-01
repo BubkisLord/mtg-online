@@ -600,11 +600,11 @@ export const PW_DUET_EFFECTS = {
   },
   // "Target player gets two poison counters." { addPoison: 2, to }
   addPoison(game, ctx, n, eff) {
-    n = playerCountersAfter(game, ctx.controller, n);
-    const out = [];
+    const each = n, out = [];
     for (const t of who(game, ctx, eff.to || 'target')) {
       const p = playerOf(game, t);
       if (!p) continue;
+      n = playerCountersAfter(game, ctx.controller, each, p.id);
       p.poison = (p.poison || 0) + n;
       out.push(`${p.name} got ${n} poison counter${n === 1 ? '' : 's'} (${p.poison})`);
     }

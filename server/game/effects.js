@@ -50,6 +50,7 @@ import { widen9Effects } from './effects-widen9.js';
 import { widen10Effects } from './effects-widen10.js';
 import { widen11Effects, barricaded, graced } from './effects-widen11.js';
 import { widen12Effects } from './effects-widen12.js';
+import { widen13Effects, damageMills, skinned } from './effects-widen13.js';
 import { loadedEffects, noteExcess } from './effects-loaded.js';
 import './effects-loaded3.js';
 import './effects-loaded4.js';
@@ -348,6 +349,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (!free && playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
     n = cappedDamage(game, p.id, n, (srcObj || game.objects.get(ctx?.source))?.controller ?? ctx?.controller);
     if (n <= 0) return `damage to ${p.name} is prevented`;
+    if (!free && damageMills(game, srcObj?.controller ?? controller, p.id)) return skinned(game, srcObj?.controller ?? controller, n); // The Mindskinner
     if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'infect')) { // infect: poison counters instead of life loss
       p.poison = (p.poison || 0) + playerCountersAfter(game, srcObj.controller, n, p.id);
       noteDamage(game, srcObj.controller, p.id, srcObj, n, ctx);
@@ -496,6 +498,7 @@ Object.assign(EFFECTS, widen9Effects());
 Object.assign(EFFECTS, widen10Effects());
 Object.assign(EFFECTS, widen11Effects());
 Object.assign(EFFECTS, widen12Effects());
+Object.assign(EFFECTS, widen13Effects());
 Object.assign(EFFECTS, loadedEffects(), loaded2Effects()); late.createToken = (game, ctx, spec) => EFFECTS.createToken(game, ctx, spec, {}); // the newest precons (effects-loaded*.js)
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, assassinEffects()); // Ezio's Brotherhood (effects-assassins.js)
@@ -680,6 +683,7 @@ export function orHand(game, p, spec) {
   const o = game.objects.get(uid);
   if (o?.zone !== 'exile') return null;
   delete o.playableBy;
+  if (spec?.shuffleIn) { moveObject(game, o, 'library', { by: p.id, quiet: true }); shuffleLibrary(game, p.id); return `${game.cardName(o)} went back into ${p.name}'s library`; } // Sunforger
   if (spec?.draw) { moveObject(game, o, 'library', { index: 0, by: p.id, quiet: true }); drawCards(game, p.id, 1, { by: p.id }); return `${p.name} didn't cast it and drew a card`; } // Yennett, Cryptic Sovereign
   // { uid, bottom: true }: "If you don't cast it, put it on the bottom of your library" (Descendants' Path)
   if (spec?.bottom) { const { obj } = moveObject(game, o, 'library', { by: p.id, quiet: true }); const lib = zoneList(game, 'library', o.owner); if (obj && lib[0] === obj.uid) { lib.shift(); lib.push(obj.uid); } return `${game.cardName(o)} went to the bottom of ${p.name}'s library`; }

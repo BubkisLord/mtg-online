@@ -43,7 +43,7 @@ export function widen6Word(game, q, o, ctx) {
 export const sacOk = (game, filter, o, c) => !!o && !scriptOf(game, o)?.cantBeSacrificed && !(o.noSacBy && o.noSacBy === o.controller) && matches(game, filter, o, c);
 // "You may spend mana as though it were mana of any color." (Chromatic Orrery): `shown` is what the price still says
 export function anyColorPips(game, pid, cost, also = false) {
-  if (!cost.pips.some((p) => p.kind === 'mana' && !p.colors.includes('C')) || (!also && !oncePerView(game, `manaAnyColor:${pid}`, () => staticsOf(game, pid).some((s) => s.manaAnyColor)))) return cost;
+  if (!cost.pips.some((p) => p.kind === 'mana' && !p.colors.includes('C')) || (!also && !oncePerView(game, `manaAnyColor:${pid}`, () => staticsOf(game, pid).some((s) => s.manaAnyColor) || allStatics(game).some((s) => s.manaAnyColor === 'everyone')))) return cost;
   return { ...cost, pips: cost.pips.map((p) => (p.kind === 'mana' && !p.colors.includes('C') ? { ...p, colors: ['W', 'U', 'B', 'R', 'G', 'C'], shown: p.shown || p.colors } : p)) };
 }
 // "You may pay {W} and tap four untapped creatures you control with flying rather than pay this spell's mana cost." (Sephara)

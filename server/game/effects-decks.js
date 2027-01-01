@@ -81,7 +81,7 @@ export const DECK_EFFECTS = {
   // "Whenever ~ deals combat damage to a player, they get that many poison counters." (Etali, Primal Sickness)
   poisonEvent(game, ctx) {
     const p = game.playerById(ctx.event?.player);
-    const n = playerCountersAfter(game, ctx.controller, ctx.event?.n || 0);
+    const n = playerCountersAfter(game, ctx.controller, ctx.event?.n || 0, ctx.event?.player);
     if (!p || !n) return null;
     p.poison = (p.poison || 0) + n;
     return `${p.name} got ${n} poison counter${n === 1 ? '' : 's'} (${p.poison})`;

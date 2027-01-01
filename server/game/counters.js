@@ -3,6 +3,7 @@
 // recorded for "Whenever you put one or more +1/+1 counters on …" triggers.
 import { allStatics } from './layers.js';
 import { matches } from './targets-filter.js';
+import { moreOnYou } from './effects-widen13.js';
 
 // A static `{ counterMore: { kind, plus?: n, double?: true }, filter }` (its controller's permanents
 // that match `filter`). The affected permanent's controller picks the order; the best for them is
@@ -21,10 +22,12 @@ export function countersAfterReplacements(game, o, kind, n, by = o.controller) {
 // twice that many" (Innkeeper's Talent). -> how many
 // `on`: the player they go on ("or on yourself … that many plus one", Lae'zel). Each call is counters being put, so "whenever you put one or
 // more counters on a … player" hears of it here (All Will Be One); loyalty paid for and lore come this way too
-export function playerCountersAfter(game, by, n, on = null) {
+// `own`: they go on a permanent (loyalty paid for)
+export function playerCountersAfter(game, by, n, on = null, own = false) {
   if (!(n > 0)) return n;
   const mine = allStatics(game).filter((st) => st.counterMore?.byYou && st.controller === by);
   for (const st of mine) if (st.counterMore.onYou && on === by) n += st.counterMore.plus || 0;
+  if (on && !own) n += moreOnYou(game, on); // Winding Constrictor
   for (const st of mine) if (st.counterMore.double) n *= 2;
   n = monstrous(game, by, n);
   if (n > 0) (game.trig ||= []).push({ type: 'otherCounters', by, pid: on, n });

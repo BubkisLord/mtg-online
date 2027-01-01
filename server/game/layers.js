@@ -357,6 +357,7 @@ function compute(game, o) {
   if (o.faceDown && o.zone === 'battlefield' && game.zones.battlefield.some((u) => hasStatic(game, game.objects.get(u), 'faceDownHas'))) return faceDownUnder(game, o); // Roshan
   if (o.faceDown) return faceDownPlain(game, o);
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
+  if (keywords.has('hexproof') && /\bhexproof from\b/i.test(f.text) && !/\bhexproof\b(?! from)/i.test(f.text)) keywords.delete('hexproof'); // the card lists "hexproof from …" as plain hexproof
   if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
   for (const k of o.keywordsKept || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase()); // riot's haste: for as long as it stays (effects-decks.js keepKeyword)
@@ -387,7 +388,7 @@ function compute(game, o) {
   // "… and is an Angel in addition to its other types" (Angelic Destiny); "… and is goaded" (an Aura):
   // the goad lasts as long as the static does, by the static's controller.
   for (const s of statics) {
-    if (s.addType && !new RegExp(`\\b${s.addType}\\b`).test(c.type) && matches(game, s.filter, o, s)) c.type = c.type.replace(/\s*—|$/, (x) => ` ${s.addType}${x}`); // "are Forest lands in addition to their other types" (Ashaya)
+    if (s.addType && !new RegExp(`\\b${s.addType}\\b`).test(c.type) && matches(game, s.filter, o, s)) c.type = s.typeFirst ? c.type.replace(/^((?:Token |Legendary |Basic |Snow )*)/, `$1${s.addType} `) : c.type.replace(/\s*—|$/, (x) => ` ${s.addType}${x}`); // "are Forest lands in addition to their other types" (Ashaya)
     const sub = s.addSubtype === 'chosen' ? game.objects.get(s.source)?.chosenType : s.addSubtype; // Rukarumel: "are the chosen type in addition"
     if (sub && matches(game, s.filter, o, s) && !new RegExp(`\\b${sub}\\b`).test(c.type)) c.type = c.type.includes('—') ? `${c.type} ${sub}` : `${c.type} — ${sub}`;
     if (s.goad && matches(game, s.filter, o, s)) (c.goaders ||= []).push(s.controller);
@@ -404,6 +405,7 @@ function compute(game, o) {
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
   if (onField && o.counters?.shadow > 0) keywords.add('shadow'); // Minas Morgul
   if (onField && o.temp?.setColors) c.colors = [...o.temp.setColors]; // "becomes red" (Crimson Wisps)
+  if (!onField && allStatics(game).some((s) => s.allColorless)) c.colors = []; // Mycosynth Lattice: spells and cards anywhere else
   if (onField && o.temp?.noTypes) c.type = c.type.split(' — ')[0];
   if (onField && o.temp?.colorless) c.colors = []; // Ultimate Spider-Man
   for (const k of (onField && o.temp?.loses) || []) keywords.delete(k); // "Target creature loses flying until end of turn"

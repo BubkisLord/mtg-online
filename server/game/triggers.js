@@ -34,6 +34,7 @@ import { twinCopies, widen9Triggers } from './effects-widen9.js';
 import { widen10Triggers, fitsSlots, slotFill, withinSum } from './effects-widen10.js';
 import { widen11Triggers, unlockDoor } from './effects-widen11.js';
 import { widen12Triggers, printedPower } from './effects-widen12.js';
+import { colorsLess } from './effects-widen13.js';
 import { loadedIf, loadedTriggers, zoneAbilities, foreignAbilities, loadedLess } from './effects-loaded.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
 import { putCounters, playerCountersAfter } from './counters.js';
@@ -248,6 +249,7 @@ function track(game) {
   if (game.phase !== 'playing') return;
   for (const p of game.players) {
     if (p.timeOut?.life != null) p.life = p.timeOut.life; // Teferi's Protection: "your life total can't change"
+    if (game.turn?.noLifeLoss && p.lastLife != null && p.life < p.lastLife) p.life = p.lastLife; // Everybody Lives!
     if (p.lifeLock?.turn === game.turn?.number) p.life = p.lifeLock.life; // Flare of Fortitude: until end of turn
     if (p.lastLife != null && p.life < p.lastLife) p.life -= (p.lastLife - p.life) * (lossTimes(game, p.id) - 1); // Bloodletter of Aclazotz
     noteLife(game, p, p.lastLife != null ? Math.max(0, p.life - p.lastLife) : 0);
@@ -868,7 +870,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   return o;
 }
 const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? (type === 'step' ? ev.active ?? null : null), // a step: whose it is ("at the beginning of each player's upkeep, that player …", Havoc Festival)
-    uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.extra && { extra: ev.extra }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.attachedAs?.length && { attachedAs: ev.attachedAs }), ...(ev.counters && Object.keys(ev.counters).length && { counters: { ...ev.counters } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.type === 'countersPut' && { kind: ev.kind }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
+    uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.extra && { extra: ev.extra }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.attachedAs?.length && { attachedAs: ev.attachedAs }), ...(ev.counters && Object.keys(ev.counters).length && { counters: { ...ev.counters } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.paidBy?.length && { paidBy: [...ev.paidBy] }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.type === 'countersPut' && { kind: ev.kind }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -1298,6 +1300,7 @@ export function activationProblem(game, p, o, def) {
   if (def.removeCounters && def.removeCounters.n !== 'all' && (def.removeCounters.kind === 'any' ? Object.values(o.counters || {}).reduce((n, k) => n + k, 0) : o.counters?.[def.removeCounters.kind] || 0) < def.removeCounters.n) return `it needs ${def.removeCounters.n === 1 ? `a ${def.removeCounters.kind} counter` : `${def.removeCounters.n} ${def.removeCounters.kind} counters`}`;
   if (def.countersAmong && countersAmong(game, p.id, o, def).length < def.countersAmong.n) return `you need ${def.countersAmong.n} counters among ${def.countersAmong.label}`; // Tekuthal
   if (def.exileGraveCost && def.exileGraveCost.n !== 'X' && graveCostCards(game, p.id, def, o).length < def.exileGraveCost.n) return `you need ${def.exileGraveCost.n === 1 ? 'a' : def.exileGraveCost.n} ${def.exileGraveCost.label} in your graveyard to exile`; // abilities.js
+  if (def.unattachCost && !o.attachedTo) return "it isn't attached to anything"; // Sunforger
   if (def.if && !checkIf(game, def.if, { source: o.uid, controller: p.id })) return 'its condition is not met'; // a Spacecraft's "N+" ability
   return null;
 }
@@ -1355,6 +1358,7 @@ function printedManaCost(game, o, def, targets) {
   if (def.equip && scriptOf(game, o)?.equipLess != null) cost.generic = Math.max(0, cost.generic - withAmounts(game, scriptOf(game, o).equipLess, { controller: o.controller, source: o.uid }));
   // "Equip {10}. This ability costs {X} less to activate, where X is the power of the creature it targets." (Belt of Giant Strength)
   if (def.equip && targets?.[0] && scriptOf(game, o)?.equipLessTargetPower) { const t = game.objects.get(targets[0]); if (t?.zone === 'battlefield') cost.generic = Math.max(0, cost.generic - Math.max(0, characteristics(game, t).power || 0)); }
+  if (def.equip && scriptOf(game, o)?.equipLessTargetColors) cost.generic = Math.max(0, cost.generic - colorsLess(game, o, targets?.[0])); // Dragonfire Blade
   if (def.equip && targets?.[0]) {
     const t = game.objects.get(targets[0]);
     const less = (scriptOf(game, t)?.static || []).reduce((n, s) => n + (s.equipCostLess || 0), 0);
@@ -1509,6 +1513,7 @@ export function activate(game, p, a) {
     return;
   }
   if (c.tap) o.tapped = true;
+  if (ab.def.unattachCost) o.attachedTo = null;
   if (ab.def.countersAmong) spendAmong(game, p.id, o, ab.def);
   if (ab.def.lifeCost != null) payLife(game, p, lifeCostOf(game, p, ab.def));
   if (ab.def.energyCost) p.counters.energy -= ab.def.energyCost; // "Pay {E}{E}"
@@ -1533,7 +1538,7 @@ export function activate(game, p, a) {
   if (/\bArtifact\b/.test(characteristics(game, o).type)) p.artifactAbilityTurn = game.turn?.number;
   if (ab.def.equip) p.equipTurn = game.turn?.number; // only the first equip each turn can be free
   if (ab.def.loyalty != null) { // the loyalty cost: put on or remove loyalty counters
-    o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + (ab.def.loyalty > 0 ? playerCountersAfter(game, p.id, ab.def.loyalty, p.id) : ab.def.loyalty) - lx);
+    o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + (ab.def.loyalty > 0 ? playerCountersAfter(game, p.id, ab.def.loyalty, p.id, true) : ab.def.loyalty) - lx);
     o.loyaltySet = true;
     o.loyaltyUses = o.loyaltyTurn === game.turn?.number ? (o.loyaltyUses || 0) + 1 : 1;
     o.loyaltyTurn = game.turn?.number;
