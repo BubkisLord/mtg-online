@@ -291,7 +291,7 @@ dialog.dlg.customise-dlg { width: min(1040px, 100vw - 32px); }
   .lib-tools .colour-pips, #libFormat { display: none; } #offSet { width: 100% !important; }
   .lib-tabs { display: flex; gap: 8px; margin: 0 -18px; padding: 0 18px; border: 0; border-radius: 0; background: none; overflow-x: auto; scrollbar-width: none; flex: none; }
   .lib-tabs button { flex: none; height: 36px; padding: 0 14px; border: 1px solid rgba(226, 200, 156, .24); border-radius: var(--r-pill); color: var(--text-2); font-size: 14px; } .lib-tabs button.on { border-color: var(--brass-hi); background: rgba(200, 163, 90, .18); color: var(--bright); font-weight: 500; }
-  .lib-tabs button::before { content: ''; position: absolute; } .lib-pane { gap: 16px; }
+  .lib-tabs button.on::before { display: none; } .lib-pane { gap: 16px; }
   .deck-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } .deck-tile .art { height: 104px; } .deck-tile .info { padding: 10px 11px 11px; } .deck-tile .nm { font-size: 15px; } .deck-tile.skel { height: 170px; }
   .lib-chips > div:first-child { flex-wrap: nowrap; overflow-x: auto; margin: 0 -18px; padding: 0 18px; scrollbar-width: none; max-width: 100vw; box-sizing: border-box; } .lib-chips .chip { flex: none; } .lib-group .soft { display: none; }
   .lib-hero { min-height: 0; } .lib-hero .card-fan, .lib-hero .rose { display: none; } .lib-hero-text { max-width: none; padding: 20px; } .lib-hero h2 { font-size: 25px; }

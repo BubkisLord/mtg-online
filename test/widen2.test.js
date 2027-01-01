@@ -256,6 +256,7 @@ test('Starting Town counts your own turns', () => {
 });
 test("Urza's Saga: mana, Constructs, then a cheap artifact", () => {
   const x = start(["Urza's Saga", 'Trinket', 'Costly']), { a } = x, u = x.on(a, "Urza's Saga"); assert.deepEqual(manaOf(x, u), ['C']); assert.equal(idx(x, u, /Construct/), -1); nextTurn(x); nextTurn(x); step(x, 'main1'); assert.equal(x.o(u).counters.lore, 2);
-  use(x, a, u, /Construct/); const [c] = toks(x, 'Construct'); assert.ok(c); assert.equal(x.ch(c.uid).power, 1); x.on(a, 'Trinket'); assert.equal(x.ch(c.uid).power, 2); nextTurn(x); nextTurn(x); step(x, 'main1');
+  use(x, a, u, /Construct/); const [c] = toks(x, 'Construct'); assert.ok(c); assert.equal(x.ch(c.uid).power, 1); x.on(a, 'Trinket'); assert.equal(x.ch(c.uid).power, 2);
+  top(x, a, 'Trinket'); top(x, a, 'Costly'); nextTurn(x); nextTurn(x); step(x, 'main1'); // one left to find, under the card drawn for the turn
   assert.ok(x.g.choices.length); const o = x.g.choices[0].options.map((v) => v.label); assert.ok(o.includes('Trinket') && !o.includes('Costly')); x.say('Trinket'); assert.equal(field(x, a, 'Trinket').length, 2); assert.equal(field(x, a, "Urza's Saga").length, 0, 'sacrificed');
 });

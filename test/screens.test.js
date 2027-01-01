@@ -146,3 +146,14 @@ test('“No blocks” and “No attack” take the big button only when nothing 
   assert.deepEqual(can([{}], { o0: { by: { x: 'x has flying' } } }), [true, true]); // one attacker it can't block, another it can
   assert.deepEqual(can([{ faceDown: true, card: null }]), [true, true]); // a face-down creature counts
 });
+
+test('what is chosen glides from where it was to where it is', async () => {
+  const { glideFrames } = await import('../public/glide.js');
+  const from = { x: 0, y: 3, w: 40, h: 38 }, to = { x: 100, y: 3, w: 60, h: 38 };
+  assert.deepEqual(glideFrames(from, to), [{ transform: 'translate(-100px, 0px)', width: '40px', height: '38px' }, { transform: 'translate(0px, 0px)', width: '60px', height: '38px' }]);
+  for (const [a, b] of [[from, to], [to, from]]) { // the line stretches on the way, never past either end
+    const [start, mid, end] = glideFrames(a, b, true), x = (f) => parseFloat(f.transform.slice(10)) + b.x, r = (f) => x(f) + parseFloat(f.width);
+    assert.deepEqual([x(start), r(start), x(end), r(end)], [a.x, a.x + a.w, b.x, b.x + b.w]);
+    assert.ok(x(mid) >= 0 && r(mid) <= 160 && parseFloat(mid.width) > 60);
+  }
+});

@@ -1,4 +1,5 @@
 // The drawn pieces the menu screens share: the brass emblem and a fan of real cards. (A menu that drops from a button: deck-menu.js.)
+import { glideLine } from './glide.js';
 
 // The emblem behind a hero or beside a page's title. Big areas use this and card fans, never a stretched
 // card picture: Scryfall's art is about 626 x 457.
@@ -89,5 +90,7 @@ export function emptyArt(name) {
 
 // The top bar: which of its words is lit (home.js barFor says which screen it is)
 export function lightBar(at = document.getElementById('topbar')?.dataset.at) { // the rules wiki lights Learn while it covers a screen (wiki.js), and then the screen's own again
-  for (const b of document.querySelectorAll('#topbar [data-nav]')) { if (b.dataset.nav === at) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  const words = [...document.querySelectorAll('#topbar [data-nav]')], was = words.find((b) => b.hasAttribute('aria-current'));
+  for (const b of words) { if (b.dataset.nav === at) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  glideLine(was, words.find((b) => b.dataset.nav === at));
 }
