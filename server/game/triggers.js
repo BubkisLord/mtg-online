@@ -382,7 +382,7 @@ function collectNow(game, ev, memo) {
     // "Whenever you discard a card, exile that card from your graveyard." (Necropotence): a card only goes from a hand to a graveyard by being discarded
     if (ev.from === 'hand' && ev.to === 'graveyard' && ev.newUid) each('youDiscardCard', (x) => x.controller === ev.owner);
     // "Whenever an opponent discards a creature card" (Waste Not): once per card; `cardType` 'Creature', 'Land' or 'other'
-    if (ev.from === 'hand' && ev.to !== 'battlefield' && !ev.token && ev.newUid && (ev.to === 'graveyard' || game.objects.get(ev.newUid)?.madness != null)) each('opponentDiscardsCard', (x, t) => { const line = game.card(ev.card)?.type || ''; return x.controller !== (ev.owner ?? ev.controller) && (t.cardType === 'other' ? !/\b(Creature|Land)\b/.test(line) : new RegExp(`\\b${t.cardType}\\b`).test(line)); });
+    if (ev.from === 'hand' && ev.to !== 'battlefield' && !ev.token && ev.newUid && (ev.to === 'graveyard' || game.objects.get(ev.newUid)?.madness != null)) each('opponentDiscardsCard', (x, t) => { const line = game.card(ev.card)?.type || ''; return x.controller !== (ev.owner ?? ev.controller) && (!t.cardType ? true : t.cardType === 'other' ? !/\b(Creature|Land)\b/.test(line) : new RegExp(`\\b${t.cardType}\\b`).test(line)); });
     // "When ~ is put into a graveyard from anywhere, …" (Kozilek, Ulamog): its own trigger, its owner's
     if (ev.to === 'graveyard' && !ev.token && ev.newUid) for (const t of triggersOfCard(game, ev.card, 0)) if (t.on === 'selfToGraveyard') add(ev.newUid, ev.card, ev.owner ?? ev.controller, t, { ...ev, uid: ev.newUid });
     // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
@@ -1082,13 +1082,14 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     if (target === 'later') { // modes or several targets: free this turn, and where it goes if it isn't cast by the end step
       if (c.resume.orHand) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ fx: 'notCast', arg: c.resume.orHand }], text: `${game.cardName(o)}: what happens if it wasn't cast` });
       game.emit('cast', { text: `${p.name} may cast ${game.cardName(o)} this turn without paying its mana cost.` }, { by: p.id });
+      if (c.resume.again?.spec.only?.length > 1) castAgain(game, p, c, o); // "any number of" them: the others are still asked about
       return;
     }
     let ok = true;
     try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { ok = false; if (prev) o.playableBy = prev; else delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
     if (!ok && c.resume.orHand) orHand(game, p, c.resume.orHand);
     // "up to three spells" / "any number of …" (Ashiok, Nightmare Muse; Chandra Ablaze): asked again after each
-    if (ok && c.resume.again) { const sp = { ...c.resume.again.spec }; if (sp.budget != null) { sp.budget -= manaValueOf(game, o); sp.mvLe = sp.budget; sp.only = (sp.only || []).filter((u) => u !== uid); sp.count = 99; } if (sp.budget == null || (sp.budget >= 0 && sp.only.length)) EFFECTS.castFromHandFree(game, { controller: p.id, name: c.resume.again.name }, sp); } // Rod of Absorption: a total mana value
+    if (ok && c.resume.again) castAgain(game, p, c, o);
   } else if (c.kind === 'abilityTargets') { // Abstruse Archaic's copy
     const cp = game.objects.get(c.resume.uid);
     if (cp?.zone === 'stack') cp.targets = values;
@@ -1109,6 +1110,13 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     if (a.always === true && c.always && values[0] === 'yes' && !(p.alwaysYes || []).includes(c.always)) { p.alwaysYes = [...(p.alwaysYes || []), c.always]; game.emit('info', {}, { by: p.id, priv: [{ to: [p.id], fields: { text: `You will say yes every time: ${c.always.replace(/\?$/, '')}.` } }] }); }
     if (o && o.zone === 'stack') { o.resolving.answer = values; resolveTop(game, o.uid); }
   }
+}
+
+function castAgain(game, p, c, o) {
+  const sp = { ...c.resume.again.spec };
+  if (sp.only) sp.only = sp.only.filter((u) => u !== o.uid);
+  if (sp.budget != null) { sp.budget -= manaValueOf(game, o); sp.mvLe = sp.budget; sp.count = 99; } // Rod of Absorption: a total mana value
+  if (sp.budget == null || (sp.budget >= 0 && sp.only.length)) EFFECTS.castFromHandFree(game, { controller: p.id, name: c.resume.again.name }, sp);
 }
 
 // ---------------- settle ----------------
@@ -1193,6 +1201,10 @@ export function activatedOf(game, o) {
   return activatedOf0(game, o).map((ab) => (ab.def.upTo && typeof ab.def.upTo === 'object' ? { ...ab, def: { ...ab.def, upTo: withAmounts(game, ab.def.upTo, { controller: o.controller, source: o.uid }) } } : ab));
 }
 function activatedOf0(game, o) {
+  if (o.zone === 'command' && o.isCommander) { // commander ninjutsu
+    const f = faceOf(game, o), def = f.keywords.some((k) => /^commander ninjutsu$/i.test(k)) && KEYWORDS['commander ninjutsu'].fromHand(f.text);
+    return def ? [{ index: 0, def, text: def.text }] : [];
+  }
   if ((o.zone === 'hand' || o.zone === 'graveyard') && !o.faceDown) {
     const f = faceOf(game, o);
     const out = [];
@@ -1271,7 +1283,7 @@ export function activationProblem(game, p, o, def) {
   if (splitSecond(game)) return 'not while a split second spell is on the stack';
   if (def.dredge) { if (p.dredge === o.uid) return 'your next draw will already return it'; if (zoneList(game, 'library', p.id).length < def.dredge) return 'too few cards in your library'; }
   if (def.plot) { const late = sorceryProblem(game, p.id); if (late) return `plot ${late}`; }
-  if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? (def.speed === 'sorcery' && sorceryProblem(game, p.id) ? 'only as a sorcery (your main phase, empty stack)' : null) : 'only from your hand';
+  if (def.from === 'hand') return (o.zone === 'hand' || (def.orCommand && o.zone === 'command' && o.isCommander)) && o.owner === p.id ? (def.speed === 'sorcery' && sorceryProblem(game, p.id) ? 'only as a sorcery (your main phase, empty stack)' : null) : 'only from your hand';
   if (def.from === 'graveyard' && !(o.zone === 'graveyard' && o.owner === p.id)) return 'only from your graveyard';
   if (def.from !== 'graveyard' && (def.foesOnly ? o.controller === p.id : !def.anyone && o.controller !== p.id)) return def.foesOnly ? 'only your opponents may activate it' : 'it is not yours';
   if (o.zone === 'battlefield' && hasKeyword(game, o, 'noActivate')) return "its activated abilities can't be activated";
@@ -1326,6 +1338,7 @@ function printedManaCost(game, o, def, targets) {
   const cost = parseCost(parseAbilityCost(def.cost).mana);
   // Bruenor, Kíli: the first equip ability its controller activates each turn may cost {0}
   if (def.equip && (freeEquip(game, o.controller) || equipFree(game, o.controller))) return parseCost(''); // equipFree: Puresteel Paladin (abilities.js)
+  if (def.plot) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.plotLess && s.controller === o.owner).reduce((n, s) => n + s.plotLess, 0)); // Doc Aurlock, Grizzled Genius
   // Cosmos Charger: "Foretelling cards from your hand costs {1} less"
   if (def.foretell) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.foretellLess && s.controller === o.owner).reduce((n, s) => n + s.foretellLess, 0));
   // "The first card you foretell each turn costs {0} to foretell." (Ranar)
@@ -1402,7 +1415,7 @@ const crewPower = (game, xs) => xs.reduce((n, x) => n + Math.max(0, (characteris
 const discardFits = (game, def, d) => !def.discardType || new RegExp(`\\b${def.discardType}\\b`).test(game.card(d.card)?.faces?.[0]?.type || game.card(d.card)?.type || '');
 export function activate(game, p, a) {
   const o = game.objects.get(a.uid);
-  if (!o || !['battlefield', 'hand', 'graveyard'].includes(o.zone)) throw new GameError('Activate abilities of permanents on the battlefield');
+  if (!o || !['battlefield', 'hand', 'graveyard', 'command'].includes(o.zone)) throw new GameError('Activate abilities of permanents on the battlefield');
   const ab = activatedOf(game, o)[a.index | 0];
   if (!ab) throw new GameError('No such ability');
   const why = activationProblem(game, p, o, ab.def);
@@ -1587,7 +1600,7 @@ export function abilitiesFor(game, pid) {
   const p = game.playerById(pid);
   if (!p || p.lost || game.phase !== 'playing') return {};
   const out = {};
-  for (const uid of [...game.zones.battlefield, ...(game.zones.byPlayer[pid]?.hand || []), ...(game.zones.byPlayer[pid]?.graveyard || [])]) {
+  for (const uid of [...game.zones.battlefield, ...(game.zones.byPlayer[pid]?.hand || []), ...(game.zones.byPlayer[pid]?.graveyard || []), ...(game.zones.byPlayer[pid]?.command || [])]) {
     const o = game.objects.get(uid);
     if (o.zone === 'battlefield' && o.controller !== pid && !foreignAbilities(game, o)) continue;
     const list = activatedOf(game, o).filter((ab) => o.zone !== 'battlefield' || o.controller === pid || ab.def.foesOnly || ab.def.anyone);

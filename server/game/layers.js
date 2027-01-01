@@ -71,8 +71,8 @@ export function faceOf(game, o) {
   return { ...f, keywords: [...f.keywords, ...under.flatMap((u) => u.keywords)], text: [f.text, ...under.map((u) => u.text)].filter(Boolean).join('\n') };
 }
 function faceShown(game, o) {
-  if (copyOf(o)) return copiedFace(game, o);
   { const w = wordsOf(game, o); if (w) { const other = faceOf(game, { card: w.card, token: w.token, face: w.face }); return { ...faceOf(game, { ...o, words: null }), keywords: other.keywords, text: other.text }; } }
+  if (copyOf(o)) return copiedFace(game, o); // (an exchanged text box goes over what it copies)
   const card = game.card(o.card);
   const f = card?.faces?.[o.face || 0];
   const split = card?.layout === 'split';
@@ -156,7 +156,7 @@ function lostHere(game, o, lost) {
 }
 // the script before abilities are lost
 // "Exchange the text boxes of those creatures" (Exchange of Words), while the enchantment is there: { card, token, face } of the other
-const wordsOf = (game, o) => (o?.words && o.zone === 'battlefield' && game.objects.get(o.words.by)?.zone === 'battlefield' ? o.words : null);
+const wordsOf = (game, o) => (o?.words && o.zone === 'battlefield' && (o.words.lasts || game.objects.get(o.words.by)?.zone === 'battlefield') ? o.words : null);
 function baseScript(game, o) {
   const s = scriptShown(game, o), below = belowOf(o);
   return below ? piled(o.mutate, [s, ...below.map((b) => scriptShown(game, b))]) : s;
@@ -174,12 +174,12 @@ function piled(key, scripts) {
 }
 function scriptShown(game, o) {
   if (!o || o.faceDown) return null;
+  { const w = wordsOf(game, o); if (w) return baseScript(game, w); }
   const cp = copyOf(o);
   if (cp) return scriptOf(game, { card: cp.card, token: cp.token, face: cp.face || 0 });
   if (o.token && !o.token.spellCopy) return o.token.script || null;
   const card = game.card(o.card);
   if (!card) return null;
-  { const w = wordsOf(game, o); if (w) return baseScript(game, w); }
   const name = faceName(card, o);
   return swapScript(o, scriptByName(name, card) || scriptByName(card.name, card));
 }
@@ -409,7 +409,7 @@ function compute(game, o) {
   for (const e of (onField && o.untilTurn) || []) if (e.loseKeyword) keywords.delete(e.loseKeyword); // "until your next turn … loses flying" (Mu Yanling, Sky Dancer)
   let [p, t] = o.temp?.pt ? o.temp.pt : onField && o.baseNow ? o.baseNow : anim?.landsPt ? landsPt(game, o) : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
   // "Equipped creature has base power and toughness 7/7" (a static, layer 7b)
-  if (!o.temp?.pt) for (const s of statics) if (s.basePt && matches(game, s.filter, o, s)) [p, t] = s.basePt;
+  if (!o.temp?.pt) for (const s of statics) if (s.basePt && matches(game, s.filter, o, s)) [p, t] = withAmounts(game, s.basePt, { ...s, subject: o.uid }); // or counted: "where X is your life total" (Aettir and Priwen)
   // Duplicant: "the power, toughness, and creature types of the last creature card exiled with it"
   if (onField && o.toughSet != null) t = o.toughSet; // "Exchange your life total with this creature's toughness" (Tree of Redemption, layer 7b)
   if (onField && o.imprint && !o.temp?.pt) { [p, t] = o.imprint.pt; for (const st of o.imprint.subtypes) if (!new RegExp(`\\b${st}\\b`).test(c.type)) c.type = `${c.type} ${st}`; }
@@ -611,7 +611,7 @@ export function explainEffects(game, o) {
   for (const t of o.temp?.types || []) push({ kind: 'type', text: `Is also ${/^[AEIOU]/.test(t) ? 'an' : 'a'} ${t}`, until: 'end of turn' });
   for (const s of statics) {
     if (!s.filter && !s.basePt && !s.setType && !s.addSubtype) continue;
-    if (s.basePt && matches(game, s.filter, o, s)) push({ kind: 'pt', text: `Base power and toughness ${s.basePt[0]}/${s.basePt[1]}`, from: srcOf(s), src: srcUid(s) });
+    if (s.basePt && matches(game, s.filter, o, s)) push({ kind: 'pt', text: `Base power and toughness ${withAmounts(game, s.basePt, { ...s, subject: o.uid }).join('/')}`, from: srcOf(s), src: srcUid(s) });
     if (s.setType && matches(game, s.filter, o, s)) push({ kind: 'type', text: `Is ${/^[AEIOU]/.test(s.setType) ? 'an' : 'a'} ${s.setType}`, from: srcOf(s), src: srcUid(s) });
     { const sub = s.addSubtype === 'chosen' ? game.objects.get(s.source)?.chosenType : s.addSubtype; if (sub && matches(game, s.filter, o, s)) push({ kind: 'type', text: `Is also ${/^[AEIOU]/.test(sub) ? 'an' : 'a'} ${sub}`, from: srcOf(s), src: srcUid(s) }); }
   }

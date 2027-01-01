@@ -447,7 +447,7 @@ export function manaAbilitiesOf(game, o) {
     // Urza's lands: "If you control an Urza's Power-Plant and an Urza's Tower, add {C}{C} instead." (by name)
     const insteadNames = /^If you control an? (.+?) and an? (.+?), add ((?:\{[WUBRGC]\})+) instead\.$/.exec(a.extra || '');
     if (insteadNames) {
-      const has = (n) => game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && game.cardName(x).replace(/-/g, ' ') === n.replace(/-/g, ' '); });
+      const has = (n) => game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && (game.cardName(x).replace(/-/g, ' ') === n.replace(/-/g, ' ') || n.split(' ').every((w) => characteristics(game, x).type.includes(w))); }); // a land that is every nonbasic type counts (Planar Nexus)
       if (has(insteadNames[1]) && has(insteadNames[2])) choices = [insteadNames[3].match(/[WUBRGC]/g)];
       a = { ...a, extra: '' };
     }
@@ -782,7 +782,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   const lessDamaged = scriptOf(game, o)?.costLessDamaged || 0;
   const damagedOne = (u) => { const t = game.objects.get(u); return t?.zone === 'battlefield' && (t.damage > 0 || t.deathtouched); };
   const damagedOk = lessDamaged && (targets ? targets.some(damagedOne) : game.zones.battlefield.some(damagedOne));
-  const me = o.controller ?? o.owner;
+  const me = (o.zone === 'exile' || o.zone === 'graveyard') && o.playableBy?.pid ? o.playableBy.pid : o.controller ?? o.owner; // someone else's card you may cast: your discounts
   const opps = (game.players || []).filter((p) => !p.lost && p.id !== me);
   let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length
     : rule === 'perOpponent' ? opps.length // undaunted
@@ -802,8 +802,9 @@ function reduced(game, o, cost, face = 0, targets = null) {
   }
   // (an emblem's too: Saheeli, Filigree Master's "Artifact spells you cast cost {1} less to cast")
   const emblemStatics = (game.playerById(me)?.lost ? [] : game.playerById(me)?.emblems || []).flatMap((e) => e.static || []);
-  for (const st of [...staticsOf(game, o.controller ?? o.owner), ...emblemStatics, ...eminenceOf(game, me, o)]) {
-    if (!st.costLess || (!st.spells && !st.color && !st.notFromHand && !st.anySpell && !st.fromYard)) continue;
+  for (const st of [...staticsOf(game, me), ...emblemStatics, ...eminenceOf(game, me, o)]) {
+    if (!st.costLess || (!st.spells && !st.color && !st.notFromHand && !st.anySpell && !st.fromYard && !st.elsewhere)) continue;
+    if (st.elsewhere && o.zone !== 'graveyard' && o.zone !== 'exile') continue; // "Spells you cast from your graveyard or from exile" (Doc Aurlock)
     if (st.firstX && (!/\{X\}/.test(castFaces(game.card(o.card))[face]?.cost || '') || (game.turn?.castLog?.[me] || []).some((x) => x.hasX))) continue; // "The first spell you cast with {X} in its mana cost each turn" (Zimone, Infinite Analyst)
     if (st.fromYard && o.zone !== 'graveyard') continue; // "Spells you cast from your graveyard cost {2} less to cast." (Green Goblin) // anySpell: "The next spell you cast" (Saheeli, the Gifted)
     if (st.if && !checkIf(game, st.if, { controller: st.controller ?? me, source: st.source })) continue;
@@ -825,7 +826,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
     n += st.costLess === 'perArtifact' ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === me && /\bArtifact\b/.test(characteristics(game, x).type); }).length : st.costLess;
   }
   // "mana of any type can be spent to cast that spell" (Lidless Gaze, Hostage Taker): coloured pips become generic
-  if (o.zone === 'exile' && o.playableBy?.anyMana) {
+  if ((o.zone === 'exile' || yardCastNow(game, o, me)) && o.playableBy?.anyMana) {
     const coloured = cost.pips.filter((x) => x.kind === 'mana').length;
     cost = { ...cost, generic: cost.generic + coloured, pips: cost.pips.filter((x) => x.kind !== 'mana') };
   }
@@ -1296,7 +1297,7 @@ export function castableFor(game, pid) {
     }
     if ((yardCastNow(game, o, pid) && o.playableBy.paid) || yardOpen(game, o, pid)) { // "you may cast that card" (Conduit of Worlds; Jace, Telepath Unbound)
       const list = castFaces(card).filter((f) => !isLandType(f.type) && (o.playableBy?.face == null || o.playableBy.face === f.face)).map((f) => {
-        const mx = maxX(game, p, o, f.face), late = timingProblem(game, pid, card, f);
+        const mx = maxX(game, p, o, f.face), late = o.playableBy?.flash && yardCastNow(game, o, pid) ? null : timingProblem(game, pid, card, f); // flash: "you may cast target …" as an ability resolves (Tinybones, the Pickpocket)
         return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'graveyard', via: 'permission' };
       });
       if (list.length) { out[uid] = list; continue; }
@@ -1338,7 +1339,7 @@ export function poolFor(game, p, o = null, face = 0, source = null) {
   if (!p.manaOnly?.length) return p.manaPool;
   const pool = { ...p.manaPool };
   const type = source ? characteristics(game, source).type : '';
-  for (const r of p.manaOnly) if (!restrictedFits(game, o, face, r.only) && !(source && r.only.some((w) => w.startsWith('@') && new RegExp(`\\b${w.slice(1)}\\b`).test(type)))) pool[r.c] = Math.max(0, (pool[r.c] || 0) - r.n);
+  for (const r of p.manaOnly) if (!restrictedFits(game, o, face, r.only) && !(source && r.only.some((w) => w === '@any' || w.startsWith('@') && new RegExp(`\\b${w.slice(1)}\\b`).test(type)))) pool[r.c] = Math.max(0, (pool[r.c] || 0) - r.n);
   return pool;
 }
 // After paying: restricted mana that fits the spell is spent first; what is left can't exceed the pool.

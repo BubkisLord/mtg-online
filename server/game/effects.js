@@ -62,6 +62,7 @@ import './effects-loaded9.js';
 import './effects-loaded10.js';
 import './effects-loaded11.js';
 import './effects-batch-b.js';
+import './effects-batch-c.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { FX, late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
@@ -99,6 +100,7 @@ export function scriptFor(game, o, face = o?.face || 0) {
   const script = withModes(scriptByName(name, card) || (name !== card.name ? scriptByName(card.name, card) : null), o.modes);
   if (o.mutating) return { ...(script || {}), aura: MUTATES_ONTO }; // cast for its mutate cost: it needs a creature to go onto (mutate.js)
   if (o.bestowed && script) return { ...script, aura: 'creature' }; // cast for its bestow cost: an Aura (rule 702.103)
+  if (o.kicked && script?.kickedSpell) return { ...script, spell: script.kickedSpell }; // "If the gift was promised, instead destroy two target …" (Wear Down)
   return o.overloaded && script?.overload ? { ...script, spell: script.overload } : script; // cast for its overload cost
 }
 
@@ -686,6 +688,7 @@ export function orHand(game, p, spec) {
   delete o.playableBy;
   if (spec?.shuffleIn) { moveObject(game, o, 'library', { by: p.id, quiet: true }); shuffleLibrary(game, p.id); return `${game.cardName(o)} went back into ${p.name}'s library`; } // Sunforger
   if (spec?.draw) { moveObject(game, o, 'library', { index: 0, by: p.id, quiet: true }); drawCards(game, p.id, 1, { by: p.id }); return `${p.name} didn't cast it and drew a card`; } // Yennett, Cryptic Sovereign
+  if (spec?.top) { moveObject(game, o, 'library', { index: 0, by: p.id, quiet: true }); return `${game.cardName(o)} stays on top of ${p.name}'s library`; } // Powerbalance
   // { uid, bottom: true }: "If you don't cast it, put it on the bottom of your library" (Descendants' Path)
   if (spec?.bottom) { const { obj } = moveObject(game, o, 'library', { by: p.id, quiet: true }); const lib = zoneList(game, 'library', o.owner); if (obj && lib[0] === obj.uid) { lib.shift(); lib.push(obj.uid); } return `${game.cardName(o)} went to the bottom of ${p.name}'s library`; }
   moveObject(game, o, 'hand', { by: p.id, quiet: true });
