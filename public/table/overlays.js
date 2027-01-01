@@ -7,6 +7,8 @@ import { cardEl } from './cards.js';
 import { touchWords } from '../touch.js';
 import { moveObj, noHands } from './actions.js';
 import { nextLesson } from '../lesson-data.js';
+import { crest } from '../kit.js';
+import { handWords, inWords } from './say.js';
 
 const COMMON_TOKENS = [
   { name: 'Soldier', pt: [1, 1], colors: ['W'], types: 'Creature — Soldier', text: '' },
@@ -221,20 +223,23 @@ function makeOverlays(ctx) {
     const n = me.mulligans || 0;
     const bottomCount = free ? Math.max(0, n - 1) : n;
     const fp = st.players.find((p) => p.id === st.firstPlayer);
-    const head = h('div.tb-mull-head',
-      {}, h('div.tb-mull-kicker', {}, fp && !n && stage === 'decide' && h('i.tb-mull-coin'), h('span', { text: fp ? [fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, whyFirst(ctx, fp)].filter(Boolean).join(' · ') : 'Opening hand' })),
-      h('h2.tb-mull-title', { text: stage === 'decide' ? (n ? `Mulligan ${n}` : 'Your opening hand') : stage === 'bottom' ? `Put ${plural(me.toBottom, 'card')} on the bottom` : 'Hand kept' }),
-      h('p.tb-mull-sub', { text: stage === 'decide' ? (n ? `Keeping means putting ${plural(bottomCount, 'card')} on the bottom.${free && n === 1 ? ' Your first mulligan is free.' : ''}` : free ? 'Commander: your first mulligan is free.' : 'Keep these seven, or shuffle and draw a new seven.') : stage === 'bottom' ? `Click ${me.toBottom === 1 ? 'the card' : 'cards'} to send to the bottom, in order.` : 'Waiting for the others to decide…' }));
+    const held = handWords(hand.map((uid) => cardOf(st, st.objects[uid])).filter(Boolean));
+    const free1 = free && n <= 1, seven = (k) => `${k === 1 ? 'one card' : `${inWords(k)} cards`}`;
+    const head = h('div.tb-mull-head', {},
+      h('div.tb-mull-kicker', { text: fp ? [fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, whyFirst(ctx, fp)].filter(Boolean).join(', ') : 'Before you start' }),
+      h('h2.tb-mull-title', { text: stage === 'decide' ? (n ? 'Your new hand' : 'Your opening hand') : stage === 'bottom' ? `Put ${seven(me.toBottom)} on the bottom` : 'Hand kept' }),
+      h('p.tb-mull-sub', { text: stage === 'decide' ? `${held}${bottomCount ? `. If you keep it, ${seven(bottomCount)} ${bottomCount === 1 ? 'goes' : 'go'} to the bottom` : free1 && !n ? '. Your first mulligan is free' : ''}`
+        : stage === 'bottom' ? `Choose ${me.toBottom === 1 ? 'the card' : 'them in order'}, then confirm` : 'The game starts when everyone has a hand' }));
     // a phone held upright: four to a row; sideways: as many as fit, no taller than the space between the title and the buttons
     const cw = ctx.tall ? Math.min(150, (innerWidth - 24) / 4 - 8) : ctx.small ? Math.min((innerWidth - 24) / Math.max(7, hand.length) - 8, (innerHeight - 150) * 63 / 88)
-      : clamp((innerWidth - U(240)) / Math.max(7, hand.length) - U(14), U(120), U(224)) * ctx.settings.cardScale;
+      : clamp((innerWidth - 120 * ctx.uc) / Math.max(7, hand.length) - 19 * ctx.uc, U(120), 207.5 * ctx.uc);
     const row = h('div.tb-mull-cards');
     hand.forEach((uid, i) => {
       const o = st.objects[uid];
       if (!o) return;
       const c = cardEl(ctx, o, 'hover');
       c.style.setProperty('--cw', `${cw}px`);
-      c.style.setProperty('--i', i);
+      c.style.setProperty('--fan', i - (hand.length - 1) / 2);
       const sel = mull.selected.indexOf(uid);
       if (sel >= 0) { c.classList.add('chosen'); c.dataset.order = me.toBottom > 1 ? sel + 1 : ''; }
       c.addEventListener('contextmenu', (e) => { e.preventDefault(); const card = cardOf(st, o); if (card && ctx.preview?.openPreview) ctx.preview.openPreview(card, { anchor: c }); });
@@ -249,17 +254,17 @@ function makeOverlays(ctx) {
     const foot = h('div.tb-mull-foot');
     if (stage === 'decide') {
       foot.append(
-        h('button.tb-btn.big', { type: 'button', on: { click: () => ctx.send({ type: 'mulligan' }) } }, 'Mulligan', h('small', { text: ` to ${Math.max(0, 7 - (free ? n : n + 1))}` })),
-        h('button.tb-btn.big.primary', { type: 'button', on: { click: () => ctx.send({ type: 'keep' }) } }, `Keep ${7 - bottomCount}`, h('kbd', { text: 'Space' })));
+        h('button.tb-btn.big', { type: 'button', text: `Mulligan to ${inWords(Math.max(0, 7 - (free ? n : n + 1)))}`, on: { click: () => ctx.send({ type: 'mulligan' }) } }),
+        h('button.tb-btn.big.primary', { type: 'button', on: { click: () => ctx.send({ type: 'keep' }) } }, 'Keep this hand', h('kbd', { text: 'Space' })));
     } else if (stage === 'bottom') {
-      foot.append(h('button.tb-btn.big.primary', { type: 'button', disabled: mull.selected.length !== me.toBottom, on: { click: () => ctx.send({ type: 'bottom', uids: mull.selected.slice() }) } }, `Put ${mull.selected.length}/${me.toBottom} on the bottom`));
+      foot.append(h('button.tb-btn.big.primary', { type: 'button', disabled: mull.selected.length !== me.toBottom, on: { click: () => ctx.send({ type: 'bottom', uids: mull.selected.slice() }) } }, mull.selected.length < me.toBottom ? `Choose ${seven(me.toBottom - mull.selected.length)}${mull.selected.length ? ' more' : ''}` : 'Put on the bottom'));
     }
     mull.el.replaceChildren(h('div.tb-mull-inner', {}, head, row, foot, h('div.tb-mull-players')));
     mull.others = '';
     drawOthers(st, free);
     if (ctx.settings.duration && stage === 'decide' && !mull.dealt?.includes(hand.join(','))) {
       mull.dealt = (mull.dealt || '') + hand.join(',') + ';';
-      [...row.children].forEach((c, i) => c.animate([{ opacity: 0, transform: 'translateY(40px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 55, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' }));
+      [...row.children].forEach((c, i) => c.animate([{ opacity: 0, translate: '0 40px' }, { opacity: 1, translate: '0 0' }], { duration: 320, delay: i * 55, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' }));
     }
   }
 
@@ -268,10 +273,11 @@ function makeOverlays(ctx) {
     const sig = st.players.map((p) => `${p.id}:${p.kept}:${p.mulligans}:${p.toBottom}`).join(';');
     if (sig === mull.others) return;
     mull.others = sig;
-    mull.el.querySelector('.tb-mull-players').replaceChildren(...st.players.map((p) => h('div.tb-mull-p', { style: { '--seat': playerColour(st, p.id) }, class: p.kept ? 'kept' : '' },
-      h('span.tb-mono-s', { text: initials(p.name) }), h('span', { text: p.id === ctx.me ? 'You' : p.name }),
-      h('span.tb-clock', { 'data-clock': p.id }),
-      h('em', { text: p.kept ? (p.toBottom ? 'choosing bottom…' : `kept ${7 - (free ? Math.max(0, (p.mulligans || 0) - 1) : (p.mulligans || 0))}`) : p.mulligans ? `mulligan ${p.mulligans}…` : 'deciding…' }))));
+    const size = (p) => inWords(7 - (free ? Math.max(0, (p.mulligans || 0) - 1) : (p.mulligans || 0)));
+    mull.el.querySelector('.tb-mull-players').replaceChildren(...st.players.filter((p) => p.id !== ctx.me).map((p) => h('div.tb-mull-p', { style: { '--seat': playerColour(st, p.id) }, class: p.kept ? 'kept' : '' },
+      h('span.tb-mono-s', { text: initials(p.name) }),
+      h('span', { text: p.kept ? (p.toBottom ? `${p.name} is choosing what goes to the bottom` : `${p.name} kept ${size(p)}`) : p.mulligans ? `${p.name} took a mulligan and is deciding` : `${p.name} is still deciding` }),
+      h('span.tb-clock', { 'data-clock': p.id }))), h('span.tb-mull-mine', {}, 'You have ', h('span.tb-clock', { 'data-clock': ctx.me }), ' to decide'));
   }
 
   // The coin flip in a two-player game: its winner plays or draws before the hands are dealt.
@@ -280,13 +286,14 @@ function makeOverlays(ctx) {
     if (sig === mull.sig) return;
     mull.sig = sig;
     const who = st.players.find((p) => p.id === st.choosing)?.name || 'Someone';
+    const opt = (choice, sub, key) => h(`button.tb-btn.big.tb-flipopt${choice === 'play' ? '.primary' : ''}`, { type: 'button', on: { click: () => pickFirst(choice) } },
+      h('span', {}, h('b', { text: `${choice === 'play' ? 'Play' : 'Draw'} first` }), h('small', { text: sub })), h('kbd', { text: key }));
     mull.el.replaceChildren(h('div.tb-mull-inner.tb-flip', {},
-      h('div.tb-mull-head', {}, h('div.tb-mull-kicker', { text: 'Coin flip' }),
-        h('h2.tb-mull-title', { text: mine ? 'You won the toss' : `${who} won the toss` }),
-        h('p.tb-mull-sub', { text: mine ? 'Go first, or let them and draw an extra card.' : `${who} is choosing who plays first.` })),
-      mine ? h('div.tb-flip-opts', {},
-        h('button.tb-flipopt', { type: 'button', on: { click: () => pickFirst('play') } }, h('b', { text: 'Play' }), h('span', { text: 'You go first, and skip your first draw' }), h('kbd', { text: 'P' })),
-        h('button.tb-flipopt', { type: 'button', on: { click: () => pickFirst('draw') } }, h('b', { text: 'Draw' }), h('span', { text: 'They go first; you draw on your first turn' }), h('kbd', { text: 'D' }))) : h('div.tb-coin.tb-flip-coin', { 'aria-hidden': 'true' }, h('div.tb-coin-face'))));
+      h('div.tb-coin', { 'aria-hidden': 'true' }, h('div.tb-coin-face')),
+      h('div.tb-mull-head', {},
+        h('h2.tb-mull-title', { text: mine ? 'You won the flip' : `${who} won the flip` }),
+        h('p.tb-mull-sub', { text: mine ? 'Go first, or go second and have a card more' : `${who} is choosing who goes first` })),
+      mine ? h('div.tb-flip-opts', {}, opt('play', 'You skip your first draw', 'P'), opt('draw', 'They go first', 'D')) : null));
   }
   // sent once: a second press before the answer comes back would only be refused
   let pickedAt = 0;
@@ -309,27 +316,29 @@ function makeOverlays(ctx) {
     const win = st.winner && st.winner === ctx.me;
     const winner = st.players.find((p) => p.id === st.winner);
     const title = !st.winner ? 'Draw' : ctx.me ? (win ? 'Victory' : 'Defeat') : `${winner?.name} wins`;
-    const modeName = { '1v1': 'Duel', ffa: 'Free-for-all', commander: 'Commander' }[st.options?.mode || st.mode?.id] || st.mode?.name || '';
-    const sub = st.winner ? `${ctx.me && !win ? `${winner?.name} wins · ` : ''}Turn ${st.turn?.number ?? '?'}${modeName ? ` · ${modeName}` : ''}` : 'No one is left standing';
+    const modeName = { '1v1': '1v1', ffa: 'Free-for-all', commander: 'Commander' }[st.options?.mode || st.mode?.id] || st.mode?.name || '';
+    const rt = st.results, mins = rt?.startedAt && rt?.endedAt ? Math.round((Date.parse(rt.endedAt) - Date.parse(rt.startedAt)) / 60000) : 0;
+    const sub = [ctx.me && st.winner && !win ? `${winner?.name} wins` : !st.winner ? 'Nobody is left standing' : '', `turn ${st.turn?.number ?? '?'}`, modeName, mins ? plural(mins, 'minute') : ''].filter(Boolean).join(', ').replace(/^t/, 'T');
     const lifeHist = st.results?.life || st.results?.lifeHistory || null;
     const lost = ctx.me && st.winner && !win;
     // a best-of-three match: the score, and the way on to its next game
-    const mt = st.match, score = mt ? st.players.map((p) => `${p.id === ctx.me ? 'You' : p.name} ${mt.wins[p.id] || 0}`).join(' · ') : '';
-    const matchLine = !mt ? null : mt.over ? `${mt.winner === ctx.me ? 'You win' : `${st.players.find((p) => p.id === mt.winner)?.name} wins`} the match · ${score}` : `Game ${mt.games.length} of the match · ${score}`;
+    const mt = st.match, score = mt ? st.players.map((p) => `${p.id === ctx.me ? 'You' : p.name} ${mt.wins[p.id] || 0}`).join(', ') : '';
+    const matchLine = !mt ? null : mt.over ? `${mt.winner === ctx.me ? 'You win' : `${st.players.find((p) => p.id === mt.winner)?.name} wins`} the match: ${score}` : `Game ${mt.games.length} of the match: ${score}`;
     const el = h(`div.tb-results${win ? '.win' : ''}${lost ? '.loss' : ''}${st.players.length > 3 ? '.many' : ''}${st.players.length > 4 ? '.crowd' : ''}`, {},
       h('div.tb-res-inner', {},
-        h('div.tb-res-crestwrap', {}, win && !ctx.settings.reduce ? h('div.tb-res-rays') : null, h('div.tb-res-crest', { html: win ? ICON.crown : ICON.sword })),
+        h('div.tb-res-crest', { html: crest() }),
         h('h2.tb-res-title', { text: title }),
         h('p.tb-res-sub', { text: sub }),
         matchLine ? h('p.tb-res-match', { text: matchLine }) : null,
         h('div.tb-res-players', {}, ...[...st.players].sort((a, b) => (b.id === st.winner) - (a.id === st.winner)).map((p) => h(`div.tb-res-p${p.id === st.winner ? '.winner' : ''}`, { style: { '--seat': playerColour(st, p.id) } },
           h('span.tb-res-mono', { text: initials(p.name) }),
-          h('div.tb-res-who', {}, h('b', { text: p.id === ctx.me ? `${p.name} (you)` : p.name }), h('span', { text: p.deckName || '' })),
+          h('div.tb-res-who', {}, h('b', { text: p.name }), h('span', { text: p.deckName || '' })),
           lifeHist?.[p.id] ? sparkline(lifeHist[p.id]) : h('span'),
           h('div.tb-res-life', {}, h('b', { text: p.life }), h('span', { text: p.id === st.winner ? 'winner' : p.lossReason === 'left' ? 'left' : p.lossReason === 'time' ? 'out of time' : p.poison >= 10 ? 'poisoned' : p.conceded && p.life > 0 ? 'conceded' : 'life' })),
         ))),
+        st.lesson ? null : earnedLine(st),
         h('div.tb-res-foot', {},
-          h('button.tb-btn', { type: 'button', text: 'Back to lobby', on: { click: () => ctx.onLeave() } }),
+          h('button.tb-btn.big', { type: 'button', text: 'Back to lobby', on: { click: () => ctx.onLeave() } }),
           ...(ctx.me && st.lesson ? lessonButtons(st, win) // a lesson: on to the next one, or the same board again (app.js, data-lesson)
             : ctx.me && st.tutorial ? [h('button.tb-btn.primary.big', { type: 'button', 'data-tutorial': '', text: 'Play the tutorial again' })] // app.js, data-tutorial
             : [ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: !mt ? 'Rematch' : mt.over ? 'New match' : 'Next game', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null])),
@@ -379,6 +388,13 @@ function makeOverlays(ctx) {
     const mine = st.results?.earned?.[ctx.me];
     return mine?.length ? h('div.tb-res-earned', {}, ...mine.map((a) => h('span', { title: a.text }, h('b', { text: a.title }), ` ${a.text}`))) : null;
   }
+  // What this game earned me, in a line; all of it is in Details
+  function earnedLine(st) {
+    const mine = st.results?.earned?.[ctx.me];
+    if (!mine?.length) return null;
+    const a = mine[0];
+    return h('p.tb-res-feat', {}, h('span.tb-res-medal', { html: ICON.medal }), h('b', { text: a.title }), ` earned: ${a.text.charAt(0).toLowerCase()}${a.text.slice(1).replace(/\.$/, '')}${mine.length > 1 ? `, and ${mine.length - 1} more` : ''}`);
+  }
   // The results arrive in a few beats: the table dims (and greys, on a defeat), the crest drops in, the
   // title lands, then the players' rows slide in one by one with their life counting up.
   function resultsEntrance(el, { win, lost, reduce }) {
@@ -390,11 +406,7 @@ function makeOverlays(ctx) {
       ? [{ opacity: 0, transform: 'translateY(-90px) scale(.5) rotate(-12deg)' }, { opacity: 1, transform: 'translateY(6px) scale(1.18) rotate(3deg)', offset: 0.6 }, { transform: 'translateY(-2px) scale(.96)', offset: 0.8 }, { opacity: 1, transform: 'none' }]
       : [{ opacity: 0, transform: 'translateY(-40px) rotate(-30deg)' }, { opacity: 1, transform: 'translateY(4px) rotate(6deg)', offset: 0.7 }, { opacity: 1, transform: 'none' }],
     { duration: win ? 700 : 800, delay: 200, easing: ease, fill: 'backwards' });
-    q('.tb-res-rays')?.animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 900, delay: 450, easing: 'ease-out', fill: 'backwards' });
-    q('.tb-res-title').animate(lost
-      ? [{ opacity: 0, transform: 'translateY(-18px)', letterSpacing: '.02em', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', letterSpacing: '.08em', filter: 'none' }]
-      : [{ opacity: 0, transform: 'scale(1.5)', letterSpacing: '.3em', filter: 'blur(6px)' }, { opacity: 1, transform: 'scale(.97)', letterSpacing: '.07em', filter: 'none', offset: 0.75 }, { opacity: 1, transform: 'none', letterSpacing: '.08em' }],
-    { duration: lost ? 900 : 650, delay: 520, easing: ease, fill: 'backwards' });
+    q('.tb-res-title').animate([{ opacity: 0, transform: lost ? 'translateY(-14px)' : 'scale(1.25)' }, { opacity: 1, transform: 'none' }], { duration: lost ? 700 : 480, delay: 480, easing: ease, fill: 'backwards' });
     q('.tb-res-sub').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: 900, easing: ease, fill: 'backwards' });
     const rows = [...el.querySelectorAll('.tb-res-p')];
     rows.forEach((row, i) => {
@@ -404,14 +416,12 @@ function makeOverlays(ctx) {
       const life = row.querySelector('.tb-res-life b');
       const end = Number(life?.textContent);
       if (life && Number.isFinite(end) && end > 0) countUp(life, end, at + 120, 600);
-      const line = row.querySelector('.tb-spark polyline');
-      if (line) line.animate([{ strokeDasharray: '400', strokeDashoffset: '400' }, { strokeDasharray: '400', strokeDashoffset: '0' }], { duration: 700, delay: at + 150, easing: 'ease-out', fill: 'backwards' });
+      const line = row.querySelector('.tb-spark path');
+      if (line) line.animate([{ clipPath: 'inset(-4px 100% -4px 0)' }, { clipPath: 'inset(-4px 0 -4px 0)' }], { duration: 700, delay: at + 150, easing: 'ease-out', fill: 'backwards' });
     });
-    // then the best cards one by one, the numbers and what you earned; the buttons come with them, not after
+    // then what you earned and the buttons, together
     const after = 1150 + rows.length * 130, rise = [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }];
-    el.querySelectorAll('.tb-res-card').forEach((c, i) => c.animate(rise, { duration: 380, delay: after + i * 90, easing: ease, fill: 'backwards' }));
-    q('.tb-res-more')?.animate(rise, { duration: 380, delay: after + 200, easing: ease, fill: 'backwards' });
-    el.querySelectorAll('.tb-res-earned span').forEach((c, i) => c.animate([{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(1.05)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: 420, delay: after + 420 + i * 120, easing: ease, fill: 'backwards' }));
+    q('.tb-res-feat')?.animate(rise, { duration: 380, delay: after, easing: ease, fill: 'backwards' });
     q('.tb-res-foot').animate(rise, { duration: 400, delay: after, easing: ease, fill: 'backwards' });
   }
   function countUp(node, end, delay, ms) {
@@ -433,9 +443,10 @@ function makeOverlays(ctx) {
     ];
   }
   function sparkline(vals) {
-    const w = 120, hgt = 30, max = Math.max(...vals, 1), min = Math.min(...vals, 0);
-    const pts = vals.map((v, i) => `${(i / Math.max(1, vals.length - 1)) * w},${hgt - ((v - min) / Math.max(1, max - min)) * hgt}`).join(' ');
-    return h('span.tb-spark', { html: `<svg viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2"/></svg>` });
+    const w = 240, hgt = 48, max = Math.max(...vals, 1), min = Math.min(...vals, 0);
+    const y = (v) => Math.round((hgt - 3 - ((v - min) / Math.max(1, max - min)) * (hgt - 6)) * 10) / 10, step = w / Math.max(1, vals.length - 1);
+    const d = vals.map((v, i) => (i ? `H${Math.round(i * step * 10) / 10}V${y(v)}` : `M0 ${y(v)}`)).join('');
+    return h('span.tb-spark', { 'aria-hidden': 'true', html: `<svg viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>` });
   }
 
   // ---------- token creator ----------
@@ -497,7 +508,6 @@ function makeOverlays(ctx) {
     if (loss?.key === key) return;
     loss?.el.remove();
     const el = h('div.tb-losscard', { role: 'alertdialog', 'aria-label': 'Concede?' },
-      h('div.tb-loss-crest', { html: ICON.flag }),
       h('div.tb-loss-text', {}, h('b', { text: LOSS_TITLE[sl.reason] || 'You have lost' }), h('span', { text: `${LOSS_SUB[sl.reason] || sl.text || ''} Concede, or keep playing if something will save you.` })),
       h('div.tb-loss-btns', {},
         h('button.tb-btn', { type: 'button', text: 'Keep playing', on: { click: () => { ctx.dismissed.loss = key; renderLoss(); } } }),

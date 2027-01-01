@@ -10,6 +10,9 @@ export const rose = (cls = '') => `<svg class="rose ${cls}" viewBox="0 0 400 400
   return `<path d="M${at(182, a)}L${at(120, a + .22)}L${at(62, a)}L${at(120, a - .22)}z" stroke-width="1.5"/><circle cx="${x}" cy="${y}" r="9" fill="#e8cd8f"/>`;
 }).join('')}<path d="M200 152l11 37 37 11-37 11-11 37-11-37-37-11 37-11z" fill="#e8cd8f"/></svg>`;
 
+// The same emblem small, for a heading: bold enough to read at a hundred pixels.
+export const crest = () => `<svg viewBox="0 0 64 64" fill="none" stroke="#ecd08a" aria-hidden="true"><circle cx="32" cy="32" r="29" stroke-width="1.6"/><circle cx="32" cy="32" r="21" stroke-width=".8" opacity=".55"/>${[[32, 11], [52, 25.5], [44.3, 49], [19.7, 49], [12, 25.5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.2" fill="#ecd08a" stroke="none"/>`).join('')}<path d="M32 22l2.6 7.4L42 32l-7.4 2.6L32 42l-2.6-7.4L22 32l7.4-2.6Z" fill="#ecd08a" stroke="none"/></svg>`;
+
 // Cards (as /api/cards gives them) fanned in `el`, which has the class card-fan and its sizes (--fw, --step, --tilt).
 export async function fanCards(el, cards) {
   if (!el || cards.some((c) => !c)) return;

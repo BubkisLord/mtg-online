@@ -111,7 +111,7 @@ const choiceFits = async (page) => {
 const button = (page, text) => page.locator('button:visible', { hasText: text }).first();
 const keep = (page) => button(page, /^Keep/).click();
 // The coin flip of a two-player game: whoever of `pages` won it chooses (a bot chooses for itself). -> the page that chose, or null
-const toss = async (pages, choice = 'Play') => {
+const toss = async (pages, choice = 'Play first') => {
   for (let i = 0; i < 80; i++) {
     for (const p of pages) if (await p.locator('.tb-flipopt').count()) { await p.locator('.tb-flipopt', { has: p.getByText(choice, { exact: true }) }).click(); await p.locator('.tb-flipopt').first().waitFor({ state: 'detached' }); return p; }
     if (await button(pages[0], /^Keep/).count()) return null;
@@ -432,7 +432,7 @@ smoke: try {
     await won.waitForTimeout(300);
     if (await won.locator('.tb-flipopt').count() !== 2) throw new Error('Escape or Space closed the coin flip');
     if (SHOTS) { await won.screenshot({ path: path.join(SHOTS, 'flip-won.png') }); await other.screenshot({ path: path.join(SHOTS, 'flip-lost.png') }); }
-    await toss([ann, bob], 'Draw');
+    await toss([ann, bob], 'Draw first');
     await other.locator('.tb-mull-kicker', { hasText: 'You go first' }).waitFor();
     await won.locator('.tb-mull-kicker', { hasText: 'goes first' }).waitFor();
     await won.locator('.tb-mull-kicker', { hasText: 'you chose to draw' }).waitFor();
