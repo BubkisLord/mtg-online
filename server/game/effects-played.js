@@ -33,10 +33,17 @@ export const unpreventable = (game) => allStatics(game).some((s) => s.damageUnpr
 // "Until end of turn, all damage that would be dealt to you and creatures you control is dealt to the chosen creature instead (if
 // it's still on the battlefield)." (Heroic Sacrifice): the creature that takes this player's damage, or null
 export const redirectTo = (game, pid) => (pid && game.turn?.redirect?.[pid] ? at(game, game.turn.redirect[pid]) : null);
+// "All damage that would be dealt to you is dealt to enchanted creature instead." (Pariah)
+export const pariahOf = (game, pid) => { const s = pid && allStatics(game).find((x) => x.damageToHost && x.controller === pid); return s ? at(game, game.objects.get(s.source)?.attachedTo) : null; };
 // "Creatures with flying can't attack you or planeswalkers you control." (Sandwurm Convergence): the players it can't attack
 export function flyersBarred(game, o) {
   const by = allStatics(game).filter((s) => s.flyersCantAttackYou && s.controller !== o.controller);
-  return by.length && hasKeyword(game, o, 'flying') ? [...new Set(by.map((s) => s.controller))] : [];
+  const out = by.length && hasKeyword(game, o, 'flying') ? by.map((s) => s.controller) : [];
+  // { cantAttackYou: filter }: "creatures with power 2 or less can't attack you" (Queen Mother Ramonda)
+  for (const s of allStatics(game)) if (s.cantAttackYou && s.controller !== o.controller && matches(game, s.cantAttackYou, o, { controller: s.controller, source: s.source })) out.push(s.controller);
+  // a player who took the card can't attack you during their next turn (Willie Lumpkin): p.truces, dated as that turn begins (effects-loaded4.js)
+  for (const t of game.playerById(o.controller)?.truces || []) if (t.on === game.turn?.number) out.push(t.to);
+  return [...new Set(out)];
 }
 
 export function playedIf(game, c, ctx) {

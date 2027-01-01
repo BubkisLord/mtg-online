@@ -226,7 +226,7 @@ function sba(game) {
         const o = game.objects.get(uid);
         const c = (same && chars.get(uid)) || characteristics(game, o);
         if (!/\bLegendary\b/.test(c.type) || o.faceDown) continue;
-        if (staticsOf(game, o.controller).some((s) => s.noLegendRule) || [...game.zones.battlefield].some((u) => { const x = game.objects.get(u); return x.controller === o.controller && x.copied?.noLegendRule; })) continue; // Sakashima of a Thousand Faces
+        if (staticsOf(game, o.controller).some((s) => s.noLegendRule && (s.noLegendRule === true || matches(game, s.noLegendRule, o, { controller: o.controller }))) || [...game.zones.battlefield].some((u) => { const x = game.objects.get(u); return x.controller === o.controller && x.copied?.noLegendRule; })) continue; // Sakashima of a Thousand Faces
         const key = `${o.controller}|${c.name}`;
         (seen.get(key) || seen.set(key, []).get(key)).push(uid);
       }
@@ -859,6 +859,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   game.zones.stack.push(o.uid);
   const aim = targets?.length ? ` targeting ${targets.map((t) => targetName(game, t)).join(', ')}` : '';
   game.emit('trigger', { uid: o.uid, card, pid: controller, kind, text: `${nm}'s ${kind === 'trigger' ? 'triggered' : 'activated'} ability goes on the stack${aim}${def.text ? `: ${def.text.replace(/\.$/, '')}` : ''}.` }, { by: null, manual: false });
+  for (const t of targets || []) if (game.playerById(t)) record(game, { type: 'playerTargeted', pid: t, by: controller, spell: o.uid });
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   noteCrime(game, controller, targets);
   return o;
@@ -1070,7 +1071,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     if (!o || (c.resume.anyOwner ? false : c.resume.opponents ? o.owner === p.id : o.owner !== p.id) || // anyOwner: the targeted card (Memory Plunder: an opponent's graveyard)
         !(c.resume.zones ? c.resume.zones.includes(o.zone) : o.zone === (yard ? 'graveyard' : 'hand'))) return;
     const prev = o.playableBy, turn = game.turn?.number;
-    o.playableBy = o.zone === 'graveyard' ? { pid: p.id, turn, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : o.zone === 'exile' ? { pid: p.id, turn, free: true } : { pid: p.id, turn, free: true, fromHand: true };
+    o.playableBy = o.zone === 'graveyard' ? { pid: p.id, turn, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : o.zone === 'exile' ? { pid: p.id, turn, free: true, ...(c.resume.exileAfter && { exileAfter: true }) } : { pid: p.id, turn, free: true, fromHand: true };
     let ok = true;
     try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { ok = false; if (prev) o.playableBy = prev; else delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
     if (!ok && c.resume.orHand) orHand(game, p, c.resume.orHand);

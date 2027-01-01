@@ -56,7 +56,7 @@ export function tapAlt(game, pid, spec, o) {
 }
 export const equipAnyTime = (game, pid) => staticsOf(game, pid).some((s) => s.equipAnyTime); // Forge Anew
 // Vigor: damage to its controller's other creatures becomes +1/+1 counters
-export const vigorOver = (game, o) => isCreature(game, o) && staticsOf(game, o.controller).some((s) => s.othersDamageAsCounters && s.source !== o.uid);
+export const vigorOver = (game, o) => isCreature(game, o) && staticsOf(game, o.controller).some((s) => (s.othersDamageAsCounters && s.source !== o.uid) || (s.hostDamageAsCounters && game.objects.get(s.source)?.attachedTo === o.uid));
 // Silent Arbiter: one attacker, one blocker each combat
 export function arbiterHolds(game, o, key) {
   if (!allStatics(game).some((s) => s.oneOfEach)) return null;

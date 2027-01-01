@@ -687,6 +687,7 @@ export const SANDBOX = {
       if (from !== 'hand' && game.turn) (game.turn.elsewhere ||= {})[p.id] = true;
       if (game.turn) ((game.turn.castLog ||= {})[p.id] ||= []).push({ uid: obj.uid, type: f?.type || '', mv: manaValueOf(game, obj) + (x || 0) * (String(f?.cost || '').match(/\{X\}/g) || []).length }); // "your first … spell each turn" (Lady Loki); mv: Call Forth the Tempest
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: obj.bestowed || !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
+      for (const t of targets || []) if (game.playerById(t)) record(game, { type: 'playerTargeted', pid: t, by: p.id, spell: obj.uid });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
       noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime
       // Expend N: "as you spend your Nth total mana to cast spells during a turn" (Bloomburrow)

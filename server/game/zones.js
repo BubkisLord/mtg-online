@@ -97,12 +97,13 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     game.emit?.('note', { text: `${name} deals ${damageEach} damage to each player.` }, { by: null, manual: false });
   }
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
-  if (from === 'battlefield' && to === 'graveyard' && (old.temp?.exileIfDies || scriptOf(game, old)?.exileIfDies || old.counters?.finality > 0)) to = 'exile'; // a finality counter: exiled instead // "If this creature would die, exile it instead" (Wildwood Escort)
+  if (from === 'battlefield' && to === 'graveyard' && (old.temp?.exileIfDies || (game.turn?.allDieExiled === game.turn?.number && characteristics(game, old).creature) || scriptOf(game, old)?.exileIfDies || old.counters?.finality > 0)) to = 'exile'; // a finality counter: exiled instead // "If this creature would die, exile it instead" (Wildwood Escort)
   // Cosmic Intervention: "If a permanent you control would be put into a graveyard from the battlefield this turn, exile it instead."
   let cosmic = false;
   if (from === 'battlefield' && to === 'graveyard' && game.turn?.cosmic?.[old.controller] === game.turn.number) { to = 'exile'; cosmic = true; }
   // Madness: "If you discard this card, discard it into exile" (castable from there this turn: mana.js, sandbox.js)
   let madness = false;
+  if (from === 'stack' && to === 'graveyard' && old.toBottomAfter && !old.token) { to = 'library'; index = -1; } // "Put ~ on the bottom of its owner's library" as it resolves (Ultimate Nullification)
   if (from === 'hand' && to === 'graveyard' && !old.token && /^Madness\b/m.test(game.card(old.card)?.text || '')) { to = 'exile'; madness = true; }
   // "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead." (Darksteel Colossus)
   let shuffleBack = false;
@@ -193,7 +194,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       chooseTypeOnEntry(game, obj, enter);
       chooseLandTypeOnEntry(game, obj, enter);
       chooseCardTypeOnEntry(game, obj, enter);
-      if (/\bLand\b/.test(characteristics(game, obj).type) && allStatics(game).some((s) => s.landsEnterUntapped && s.controller === obj.controller)) obj.tapped = false; // Spelunking
+      if (/\bLand\b/.test(characteristics(game, obj).type) && allStatics(game).some((s) => s.landsEnterUntapped && s.controller === obj.controller && (s.landsEnterUntapped === true || matches(game, s.landsEnterUntapped, obj, { controller: s.controller })))) obj.tapped = false; // Spelunking
       else if (entersTapped(game, obj, enter) || opponentsEnterTapped(game, obj)) obj.tapped = true;
     }
     // "enters with N +1/+1 counters on it" (a script's `entersWith: { kind: n }`)
