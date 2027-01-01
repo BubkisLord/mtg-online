@@ -90,7 +90,13 @@ export async function openCustomise({ api, toast, me, deckId, cards = null, focu
   async function showArt() {
     if (!list.length) { pane.innerHTML = '<p class="muted">This deck has no cards with art variations.</p>'; return; }
     const dot = (ref) => (myArt()[ref] ? '<span class="cz-dot" title="Your art"></span>' : '');
-    pane.innerHTML = `<div class="cz-art"><nav class="cz-list" aria-label="Cards">${list.map((c) => `<button type="button" data-card="${esc(c.ref)}" class="${c.ref === picked ? 'on' : ''}">${esc(c.data.name)}${dot(c.ref)}</button>`).join('')}</nav><div class="cz-prints"></div></div>`;
+    if (!pane.querySelector('.cz-list')) {
+      pane.innerHTML = `<div class="cz-art"><nav class="cz-list" aria-label="Cards">${list.map((c) => `<button type="button" data-card="${esc(c.ref)}">${esc(c.data.name)}${dot(c.ref)}</button>`).join('')}</nav><div class="cz-prints"></div></div>`;
+      pane.querySelector(`[data-card="${CSS.escape(picked)}"]`)?.scrollIntoView({ block: 'nearest' });
+    }
+    // another card: the list stays as it is, scrolled where it was; only the printings beside it are new
+    for (const b of pane.querySelectorAll('.cz-list [data-card]')) b.classList.toggle('on', b.dataset.card === picked);
+    pane.querySelector('.cz-prints').replaceWith(Object.assign(document.createElement('div'), { className: 'cz-prints' }));
     const card = list.find((c) => c.ref === picked);
     const now = picked;
     printsGrid(pane.querySelector('.cz-prints'), { api, toast, card: card.data, isLive: () => tab === 'art' && picked === now && el.open, onPicked: () => {

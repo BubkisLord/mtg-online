@@ -284,6 +284,10 @@ smoke: try {
     await ann.click('[data-k=plate][data-v=shield]'); await ann.locator('[data-num=size]').fill('40'); await snap('logo');
     await part('Finish'); await ann.click('[data-v=stars]'); await snap('finish');
     const wait = ann.waitForResponse((r) => r.url().endsWith('/api/me/sleeve')); await ann.click('[data-default]'); await wait;
+    // card art: picking a card leaves the list where it was scrolled to
+    await ann.locator('.cz-tabs').getByRole('tab', { name: 'Card art' }).click(); await ann.locator('.cz-list').evaluate((e) => { e.style.maxHeight = '40px'; e.scrollTop = 30; });
+    const was = await ann.locator('.cz-list').evaluate((e) => e.scrollTop); await ann.locator('.cz-list button').last().evaluate((b) => b.click()); await ann.locator('.cz-list button.on').last().waitFor();
+    const stays = await ann.locator('.cz-list').evaluate((e) => [e.scrollTop, e.lastElementChild.classList.contains('on')]); if (!was || stays[0] !== was || !stays[1]) throw new Error(`the card art list went from ${was} to ${stays}`);
     await ann.keyboard.press('Escape'); await ann.locator('.customise-dlg').waitFor({ state: 'detached' });
     await dots('My Healers').click(); await pick('Export');
     const list = await ann.locator('dialog textarea').inputValue();

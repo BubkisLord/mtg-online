@@ -3,6 +3,7 @@
 //   backImage(sleeve, px) -> { url } when it is painted already, or { ready: Promise<url> }
 import { backOf, makeBack, MORE_EMBLEMS } from './sleeves.js';
 import { setIconSvg } from './set-icons.js';
+import { inkOf } from './ink.js';
 
 const W = 630, H = 880, CX = W / 2, CY = H / 2, EDGE = 20;
 
@@ -201,17 +202,24 @@ const svgUrl = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 // An SVG file needs a size of its own before a canvas can draw it (some browsers draw nothing without one).
 export const sizedSvg = (svg) => svg.replace(/<svg\b([^>]*)>/i, (_, at) => { const v = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(at), k = v ? 512 / Math.max(v[1], v[2]) : 1; return `<svg${at.replace(/\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*')/gi, '')} width="${v ? v[1] * k : 512}" height="${v ? v[2] * k : 512}">`; });
 const texts = new Map();
-async function svgFile(url, edit = (t) => t) {
+async function svgFile(url) {
   if (!texts.has(url)) texts.set(url, fetch(url).then((r) => (r.ok ? r.text() : null)).catch(() => { texts.delete(url); return null; }));
   const text = await texts.get(url);
-  return text && /<(?:path|circle|polygon|rect|ellipse|g)\b/i.test(text) ? picture(svgUrl(sizedSvg(edit(text)))) : null;
+  return text && /<(?:path|circle|polygon|rect|ellipse|g)\b/i.test(text) ? picture(svgUrl(sizedSvg(text))) : null;
 }
 export const emblemSvg = (name) => setIconSvg(name) || (Object.hasOwn(MORE_EMBLEMS, name) ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${MORE_EMBLEMS[name]}</svg>` : null);
+const inks = new Map(); // url -> canvas: the symbol alone, without what lies behind it (ink.js)
+async function inkedFile(url) {
+  const img = await svgFile(url);
+  if (!img) return null;
+  if (!inks.has(url)) { const c = canvasOf(img.naturalWidth || img.width, img.naturalHeight || img.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, c.width, c.height); const px = g.getImageData(0, 0, c.width, c.height); inkOf(px.data, c.width, c.height); g.putImageData(px, 0, 0); inks.set(url, c); }
+  return inks.get(url);
+}
 // inked: it will be drawn in one colour, so a mana symbol goes without the disc behind it
 export function logoImage(logo, inked = false) {
   const [kind, id] = [logo.slice(0, 1), logo.slice(2)];
   if (kind === 'i') { const svg = emblemSvg(id); return svg ? picture(svgUrl(sizedSvg(svg))) : null; }
-  if (kind === 'm') return svgFile(`/symbols/${id}.svg`, inked ? (t) => t.replace(/<circle\b[^>]*?(?:\/>|>\s*<\/circle>)/i, '') : undefined);
+  if (kind === 'm') return (inked ? inkedFile : svgFile)(`/symbols/${id}.svg`);
   if (kind === 's') return svgFile(`/seticons/${id}.svg`);
   return kind === 'u' ? picture(`/backs/${id}.webp`) : null;
 }
