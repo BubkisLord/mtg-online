@@ -37,6 +37,7 @@ export function triggersAgainFor(game, src, t) {
   return game.zones.battlefield.filter((u) => {
     const o = game.objects.get(u), w = o.controller === t.controller && !o.faceDown && scriptOf(game, o)?.triggersAgainFor;
     if (!w) return false;
+    if (w.drawing) return t.event?.type === 'cardDrawn' && !/DrawStep/.test(t.def?.on || ''); // Krang, the All-Powerful: any permanent of yours, itself too
     if (w.attached) return o.attachedTo === src.uid || (t.event?.oldUid === src.uid && !!t.event.attached?.includes(u)); // Wizard's Staff (the creature it was on, as it left)
     if (w.entered) return anyEntered(game, w.entered, o, t); // Starfield Vocalist, Traveling Chocobo
     if (w.landEntered) return t.event?.type === 'move' && t.event.to === 'battlefield' && !!t.event.land; // any permanent of yours, itself too

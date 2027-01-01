@@ -18,6 +18,7 @@ import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characte
 import { matches, countOf, handCardFits, everyTypeFor, manaValueOf, typeWord } from './targets-filter.js';
 import { scriptByName } from '../cards/registry.js';
 import { KEYWORDS } from '../cards/keywords.js';
+import { late } from './loaded-rules.js';
 import { GameError } from './errors.js';
 import { moveObject, zoneList } from './zones.js';
 import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics, lifeGained } from './statics.js';
@@ -29,6 +30,7 @@ export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
 const PAIN = /deals (\d+) damage to you/i;
 const X_MAX = 99;
+const anyOneColor = (n) => (n ? WUBRG.map((c) => Array(n).fill(c)) : []);
 
 // ---------- costs ----------
 // '{2}{W/U}{G/P}{X}' -> { generic, x, pips: [{ colors, kind: 'mana' | 'twobrid' | 'phyrexian' | 'snow' }], text }
@@ -387,7 +389,7 @@ export function manaAbilitiesOf(game, o) {
   // Powerstone, Vibranium: {C} that only casts artifact spells
   if (scriptOf(game, o)?.manaOnlyArtifact) return [{ choices: [['C']], extra: '', only: { alts: [['Artifact']], chosen: false }, type }];
   // "{T}: Add {G}{U}. Spend this mana only to cast spells with mana value 5 or greater or spells with {X} in their mana costs." (Troyan): { manaTap: [{ choices, only }] }
-  if (scriptOf(game, o)?.manaTap && !lostAbilities(game).has(o.uid)) return scriptOf(game, o).manaTap.map((x) => ({ extra: '', type, ...structuredClone(x) }));
+  if (scriptOf(game, o)?.manaTap && !lostAbilities(game).has(o.uid)) return scriptOf(game, o).manaTap.map((x) => ({ extra: '', type, ...structuredClone(x), ...(x.perCount && { choices: anyOneColor(Math.max(0, countOf(game, x.perCount, { controller: o.controller, source: o.uid }))) }) })).filter((x) => x.choices.length); // perCount: "Add X mana of any one color" (Mona Lisa, Command Chair, Queen's Diamond)
   // Gemstone Caverns: "{T}: Add {C}. If this land has a luck counter on it, instead add one mana of any color."
   { const k = scriptOf(game, o)?.anyManaWith; if (k && !lostAbilities(game).has(o.uid)) return [{ choices: o.counters?.[k] > 0 ? WUBRG.map((c) => [c]) : [['C']], extra: '', type }]; }
   // Treasure and Gold: sacrifice it for one mana of any colour (cards/tokens.js)
@@ -1060,6 +1062,7 @@ export function altCostsFor(game, pid, card, o = null) {
     if (!alt) continue;
     const ok = (def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn))
       && (def.if !== 'tappedCreature' || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); })) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life)
+      && (def.if !== 'unblockedAttacker' || late.sneakers(game, pid).length > 0) // sneak
       && (def.if !== 'assassinHit' || !!game.turn?.assassinHit?.[pid]) // freerunning
       && (def.if !== 'castAnother' || (game.turn?.spellsCast?.[pid] || 0) > 0)
       && (def.if !== 'discardedNow' || (o?.discardedTurn != null && o.discardedTurn === game.turn?.number))
@@ -1169,8 +1172,8 @@ export function castableFor(game, pid) {
     out[uid] = faces.filter((f) => !(after && f.face === 1)).map((f) => {
       if (isLandType(f.type)) { const late = landProblem(game, pid); return { face: f.face, name: f.name, land: true, ok: true, now: !late, late }; }
       const mx = maxX(game, p, o, f.face);
-      const late = timingProblem(game, pid, game.card(o.card), f);
-      const alts = altCostsFor(game, pid, game.card(o.card), o).filter((a) => a.from === 'hand' && (a.alt !== 'fuse' || f.face === 0)).map((a) => ({ ...a, met: a.ok, ok: a.ok && maxX(game, p, o, f.face, a.cost) >= 0 })); // met: its condition (spectacle)
+      const sneak = altCostsFor(game, pid, game.card(o.card), o).some((a) => a.alt === 'sneak' && a.ok) && !castBlocked(game, pid) && !splitSecond(game), slow = timingProblem(game, pid, game.card(o.card), f), late = sneak ? null : slow; // sneak: in the declare blockers step
+      const alts = altCostsFor(game, pid, game.card(o.card), o).filter((a) => !(sneak && slow) || a.alt === 'sneak').filter((a) => a.from === 'hand' && (a.alt !== 'fuse' || f.face === 0)).map((a) => ({ ...a, met: a.ok, ok: a.ok && maxX(game, p, o, f.face, a.cost) >= 0 })); // met: its condition (spectacle)
       // convoke / delve: with every creature and graveyard card helping, can it be cast?
       const av = helpAvailable(game, pid, o);
       const help = helpNow(game, p, o, f.face, mx, null, av);
@@ -1181,7 +1184,7 @@ export function castableFor(game, pid) {
       if (k?.tapType && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && !x.tapped && new RegExp(`\\b${k.tapType}\\b`).test(characteristics(game, x).type); })) { /* no untapped Vampire to tap: no kicker */ } else
       if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1), kHelp && { ...helpFrom(game, kHelp, [], game.card(o.card)), tapped: kHelp }) >= 0) n++; kick = { ...(kHelp?.length && { help: kHelp }), cost: k.cost, multi: k.multi, max: n, ...(k.word && { word: k.word }), ...(k.buyback && { buyback: true }) }; }
       const splice = mx >= 0 ? spliceCards(game, pid, o, f.face).filter((x) => maxX(game, p, o, f.face, `${f.cost || ''}${x.cost}`) >= 0) : [];
-      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(withWater(game, o, f.cost)), f.face), 0, taxFor(game, o)), ...(splice.length && { splice }), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, ...(scriptOf(game, o)?.additional?.xLife && mx >= 0 ? { maxX: Math.max(0, p.life), hasX: true, xLife: true } : { maxX: Math.max(0, scriptOf(game, o)?.additional?.xYard ? Math.min(mx, zoneList(game, 'graveyard', p.id).length) : scriptOf(game, o)?.xPlayers ? Math.min(mx, game.players.filter((q) => !q.lost).length) : mx), hasX: parseCost(withWater(game, o, f.cost)).x > 0 }), permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
+      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(withWater(game, o, f.cost)), f.face), 0, taxFor(game, o)), ...(splice.length && { splice }), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, ...(scriptOf(game, o)?.additional?.xLife && mx >= 0 ? { maxX: Math.max(0, p.life), hasX: true, xLife: true } : { maxX: Math.max(0, scriptOf(game, o)?.additional?.xYard ? Math.min(mx, zoneList(game, 'graveyard', p.id).length) : scriptOf(game, o)?.xPlayers ? Math.min(mx, game.players.filter((q) => !q.lost).length) : mx), hasX: parseCost(withWater(game, o, f.cost)).x > 0 }), permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 && !(sneak && slow) }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
     });
   }
   // Cards exiled that I may play this turn (or until the end of my next turn) (Junk tokens, impulse draw): cast from exile.

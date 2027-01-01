@@ -8,6 +8,7 @@ import { LOADED6_SCRIPTS } from './scripts-loaded6.js';
 import { LOADED7_SCRIPTS } from './scripts-loaded7.js';
 import { LOADED8_SCRIPTS } from './scripts-loaded8.js';
 import { LOADED9_SCRIPTS } from './scripts-loaded9.js';
+import { LOADED10_SCRIPTS } from './scripts-loaded10.js';
 
 const full = (s) => ({ status: 'full', ...s });
 const plus = (s) => ({ status: 'full', plus: true, ...s });
@@ -81,5 +82,5 @@ export const LOADED_SCRIPTS = {
     { on: 'doorOpens', door: 1, text: 'When you unlock this door, mill three cards, then return a creature card from your graveyard to the battlefield.', do: [{ mill: 3 }, { fromGraveyard: { cards: { type: 'Creature' }, to: 'battlefield', n: 1 } }] },
   ] }),
   ...LOADED2_SCRIPTS,
-  ...LOADED3_SCRIPTS, ...LOADED4_SCRIPTS, ...LOADED5_SCRIPTS, ...LOADED6_SCRIPTS, ...LOADED7_SCRIPTS, ...LOADED8_SCRIPTS, ...LOADED9_SCRIPTS,
+  ...LOADED3_SCRIPTS, ...LOADED4_SCRIPTS, ...LOADED5_SCRIPTS, ...LOADED6_SCRIPTS, ...LOADED7_SCRIPTS, ...LOADED8_SCRIPTS, ...LOADED9_SCRIPTS, ...LOADED10_SCRIPTS,
 };

@@ -1,6 +1,7 @@
 // Effects: counters, power and toughness, tokens, keywords, tapping, Auras and Equipment, and permanents that change what they are.
 // Part of the EFFECTS table (game/effects.js, which merges this file in); split out of effects.js on 25 Dec 2026.
-import { extraSquirrels, extraThopters } from './replacements.js';
+import { extraMutagens, extraSquirrels, extraThopters } from './replacements.js';
+const moreMutagens = (game, ctx, pid) => { const n = extraMutagens(game, pid); if (n) EFFECTS.createToken(game, { ...ctx, controller: pid }, { kind: 'Mutagen', n }, { noExtraFood: true }); };
 const moreThopters = (game, ctx, pid) => { const n = extraThopters(game, pid); if (n) EFFECTS.createToken(game, { ...ctx, controller: pid }, { name: 'Thopter', pt: [1, 1], colors: [], types: 'Token Artifact Creature — Thopter', keywords: ['flying'], text: 'Flying', n }, { noExtraFood: true }); };
 import { noteHurt } from './tally.js';
 import { becomeCopy, zoneList, moveObject, newObject, cleanType, creatureTypesOf } from './zones.js';
@@ -190,6 +191,7 @@ export function permanentEffects() { return {
     // "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead." (Peregrin Took)
     for (const k of oneOfEach(game, p.id, spec)) EFFECTS.createToken(game, { ...ctx, controller: p.id }, { kind: k, n: spec.n ?? 1, oneOfEach: true }, { noExtraFood: true }); // Academy Manufactor (abilities.js)
     if (!eff?.noExtraFood && /\bArtifact\b/.test(spec.types || '')) moreThopters(game, ctx, p.id); // Stridehangar Automaton
+    if (!eff?.noExtraFood) moreMutagens(game, ctx, p.id);
     const extra = eff?.noExtraFood ? 0 : staticsOf(game, p.id).filter((s) => s.extraFood).length;
     const food = extra ? EFFECTS.createToken(game, { ...ctx, controller: p.id }, { kind: 'Food', n: extra }, { noExtraFood: true }) : null;
     const sq = eff?.noExtraFood ? 0 : extraSquirrels(game, p.id); // Chatterfang
@@ -441,6 +443,7 @@ export function permanentEffects() { return {
         if (eff.mark) ((game.objects.get(ctx.source) || {}).madeTokens ||= []).push(o.uid); // "tokens created with it" (Arcane Artisan) // "Exile it at the beginning of the next end step"
       }
       if (/\bArtifact\b/.test(c.type)) moreThopters(game, ctx, p.id);
+      moreMutagens(game, ctx, p.id);
       out.push(`${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${c.name}`);
     }
     return out.join(', ') || null;

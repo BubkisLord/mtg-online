@@ -175,6 +175,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x;
     if (to === 'battlefield' && from === 'stack' && old.sacAtCleanup) obj.sacAtCleanup = true; // Necromancy
     if (to === 'battlefield' && from === 'stack' && old.hasteOnEntry != null && old.hasteOnEntry === game.turn?.number) obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] }; // "it gains haste until end of turn" said of a spell (Tyvar Kell's emblem)
+    if (to === 'battlefield' && from === 'stack' && old.sneaked) { obj.tapped = true; if (game.combat && /\bCreature\b/.test(characteristics(game, obj).type) && (game.playerById(old.sneaked.defender) || old.sneaked.perm)) { obj.attacking = old.sneaked.defender; obj.attackPerm = old.sneaked.perm; obj.blocked = false; } } // sneak
     if (to === 'battlefield' && from === 'stack' && old.webSlung) obj.webSlung = old.webSlung; // "if it was cast using web-slinging" // "When ~ enters, create X tokens"
     if (to === 'battlefield' && from === 'stack' && old.colorsSpent) obj.colorsSpent = old.colorsSpent; // Converge
     if (to === 'battlefield' && from === 'stack' && old.colorsPaid) obj.colorsPaid = old.colorsPaid; // "if {R} was spent to cast it"
@@ -245,7 +246,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       for (const st of allStatics(game)) {
         // a static's entersWith { forEach, times, less } (less: Giada's "each Angel you already control" leaves out the one entering)
         if (!st.entersWith || st.controller !== obj.controller || !matches(game, st.filter, obj, { source: st.source, controller: st.controller })) continue;
-        for (const [kind, n0] of Object.entries(st.entersWith)) { const n = n0 === 'treasureMana' ? (from === 'stack' ? old.treasureCount || 0 : 0) : n0 && typeof n0 === 'object' ? countOf(game, n0.forEach, { controller: st.controller, source: st.source }) * (n0.times ?? 1) - (n0.less || 0) : n0; if (n > 0) putCounters(game, obj, kind, n, obj.controller); } // Arwen: "equal to Arwen's toughness"
+        for (const [kind, n0] of Object.entries(st.entersWith)) { const n = n0 === 'artifactMana' ? (from === 'stack' ? old.artifactMana || 0 : 0) : n0 === 'treasureMana' ? (from === 'stack' ? old.treasureCount || 0 : 0) : n0 && typeof n0 === 'object' ? countOf(game, n0.forEach, { controller: st.controller, source: st.source }) * (n0.times ?? 1) - (n0.less || 0) : n0; if (n > 0) putCounters(game, obj, kind, n, obj.controller); } // Arwen: "equal to Arwen's toughness"
       }
     }
   }

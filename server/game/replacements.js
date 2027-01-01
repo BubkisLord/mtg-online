@@ -17,5 +17,7 @@ export const umbraMystic = (game, o) => !!o && scripted(game, o.controller, 'aur
 export const zombieMills = (game, src) => !!src && scripted(game, src.controller, 'zombiesMill').length > 0 && /\bZombie\b/.test(characteristics(game, src).type);
 // Chatterfang: "those tokens plus that many 1/1 green Squirrel creature tokens are created instead"
 export const extraSquirrels = (game, pid) => scripted(game, pid, 'extraSquirrels').length;
+// Donatello, the Brains: "those tokens plus a Mutagen token are created instead"
+export const extraMutagens = (game, pid) => scripted(game, pid, 'plusMutagen').length;
 // Stridehangar Automaton: "those tokens plus an additional 1/1 colorless Thopter artifact creature token with flying are created instead"
 export const extraThopters = (game, pid) => scripted(game, pid, 'plusThopter').length;

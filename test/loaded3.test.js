@@ -64,7 +64,7 @@ test('Counter Blitz: Wakka, Yuna and her sorceries', () => {
   const w = x.on(a, 'Wakka, Devoted Guardian'), g = x.on(a, 'Giant'), r = x.on(b, 'Rock'); myTurn(x, a); x.attack(a, [w], b); x.hit(); yes(x, () => [r]); assert.ok(!alive(x, r)); assert.equal(ctr(x, w), 1); step(x, 'end'); yes(x); assert.equal(ctr(x, g), 1); assert.equal(ctr(x, w), 1);
   myTurn(x, a); const y = x.on(a, 'Yuna, Grand Summoner'); x.o(y).summoningSick = false; use(x, a, y, /Grand Summon/); yes(x, (c) => [c.options.find((o) => /G/.test(o.value))?.value ?? c.options[0].value]); x.play(a, 'Zed'); assert.equal(ctr(x, field(x, a, 'Zed')[0]), 2);
   kill(x, a, w); yes(x, () => [g]); assert.equal(ctr(x, g), 2);
-  uidOf(x, a, 'Bear'); uidOf(x, a, 'Isle'); x.play(a, "Yuna's Decision", { modes: [0] }); yes(x, (c) => [(c.options.find((o) => /Zed|Bear|Isle/.test(o.label)) || c.options[0]).value]); assert.equal(field(x, a, 'Bear').length, 1); assert.ok(field(x, a, 'Isle').length >= 1);
+  uidOf(x, a, 'Bear'); uidOf(x, a, 'Isle'); x.play(a, "Yuna's Decision", { modes: [0] }); yes(x, (c) => [(c.options.find((o) => /Bear|Isle/.test(o.label)) || c.options.find((o) => /Zed/.test(o.label)) || c.options[0]).value]); assert.equal(field(x, a, 'Bear').length, 1); assert.ok(field(x, a, 'Isle').length >= 1);
   const back = grave(x, a, 'Rock', 'Titan'); x.play(a, "Yuna's Decision", { modes: [1], targets: back, modeTargets: [undefined, back] }); assert.ok(names(x, a, 'hand').includes('Titan'));
   yes(x, () => [g]); stack(x, a, 'Isle', 'Titan'); const c0 = ctr(x, g); x.play(a, "Yuna's Whistle"); yes(x, () => [g]); assert.equal(ctr(x, g), c0 + 6);
 });

@@ -658,7 +658,7 @@ function collectNow(game, ev, memo) {
     const byPlayer = new Map();
     for (const h of ev.hits) if (h.controller === x.controller && (!t.opponent || h.player !== x.controller) && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))) byPlayer.set(h.player, (byPlayer.get(h.player) || 0) + (h.n || 0));
     if (t.countPlayers) { if (byPlayer.size) add(x.uid, card, x.controller, t, { ...ev, n: byPlayer.size }); continue; } // "equal to the number of opponents dealt damage this way" (Hordewing Skaab)
-    for (const [pid, n] of byPlayer) add(x.uid, card, x.controller, t, { ...ev, player: pid, n });
+    for (const [pid, n] of byPlayer) add(x.uid, card, x.controller, t, { ...ev, player: pid, n, extra: { uids: [...new Set(ev.hits.filter((h) => h.player === pid && h.controller === x.controller && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))).map((h) => h.uid))] } }); // extra: "each of those creatures"
   }
   if (ev.type === 'combatDamagePlayers') each('creaturesYouControlHitPlayer', (x, t) => x.controller === ev.controller && (t.turn == null || t.turn === game.turn?.number));
   if (ev.type === 'targeted') {

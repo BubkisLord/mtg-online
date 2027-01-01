@@ -203,6 +203,8 @@ export const KEYWORDS = {
   overload: { glossary: 'overload', rules: 'casting', alt: (text) => altCost(text, 'Overload') },
   // Web-slinging: also return a tapped creature you control to its owner's hand (sandbox.js cast; obj.webSlung)
   'web-slinging': { glossary: 'web-slinging', rules: 'casting', alt: (text) => altCost(text, 'Web-slinging'), if: 'tappedCreature' },
+  // Sneak: during your declare blockers step, also return an unblocked attacker of yours to hand; it enters tapped and attacking what that one attacked
+  sneak: { glossary: 'sneak', rules: 'casting', alt: (text) => altCost(text, 'Sneak'), if: 'unblockedAttacker', why: 'blocks are declared and you have an unblocked attacker to return' },
   megamorph: { glossary: 'morph', rules: 'casting', alt: (text) => { const m = /^Megamorph ((?:\{[^}]+\})+)/m.exec(text || ''); return m ? { cost: '{3}', faceDown: true, morph: m[1] } : null; } }, // as morph, and a +1/+1 counter as it's turned up
   // Morph {cost}: cast face down as a 2/2 creature for {3} (sandbox.js cast, alt.faceDown); turn it face up any
   // time you could pay the morph cost (triggers.js activatedOf: a special action, no stack)

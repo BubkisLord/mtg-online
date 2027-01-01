@@ -77,7 +77,7 @@ export function countersAmong(game, pid, o, def) {
   const HURTS = ['-1/-1', 'stun', 'finality'], out = [];
   for (const x of field(game)) if (matches(game, def.countersAmong.filter, x, { controller: pid, source: o.uid })) {
     const all = Object.values(x.counters || {}).reduce((a, b) => a + b, 0);
-    for (const [kind, n] of Object.entries(x.counters || {})) for (let i = 0; i < n; i++) out.push({ x, kind, rank: (HURTS.includes(kind) ? 1000 : kind === 'loyalty' ? -100 : 0) + all - i });
+    for (const [kind, n] of Object.entries(x.counters || {})) for (let i = 0; i < n && (!def.countersAmong.kind || def.countersAmong.kind === kind); i++) out.push({ x, kind, rank: (HURTS.includes(kind) ? 1000 : kind === 'loyalty' ? -100 : 0) + all - i });
   }
   return out.sort((a, b) => b.rank - a.rank);
 }

@@ -81,6 +81,6 @@ test('Silverquill: Pearl-Ear, the Auras, Duelist, Eriette, Tomik, Eidolon, Ink D
   x.play(a, 'Martial Impetus', { targets: [be] }); awake(x, be, z); const zp = x.ch(z).power; x.attack(a, [be, z], b); assert.equal(x.ch(z).power, zp + 1); x.hit();
   step(x, 'main2'); const [rg] = grave(x, a, "Raffine's Guidance"); assert.equal(face(x, a, rg).cost || x.g && '{2}{W}', '{2}{W}'); x.g.act(a.id, { type: 'cast', uid: rg, alt: 'graveyard', targets: [z] }); x.s(); assert.equal(field(x, a, "Raffine's Guidance").length, 1);
   const he = x.on(a, 'Hateful Eidolon'), h3 = hand(x, a); kill(x, a, z); assert.equal(hand(x, a), h3 + 1); assert.ok(he);
-  const v = x.on(b, 'Zed'); x.play(a, 'Parasitic Impetus', { targets: [v] }); myTurn(x, b); awake(x, v); const lb = life(x, b), la = life(x, a); x.attack(b, [v], x.g.players.find((p) => p.id === a.id)); assert.equal(life(x, b), lb - 2); assert.equal(life(x, a), la + 2); x.hit();
+  x.g.playerById(b.id).life = 20; const v = x.on(b, 'Zed'); x.play(a, 'Parasitic Impetus', { targets: [v] }); myTurn(x, b); awake(x, v); const lb = life(x, b), la = life(x, a); x.attack(b, [v], x.g.players.find((p) => p.id === a.id)); assert.equal(life(x, b), lb - 2); assert.equal(life(x, a), la + 2); x.hit();
   myTurn(x, a); const ik = x.on(a, 'Killian, Ink Duelist'), mi = uidOf(x, a, 'Martial Impetus'); assert.equal(face(x, a, mi).cost, '{W}'); assert.ok(ik);
 });

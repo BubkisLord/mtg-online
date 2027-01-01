@@ -11,6 +11,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
+import { late as loaded } from './loaded-rules.js';
 import { yardCastNow, spliceCards, payLife, kickerFor, playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards, manaAbilitiesOf, spendOk, spellOf } from './mana.js';
 import { record, ask, noteCrime, checkIf } from './triggers.js';
 import { noteBend } from './effects-bend.js';
@@ -253,7 +254,7 @@ export const SANDBOX = {
       || ((o.zone === 'hand' || o.zone === 'command') && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
     const madnessCast = o.zone === 'exile' && o.madness != null && o.madness === game.turn?.number && o.owner === p.id && !rebound; // cast for its madness cost, at any time
-    const late = rebound && o.playableBy?.plotted ? sorceryProblem(game, p.id) : (rebound && !(o.zone === 'exile' && o.playableBy?.timed)) || madnessCast || (a.alt === 'miracle' && o.miracle === game.turn?.number) || o.playableBy?.flash && playableFromExile(game, o, p.id) || (scriptByName(card?.name, card)?.flashIfTargetsCommander && (Array.isArray(a.targets) ? a.targets : []).some((t) => game.objects.get(t)?.isCommander && game.objects.get(t)?.zone === 'battlefield')) ? null : timingProblem(game, p.id, card, f); // Timely Ward
+    const late = rebound && o.playableBy?.plotted ? sorceryProblem(game, p.id) : (rebound && !(o.zone === 'exile' && o.playableBy?.timed)) || madnessCast || (a.alt === 'miracle' && o.miracle === game.turn?.number) || (a.alt === 'sneak' && o.zone === 'hand' && altCostsFor(game, p.id, card, o).some((x) => x.alt === 'sneak' && x.ok)) || o.playableBy?.flash && playableFromExile(game, o, p.id) || (scriptByName(card?.name, card)?.flashIfTargetsCommander && (Array.isArray(a.targets) ? a.targets : []).some((t) => game.objects.get(t)?.isCommander && game.objects.get(t)?.zone === 'battlefield')) ? null : timingProblem(game, p.id, card, f); // Timely Ward
     // "You may cast this spell as though it had flash if you pay {2} more to cast it." (Rout): { flashCost: '{2}' }
     const flashExtra = late && !a.anyway && to === 'stack' ? scriptFor(game, o, face)?.flashCost || null : null;
     if (late && !a.anyway && !flashExtra) throw new GameError(`${name} can be cast ${late}`);
@@ -262,7 +263,7 @@ export const SANDBOX = {
     // itself for a card cast from a graveyard that has it.
     { const no = handOnly(game, p.id, o.zone); if (no && !a.anyway) throw new GameError(`${name} can be cast ${no}`); }
     const alts = altCostsFor(game, p.id, card, o);
-    let alt = null, webSlung = null;
+    let alt = null, webSlung = null, sneaked = null;
     const foretoldCast = o.zone === 'exile' && o.foretold != null && o.owner === p.id && !rebound; // cast for its foretell cost
     if (a.alt != null || foretoldCast || madnessCast || (o.zone === 'graveyard' && !freeYard && !openYard && alts.some((x) => x.from === 'graveyard'))) {
       alt = alts.find((x) => x.alt === (a.alt ?? (foretoldCast ? 'foretell' : madnessCast ? 'madness' : null) ?? alts.find((y) => y.from === 'graveyard')?.alt ?? 'flashback'));
@@ -461,7 +462,7 @@ export const SANDBOX = {
     const notSorceryTime = to === 'stack' && !!script?.flashThenSacrifice && !!sorceryProblem(game, p.id);
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, attendantSpent = 0, phyLife = 0;
+    let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, artifactMana = 0, attendantSpent = 0, phyLife = 0;
     let reminders = [];
     if (card) {
       // "If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost." (Bolas's Citadel)
@@ -506,6 +507,13 @@ export const SANDBOX = {
         webSlung = { mv: back.token ? 0 : manaValueOf(game, back), name: game.cardName(back) };
         moveObject(game, back, 'hand', { by: p.id });
       }
+      // sneak: return an unblocked attacker (a.sneak, or the cheapest) to its owner's hand
+      if (alt?.alt === 'sneak') {
+        const l = loaded.sneakers(game, p.id), back = (a.sneak && l.find((y) => y.uid === a.sneak)) || l.sort((y, z) => !!z.token - !!y.token || manaValueOf(game, y) - manaValueOf(game, z))[0];
+        if (!back) throw new GameError('Sneak needs an unblocked attacker you control to return');
+        sneaked = { defender: back.attacking, perm: back.attackPerm ?? null };
+        moveObject(game, back, 'hand', { by: p.id });
+      }
       if (script?.additional?.xLife && x) p.life -= x;
       if (lifeInstead) p.life -= lifeInstead;
       if (p.nextImprovise) delete p.nextImprovise; // Archway of Innovation: used by this spell
@@ -537,6 +545,7 @@ export const SANDBOX = {
       attendantSpent = payment.tap.filter((t) => ATTENDANT.test(game.card(game.objects.get(t.uid)?.card)?.text || '')).length; // Animal Attendant's mana
       snowSpent = payment.tap.filter((t) => /\bSnow\b/.test(characteristics(game, game.objects.get(t.uid) || {}).type || '')).reduce((n, t) => n + (t.made?.length || 1), 0); // "If {S} was spent to cast this spell" (Berg Strider)
       treasureSpent = payment.tap.some((t) => t.sacrifice) || (Object.keys(payment.fromPool).length > 0 && p.treasureManaAt === `${game.turn?.number}:${game.turn?.step}`);
+      artifactMana = payment.tap.filter((t) => t.sacrifice || /\bArtifact\b/.test(characteristics(game, game.objects.get(t.uid) || {}).type || '')).reduce((n, t) => n + (t.made?.length || 1), 0); // Coin of Mastery
       treasureCount = payment.tap.filter((t) => t.sacrifice).reduce((n, t) => n + (t.made?.length || 1), 0) || (treasureSpent ? 1 : 0); // how much (Kalain, Reclusive Painter)
       manaSpent = Math.max(0, (cost.generic || 0) + (tax || 0) + (cost.x || 0) * x + (cost.pips?.length || 0) - Math.round((payment.life || 0) / 2));
       if (Object.keys(payment.fromPool).length) {
@@ -621,6 +630,7 @@ export const SANDBOX = {
     if (obj && snowSpent) obj.snowSpent = snowSpent;
     if (obj && alt?.alt === 'its other cost') obj.altPaid = true; // "If the {1}{B} cost was paid" (Baleful Mastery)
     if (obj && discarded) obj.discardedLand = /\bLand\b/.test(game.card(discarded.card)?.type || ''); // Grab the Prize
+    if (obj && artifactMana) obj.artifactMana = artifactMana;
     if (obj && treasureSpent) { obj.treasureMana = true; obj.treasureCount = treasureCount; }
     if (obj && to === 'stack') obj.castFrom = from; // "if this spell was cast from exile"
     if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
@@ -649,6 +659,7 @@ export const SANDBOX = {
     if (obj && to === 'stack' && from === 'hand' && p.reboundNext === game.turn?.number && /\b(Instant|Sorcery)\b/.test(f?.type || '')) { obj.rebound = true; delete p.reboundNext; }
     if (obj && revealed) { obj.revealed = revealed; game.emit('reveal', { pid: p.id, text: `${p.name} revealed ${revealed.name} to cast ${name}.` }, { by: p.id }); }
     if (obj && webSlung) obj.webSlung = webSlung;
+    if (obj && sneaked) obj.sneaked = sneaked;
     if (obj && to === 'stack' && topHaste) obj.hasteOnEntry = game.turn?.number;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
     if (obj && convoke.length) obj.convokedBy = [...convoke]; // "Each creature that convoked this spell" (Lethal Scheme)

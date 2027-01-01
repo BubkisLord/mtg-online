@@ -58,6 +58,7 @@ import './effects-loaded6.js';
 import './effects-loaded7.js';
 import './effects-loaded8.js';
 import './effects-loaded9.js';
+import './effects-loaded10.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
