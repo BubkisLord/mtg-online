@@ -29,7 +29,7 @@ export function installFx(tp, { ctx, el, root, ui }) {
       : out
         ? [{ opacity: 0, transform: 'scale(1.35)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'none', offset: 0.2 },
           { opacity: 1, transform: 'translateY(0)', offset: 0.8 }, { opacity: 0, transform: 'translateY(30%)' }]
-        : [{ opacity: 0, transform: 'translateX(-14%)', letterSpacing: '.3em' }, { opacity: 1, transform: 'none', letterSpacing: '.12em', offset: 0.24 },
+        : [{ opacity: 0, transform: 'translateX(-14%)', letterSpacing: '.14em' }, { opacity: 1, transform: 'none', letterSpacing: '.02em', offset: 0.24 },
           { opacity: 1, transform: 'translateX(2%)', offset: 0.78 }, { opacity: 0, transform: 'translateX(14%)' }], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)' });
     const rm = () => { band.remove(); if (sweepEl === band) sweepEl = null; };
     bandAnim.addEventListener('finish', rm);
@@ -44,7 +44,7 @@ export function installFx(tp, { ctx, el, root, ui }) {
     const mine = pid === ctx.me;
     if (!ctx.settings.duration) { if (mine) ui.toast('Your turn', { ms: 1400, kind: 'turn' }); return; }
     const n = number ?? st.turn?.number;
-    const show = () => sweep(pid, mine ? 'Your turn' : `${p.name}’s turn`, n === 1 ? 'Turn 1 · the game begins' : `Turn ${n ?? ''}`, { mine, hold: mine ? 1100 : 750 });
+    const show = () => sweep(pid, mine ? 'Your turn' : `${p.name}’s turn`, n === 1 ? 'The game begins' : `Turn ${n ?? ''}`, { mine, hold: mine ? 1100 : 750 });
     const wait = sweepFree - performance.now();
     if (wait > 0) setTimeout(show, wait); else show();
   }
@@ -58,7 +58,7 @@ export function installFx(tp, { ctx, el, root, ui }) {
     const meOut = list.some(({ pid }) => pid === ctx.me);
     const title = list.length === 1 ? (meOut ? 'You’re out' : `${names[0]} is out`) : `${names.join(' and ')} are out`;
     const why = list.length === 1 ? OUT_WHY[list[0].reason] : '';
-    const sub = [why, `${left} player${left === 1 ? '' : 's'} left`, meOut ? 'you can stay and watch' : ''].filter(Boolean).join(' · ');
+    const sub = [why, `${left} player${left === 1 ? '' : 's'} left`, meOut ? 'you can stay and watch' : ''].filter(Boolean).join(', ');
     if (!ctx.settings.duration) { ui.toast(`${title}. ${sub[0].toUpperCase()}${sub.slice(1)}.`, { ms: 2600 }); return; }
     const ms = sweep(list[0].pid, title, sub, { out: true, mine: meOut, hold: 1500 });
     sweepFree = performance.now() + ms;

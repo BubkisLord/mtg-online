@@ -67,8 +67,8 @@ function makeOverlays(ctx) {
     pile.sig = sig;
     const label = { graveyard: 'Graveyard', exile: 'Exile', command: 'Command zone' }[zone] || zone;
     const panel = h('div.tb-sheet-panel', {},
-      h('header.tb-sheet-head', {}, h('h3', {}, h('span.tb-seatdot', { style: { '--seat': playerColour(ctx.state, pid) } }), `${label}`, h('span.tb-sheet-sub', { text: ` · ${owner?.id === ctx.me ? 'yours' : owner?.name || ''} · ${plural(uids.length, 'card')}` })),
-        h('span.tb-sheet-hint', { text: touchWords(pid === ctx.me && ctx.state.options?.sandbox !== false ? 'Drag a card out to move it · right-click for tools' : zone === 'graveyard' || zone === 'exile' ? 'Right-click to read a card, or play it' : 'Right-click to read a card') }),
+      h('header.tb-sheet-head', {}, h('h3', {}, h('span.tb-seatdot', { style: { '--seat': playerColour(ctx.state, pid) } }), `${label}`, h('span.tb-sheet-sub', { text: `${owner?.id === ctx.me ? 'yours' : owner?.name || ''} · ${plural(uids.length, 'card')}` })),
+        h('span.tb-sheet-hint', { text: touchWords(pid === ctx.me && ctx.state.options?.sandbox !== false ? 'Drag a card out to move it, right-click for more' : zone === 'graveyard' || zone === 'exile' ? 'Right-click to read a card, or play it' : 'Right-click to read a card') }),
         h('button.tb-iconbtn', { type: 'button', html: ICON.close, 'aria-label': 'Close', on: { click: closePile } })));
     const grid = h('div.tb-sheet-grid');
     if (!uids.length) grid.append(h('div.tb-empty', { text: 'Empty' }));
@@ -369,7 +369,7 @@ function makeOverlays(ctx) {
       const by = st.players.find((p) => p.id === b.pid);
       const el = h('button.tb-res-card', { type: 'button', style: { '--seat': playerColour(st, b.pid) }, title: `Read ${b.name}` },
         h('span.tb-res-art', b.card ? { style: { '--art': `url('/art/${encodeURIComponent(b.card)}.jpg')` } } : {}),
-        h('span.tb-res-cardtext', {}, h('em', { text: BEST[b.kind][0] }), h('b', { text: b.name }), h('span', { text: `${BEST[b.kind][1](b.n)} · ${b.pid === ctx.me ? 'you' : by?.name || ''}` })));
+        h('span.tb-res-cardtext', {}, h('em', { text: BEST[b.kind][0] }), h('b', { text: b.name }), h('span', { text: `${BEST[b.kind][1](b.n)}, ${b.pid === ctx.me ? 'you' : by?.name || ''}` })));
       el.addEventListener('click', async () => { const c = st.cards?.[b.card] || await ctx.preview?.getCardByName?.(b.name).catch(() => null); if (c) ctx.preview?.openPreview?.(c, { anchor: el }); });
       return el;
     }));

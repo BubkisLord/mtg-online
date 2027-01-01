@@ -17,9 +17,9 @@ export function installInput(tp, { ctx, el, onReport, root, ui }) {
     if (!pl) return;
     if (noHands(ctx)) return sayNoHands(ctx);
     const n = pl.counts?.library ?? 0;
-    if (pid === ctx.me) return ui.openMenu(libraryActions(ctx), anchor, { title: `Library · ${n}` });
+    if (pid === ctx.me) return ui.openMenu(libraryActions(ctx), anchor, { title: `Your library, ${n} cards` });
     if (pl.lost || pl.conceded || selfPlayer()?.lost) return;
-    ui.openMenu(opponentLibraryActions(ctx, pid), anchor, { title: `${pl.name}’s library · ${n}` });
+    ui.openMenu(opponentLibraryActions(ctx, pid), anchor, { title: `${pl.name}’s library, ${n} cards` });
   }
   function bumpLife(pid, d) {
     if (!ctx.me || !d) return;

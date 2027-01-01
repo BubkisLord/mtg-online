@@ -84,6 +84,8 @@ test('the log in the reader’s words', () => {
   assert.equal(say('Rowan attacked Mitchell with Goblin Guide.'), 'Rowan attacked you with Goblin Guide.');
   assert.equal(say('Mitchell’s Serra Angel dies.'), 'Your Serra Angel dies.');
   assert.equal(say('Goblin Guide deals 2 damage to Mitchell.'), 'Goblin Guide deals 2 damage to you.');
+  assert.equal(say('Mitchell plays Island.'), 'You play Island.');
+  assert.equal(say('Mitchell passes the turn.'), 'You pass the turn.');
   assert.equal(say('Mitchell drew a card.', null), 'Mitchell drew a card.');
 });
 

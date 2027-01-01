@@ -128,7 +128,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     const cost = counters.length === 1 ? counters[0].cost || '' : '';
     const pips = counter.querySelector('.tb-wcost');
     if (pips._c !== cost) { pips._c = cost; pips.innerHTML = cost ? textHTML(cost) : ''; }
-    counter.title = one ? `Cast ${counters[0].name} (${counters[0].cost}) on ${spellName(counters[0].targets[0])} · Shift-click to pick the ${counters[0].exileFromHand ? 'card to exile' : 'mana'}` : 'Choose a counter and its target · Shift-click to pick the mana';
+    counter.title = one ? `Cast ${counters[0].name} (${counters[0].cost}) on ${spellName(counters[0].targets[0])}. Shift-click to pick the ${counters[0].exileFromHand ? 'card to exile' : 'mana'}` : 'Choose a counter and its target. Shift-click to pick the mana';
     pass.title = pr.step ? 'Move on' : 'Let it happen';
     hold.title = 'Stop the clock for up to 30 seconds';
     for (const [b, id] of [[counter, 'counter'], [hold, 'hold'], [pass, 'nextStep']]) setText(b.querySelector('kbd'), tp.kb(id));

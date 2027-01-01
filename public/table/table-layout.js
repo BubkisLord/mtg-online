@@ -15,8 +15,8 @@ export function installLayout(tp, { ctx, el, root }) {
     const r = root.getBoundingClientRect();
     const W = r.width, H = r.height;
     // phone sized: a layout of its own (table.css, .tb-small; upright also .tb-tall), with everything larger for its screen
-    const small = H < 560 || W < 760, tall = small && H > W;
-    const u = tall ? Math.min(W / 800, H / 1250) : small ? Math.min(W / 1500, H / 760) : Math.min(W / 1920, H / 1080);
+    const small = (ctx.replay ? innerHeight : H) < 560 || W < 760, tall = small && H > W; // a replay's bars take some of the height
+    const u = tall ? Math.min(W / 800, H / 1250) : small ? Math.min(W / 1500, H / 760) : Math.min(W / 1920, H / (ctx.replay ? 850 : 1080));
     return { u, W, H, small, tall };
   }
   function applyScale() {

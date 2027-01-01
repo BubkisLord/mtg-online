@@ -40,8 +40,8 @@ function layMat(field, id) {
   if (id) { const { cls, style } = matLook(id, { big: true }), mat = h('i.pm', { class: cls, 'aria-hidden': 'true' }); mat.style.cssText = style; field.dataset.mat = id; field.prepend(mat); } else delete field.dataset.mat;
 }
 
-export function mountTable(host, { me, send, preview, onLeave, onReport, onPlayers, onReplay, controls, settings: settingsApi } = {}) {
-  // controls: a replay's own buttons (replay.js), in place of the big one
+export function mountTable(host, { me, send, preview, onLeave, onReport, onPlayers, onReplay, replay = false, settings: settingsApi } = {}) {
+  // replay: nobody plays here; replay.js has the controls and the bar above, outside the table
   const root = h('div.tb-root', { tabindex: '-1' });
   host.append(root);
   const ctx = {
@@ -112,7 +112,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     h('button.tb-iconbtn.tb-menubtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.more }));
   el.rail.append(el.railhead, el.side, el.piles, el.action);
   root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.command, el.handZone, el.hand, el.handBar, el.flashback, el.answer, el.rail, el.over);
-  if (controls) { el.action.replaceWith(controls); root.classList.add('replay'); } // el.action is still drawn, unseen
+  if (replay) { root.classList.add('replay'); ctx.replay = true; }
   const coach = mountCoach(root); // a practice game's tips (coach-data.js)
   ctx.el = el;
 
@@ -472,8 +472,8 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     tp.showAhead();
     markCombat();
     renderLadder();
+    tp.renderSide(events); // first: it notices a card to do by hand, which changes the buttons
     renderAction();
-    tp.renderSide(events);
     renderLog();
     layout();
     renderOverlays(ctx);
@@ -705,7 +705,8 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     root.remove();
   }
 
-  return { update, destroy, get ctx() { return ctx; } };
+  const toggleLog = () => { showLog(!ctx.logOpen); return !!ctx.logOpen; };
+  return { update, destroy, toggleLog, get ctx() { return ctx; } };
 }
 
 // fill in anything optional so the renderer can assume the shape

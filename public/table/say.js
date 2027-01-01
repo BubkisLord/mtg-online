@@ -169,6 +169,7 @@ export function stackWords(st, o, me) {
 
 // The log as the reader sees it: their own name becomes "You", with the verbs to match. -> { who, mine, rest } ("You", "drew a card.")
 const BE = { is: 'are', was: 'were', has: 'have', does: 'do', "isn't": "aren't", "isn’t": 'aren’t', "doesn't": "don't", "doesn’t": 'don’t', loses: 'lose', gains: 'gain', takes: 'take', skips: 'skip', wins: 'win', draws: 'draw', gets: 'get', goes: 'go', chooses: 'choose', keeps: 'keep', becomes: 'become' };
+const plain = (w) => BE[w] || w.replace(/([^aeious])ies$/, '$1y').replace(/(ch|sh|ss|x|o)es$/, '$1').replace(/([^s'’])s$/, '$1');
 export function logWords(st, e, me) {
   const text = String(e.text || e.type || '');
   const p = [...(st.players || [])].sort((a, b) => b.name.length - a.name.length).find((x) => text.startsWith(x.name) && /^(\s|['’]s\b)/.test(text.slice(x.name.length)));
@@ -180,7 +181,7 @@ export function logWords(st, e, me) {
   const poss = /^['’]s\b/.exec(rest);
   if (poss) { rest = rest.slice(poss[0].length); return { who: mine ? 'Your' : `${p.name}’s`, pid: p.id, mine, rest: mineAt(rest.trim()) }; }
   rest = rest.trim();
-  if (mine) rest = rest.replace(/^([\w’']+)/, (w) => BE[w] || w).replace(/\btheir\b/g, 'your').replace(/\bthemselves\b/g, 'yourself');
+  if (mine) rest = rest.replace(/^([\w’']+)/, plain).replace(/\btheir\b/g, 'your').replace(/\bthemselves\b/g, 'yourself');
   return { who: mine ? 'You' : p.name, pid: p.id, mine, rest: mineAt(rest) };
 }
 

@@ -839,7 +839,7 @@ smoke: try {
     }
     // the replay from here comes back to these results
     await button(eve, 'Watch replay').click(); await eve.locator('.replay-bar').waitFor();
-    await eve.locator('.replay-bar [data-close]').click(); await eve.locator('#tableRoot .tb-res-title', { hasText: 'Victory' }).waitFor();
+    await eve.locator('.replay-head [data-close]').click(); await eve.locator('#tableRoot .tb-res-title', { hasText: 'Victory' }).waitFor();
     await button(eve, 'Swap decks').click();
     for (const p of [eve, fay]) await p.waitForSelector('#waiting:not(.hidden)');
     await eve.locator('[data-deck=smoke-duel][aria-pressed=true]').waitFor();
@@ -862,22 +862,23 @@ smoke: try {
     if (over) throw new Error('the stats page is too wide');
     // that game again, step by step, from both sides of the table
     await button(eve, 'Watch').click();
-    const bar = eve.locator('.replay-bar'), turn = () => eve.locator('.replay-bar [data-set=turn]').evaluate((x) => x.selectedOptions[0].textContent);
+    const bar = eve.locator('.replay-bar'), turn = () => eve.locator('.replay-turns [aria-current]').evaluate((x) => x.title);
     await bar.waitFor();
     await eve.locator('.replay-scrub[max]:not([max="0"])').waitFor();
     if (await turn() !== 'Opening hands') throw new Error(`the replay began at ${await turn()}`);
     await eve.keyboard.press('Space'); await eve.locator('[data-do=play][aria-pressed=false]').waitFor();
-    await eve.keyboard.press('PageDown'); await eve.waitForFunction(() => /^1 ·/.test(document.querySelector('.replay-bar [data-set=turn]').selectedOptions[0].textContent));
+    await eve.keyboard.press('PageDown'); await eve.waitForFunction(() => /^Turn 1,/.test(document.querySelector('.replay-turns [aria-current]').title));
     // one step on: inside turn 1, or into turn 2 when fay won the flip and turn 1 is only her passing it
     const alone = await eve.locator('.replay-scrub').evaluate((x) => x.max === '0');
-    await eve.keyboard.press('ArrowRight'); await eve.waitForFunction((one) => { const b = document.querySelector('.replay-bar'); return /^(\d+)/.exec(b.querySelector('[data-set=turn]').selectedOptions[0].textContent)?.[1] === (one ? '2' : '1') && b.querySelector('.replay-scrub').value === (one ? '0' : '1'); }, alone);
+    await eve.keyboard.press('ArrowRight'); await eve.waitForFunction((one) => { const b = document.querySelector('.replay-bar'); return /^Turn (\d+)/.exec(b.querySelector('[aria-current]').title)?.[1] === (one ? '2' : '1') && b.querySelector('.replay-scrub').value === (one ? '0' : '1'); }, alone);
     await eve.locator('#replay .tb-handlayer .tb-obj').first().waitFor();
     if (SHOTS) { await eve.waitForTimeout(700); await eve.screenshot({ path: path.join(SHOTS, 'replay.png') }); }
-    await eve.locator('.replay-bar [data-set=seat]').selectOption({ label: 'fay' });
+    if (await eve.locator('.replay-hand .mtg-card').count() < 5) throw new Error('the other hand isn’t shown in the replay');
+    await eve.locator('.replay-head [data-set=seat]').selectOption({ label: 'fay' });
     await eve.locator('#replay .tb-plate.mine .tb-pn', { hasText: 'fay' }).waitFor();
-    await eve.locator('.replay-bar [data-set=turn]').selectOption({ index: await eve.locator('.replay-bar [data-set=turn] option').count() - 1 });
+    await eve.locator('.replay-turns [data-turn]').last().click();
     await eve.keyboard.press('PageDown'); await eve.locator('#replay .tb-res-title', { hasText: 'eve wins' }).waitFor();
-    await bar.locator('[data-close]').click();
+    await eve.locator('.replay-head [data-close]').click();
     await eve.locator('#stats:not(.hidden)').waitFor();
     await eve.selectOption('#psPick', { label: 'fay' });
     await eve.locator('#psWho', { hasText: 'fay' }).waitFor();

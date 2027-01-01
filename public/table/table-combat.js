@@ -389,7 +389,7 @@ export function installCombat(tp, { ctx, el, root, ui }) {
         const pt = card ? effectivePT(card, o) : null;
         const role = o.attacking ? 'attacking' : o.blocking ? `blocking ${cardName(cardOf(st, st.objects[o.blocking]), st.objects[o.blocking]?.face)}` : '';
         const whose = st.players.find((p) => p.id === o.controller)?.name || '';
-        row(cardName(card, o.face), `${whose} · ${pt ? `${pt.p}/${pt.t}` : '?'} · ${role}`, `c:${uid}`, from.creatures?.[uid] || 0);
+        row(cardName(card, o.face), `${whose}, ${pt ? `${pt.p}/${pt.t}` : '?'}, ${role}`, `c:${uid}`, from.creatures?.[uid] || 0);
       }
       if (walkers.length) f.append(h('div.tb-dmghead', { text: 'Planeswalkers and battles' }));
       for (const uid of walkers) {
