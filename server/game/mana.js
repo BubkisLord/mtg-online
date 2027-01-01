@@ -10,6 +10,7 @@ import { broodYard } from './effects-widen7.js';
 import { evenBarred, handHelp, legendNeeded, tapCounter, wubrgLess } from './effects-widen8.js';
 import { greenByLife, lensName } from './effects-widen9.js';
 import { byCounters, lessForAll, moreElsewhere, noncreatureSpent, yardOpen, yardPermanents } from './effects-widen11.js';
+import { castsFree, sharesImprint } from './effects-widen12.js';
 import { castCostProblem, givenOffspring, givenEvoke, energyInstead } from './effects-loaded.js';
 import { borrowedMana } from './borrowed.js';
 import { castBlocked, partySize } from './abilities.js';
@@ -117,7 +118,7 @@ export function landPlayFrom(game, pid, o) {
   if (o.owner !== pid) return null;
   if (o.zone === 'hand') return 'hand';
   if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard', o) || mayhemLand(game, o) ? 'graveyard' : null;
-  if (o.zone === 'library') return game.zones.byPlayer[pid].library[0] === o.uid && landsFromSource(game, pid, 'libraryTop') ? 'libraryTop' : null;
+  if (o.zone === 'library') return game.zones.byPlayer[pid].library[0] === o.uid && landsFromSource(game, pid, 'libraryTop', o) ? 'libraryTop' : null;
   return null;
 }
 
@@ -294,6 +295,7 @@ export function parseManaAbilities(text) {
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each ([A-Z][a-z]+) you control$/.exec(what))) choices = { perType: m2[1], sym: syms[0] };
     // "Add {G} for each Elf on the battlefield" (Priest of Titania: everyone's), "{G} for each creature you control" (Circle of Dreams Druid)
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each ([A-Z][a-z]+) on the battlefield$/.exec(what))) choices = { perType: m2[1], sym: syms[0], everyone: true };
+    else if (syms.length === 1 && /^\{[WUBRGC]\} for each Urza's land you control$/.test(what)) choices = { perType: "Urza's", sym: syms[0] }; // Urza's Workshop
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (creature|artifact|land|enchantment) you control$/.exec(what))) choices = { perType: m2[1][0].toUpperCase() + m2[1].slice(1), sym: syms[0] };
     // "Add {G} for each creature you control with defender." (Overgrown Battlement); "Add X mana in any combination of
     // colors, where X is the number of creatures you control with defender." (Axebane Guardian)
@@ -805,6 +807,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
     if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b(?:${st.spells.slice(1)})\\b`).test(type) : !new RegExp(`\\b(?:${st.spells})\\b`).test(type))) continue;
     // "Colorless spells you cast cost {2} less" (Ugin, the Ineffable): color 'colorless'
     if (st.color && (st.color === 'colorless' ? (game.card(o.card)?.colors || []).length > 0 : !(game.card(o.card)?.colors || []).includes(st.color))) continue;
+    if (st.sharesImprinted && !sharesImprint(game, st.source, type)) continue; // Semblance Anvil
     if (st.chosenCardType && !new RegExp(`\\b${game.objects.get(st.source)?.chosenCardType || 'none'}\\b`).test(type)) continue; // Cloud Key
     if (st.colorsAny && !(game.card(o.card)?.colors || []).some((c) => st.colorsAny.includes(c))) continue; // "that's red or green" (Goblin Anarchomancer)
     // "Creature spells you cast with power 4 or greater" (Goreclaw): the printed power of the face cast
@@ -1022,6 +1025,7 @@ export function altCostsFor(game, pid, card, o = null) {
   else if (o?.zone === 'hand' && o.miracle != null && o.miracle === game.turn?.number && !isLandType(castFaces(card)[0].type)) { const g = staticsOf(game, pid).find((s) => s.grantMiracle); if (g) out.push({ alt: 'miracle', cost: g.grantMiracle, from: 'hand', ok: true, anyTime: true }); }
   // "You may cast spells from your hand without paying their mana costs." (Tamiyo, Field Researcher's emblem)
   if ((!o || o.zone === 'hand') && ((game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.castFromHandFree && (s.turn == null || s.turn === game.turn?.number))) || (o && !isLandType(castFaces(card)[0].type) && staticsOf(game, pid).some((s) => s.castFromHandFree)))) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
+  if (!out.some((x) => x.alt === 'free') && o && castsFree(game, staticsOf(game, pid), o)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true }); // Dracogenesis
   const em = (k) => (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s[k]));
   // "Once during each of your turns, you may cast a spell without paying its mana cost." (Chandra, Pride of Avishkar's emblem)
   if ((!o || o.zone === 'hand') && game.turn?.active === pid && game.playerById(pid)?.freeOnceTurn !== game.turn?.number && !out.some((x) => x.alt === 'free') && em('freeOncePerYourTurn')) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, once: true });

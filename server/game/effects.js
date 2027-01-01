@@ -49,6 +49,7 @@ import { widen8Effects, hostSafe, noteRed } from './effects-widen8.js';
 import { widen9Effects } from './effects-widen9.js';
 import { widen10Effects } from './effects-widen10.js';
 import { widen11Effects, barricaded, graced } from './effects-widen11.js';
+import { widen12Effects } from './effects-widen12.js';
 import { loadedEffects, noteExcess } from './effects-loaded.js';
 import './effects-loaded3.js';
 import './effects-loaded4.js';
@@ -347,6 +348,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
       noteDamage(game, srcObj.controller, p.id, srcObj, n, ctx);
       noteDealt(game, srcObj, n);
       noteHit(game, srcObj, { player: p.id });
+      record(game, { type: 'playerDamaged', by: srcObj.controller, player: p.id, n });
       return `${n} damage to ${p.name} as poison counters (infect: ${p.poison})`;
     }
     noteDamage(game, srcObj?.controller ?? controller, p.id, srcObj, n, ctx);
@@ -488,6 +490,7 @@ Object.assign(EFFECTS, widen8Effects());
 Object.assign(EFFECTS, widen9Effects());
 Object.assign(EFFECTS, widen10Effects());
 Object.assign(EFFECTS, widen11Effects());
+Object.assign(EFFECTS, widen12Effects());
 Object.assign(EFFECTS, loadedEffects(), loaded2Effects()); late.createToken = (game, ctx, spec) => EFFECTS.createToken(game, ctx, spec, {}); // the newest precons (effects-loaded*.js)
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, assassinEffects()); // Ezio's Brotherhood (effects-assassins.js)
