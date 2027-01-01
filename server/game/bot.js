@@ -406,6 +406,7 @@ function decide0(game, pid, rng = Math.random) {
       const can = (b, a) => (st.mana?.blocks ? !!legal[b.uid]?.includes(a) : canBlock(st, b, st.objects[a])); // not listed: it can block nothing (shadow)
       for (const b of mine) { const l = rules.lure.find((a) => can(b, a) && mine.filter((x) => can(x, a)).length >= crowd(st, st.objects[a])); if (l && !rules.lure.includes(b.blocking)) return { type: 'block', uid: b.uid, attacker: l }; }
       for (const a of rules.must) { if (crowd(st, st.objects[a]) > 1 || mine.some((b) => b.blocking === a)) continue; const b = mine.filter((x) => !x.blocking && can(x, a)).sort((x, y) => worth(st, x) - worth(st, y))[0]; if (b) return { type: 'block', uid: b.uid, attacker: a }; }
+      for (const [u, l] of Object.entries(rules.forcedOn || {})) { const b = mine.find((x) => x.uid === u && !l.includes(x.blocking)), a = b && l.find((x) => crowd(st, st.objects[x]) < 2 && can(b, x)); if (a) return { type: 'block', uid: u, attacker: a }; }
       for (const u of rules.forced || []) { const b = mine.find((x) => x.uid === u && !x.blocking), a = b && Object.values(st.objects).find((x) => x?.attacking === pid && crowd(st, x) < 2 && can(b, x.uid)); if (a) return { type: 'block', uid: b.uid, attacker: a.uid }; }
       const blocking = mine.filter((b) => b.blocking);
       if (blocking.length === 1 && rules.alone.includes(blocking[0].uid)) return { type: 'block', uid: blocking[0].uid, attacker: null };

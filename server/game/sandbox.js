@@ -213,6 +213,7 @@ export const SANDBOX = {
       if (o.zone === 'exile') notePlayedFromExile(game, p.id, obj, o);
       if (o.playableBy?.landTapped) obj.tapped = true; // Lightstall Inquisitor
       game.playerById(obj.controller).landsPlayed += 1;
+      obj.wasPlayed = true; // "without being played" (Deep Gnome Terramancer)
       record(game, { type: 'landPlayed', pid: p.id, uid: obj.uid }); // "whenever you play a card with two or more card types" (Rendmaw)
       if (o.zone !== 'hand') game.emit('landPlay', { uid: obj.uid, from: o.zone, text: `${p.name} played ${game.cardName(obj)} from ${o.zone === 'library' ? 'the top of their library' : o.zone === 'graveyard' ? 'their graveyard' : o.zone}.` }, { by: p.id });
       if (late || !fromOk) game.emit('extraLand', { uid: obj.uid, text: `${p.name} played ${game.cardName(obj)} outside the usual land rule${late ? ` (lands are played ${late})` : ''}.` }, { by: p.id });
@@ -638,7 +639,7 @@ export const SANDBOX = {
     if (obj && modes) obj.modes = modes;
     if (obj && modeTargets) obj.modeTargets = modeTargets;
     if (obj && x) obj.x = x;
-    if (obj && sacrificed && script?.additional?.sacrificeMay) obj.additionalPaid = true; // "If this spell's additional cost was paid"
+    if (obj && sacrificed && script?.additional?.sacrificeMay) { obj.additionalPaid = true; if (script.additional.buyback) obj.buyback = true; } // buyback: "Buyback—Sacrifice a land." (Constant Mists); // "If this spell's additional cost was paid"
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
     if (obj && colorsPaid && Object.keys(colorsPaid).length) obj.colorsPaid = colorsPaid;
     if (obj && o.riotFromMana) { obj.riot = true; delete o.riotFromMana; } // riot from the mana spent (Domri, Chaos Bringer)

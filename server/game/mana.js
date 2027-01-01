@@ -806,6 +806,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
     if (!st.costLess || (!st.spells && !st.color && !st.notFromHand && !st.anySpell && !st.fromYard && !st.elsewhere)) continue;
     if (st.elsewhere && o.zone !== 'graveyard' && o.zone !== 'exile') continue; // "Spells you cast from your graveyard or from exile" (Doc Aurlock)
     if (st.firstX && (!/\{X\}/.test(castFaces(game.card(o.card))[face]?.cost || '') || (game.turn?.castLog?.[me] || []).some((x) => x.hasX))) continue; // "The first spell you cast with {X} in its mana cost each turn" (Zimone, Infinite Analyst)
+    if (st.spellMvGe && manaValueOf(game, { ...o, face }) < st.spellMvGe) continue; // "Colorless spells you cast with mana value 7 or greater" (It That Heralds the End)
+    if (st.firstCreature && game.turn?.creatureCast?.[me]) continue; // "The first creature spell you cast each turn" (Conduit of Ruin)
     if (st.fromYard && o.zone !== 'graveyard') continue; // "Spells you cast from your graveyard cost {2} less to cast." (Green Goblin) // anySpell: "The next spell you cast" (Saheeli, the Gifted)
     if (st.if && !checkIf(game, st.if, { controller: st.controller ?? me, source: st.source })) continue;
     if (st.notFromHand && o.zone === 'hand') continue; // Sage of the Beyond: "Spells you cast from anywhere other than your hand"

@@ -37,7 +37,7 @@ Friends, public tables, Find a game and moderation are built. What's left is you
 
 ## Later
 
-- **More of the most-played Commander cards (M):** every one of the 2,250 most-played runs by itself (1 Jan 2027; `DESIGN.md`, thirteenth batch). Of the 141 after those (ranks 2,256 to 2,655), batches B and C are done (ranks 2,374 to 2,655). Next, the cards players asked for (`CARD-REQUESTS.md` when there is one; `npm run card-requests -- save` on the host's PC writes it), then the cards ranked after those.
+- **More of the most-played Commander cards (M):** every one down to rank 2,655 runs by itself (2 Jan 2027; `DESIGN.md`, batches A, B and C). Next, the cards players asked for (`CARD-REQUESTS.md` when there is one; `npm run card-requests -- save` on the host's PC writes it), then the cards ranked after those.
 - **Every card of the built-in decks (done, 1 Jan 2027):** the 137 decks the repository builds play fully by themselves. Decks a player imports can still bring a card that is played by hand: `npm run coverage -- 500 all` on the host's PC lists them.
 
 ## Postponed

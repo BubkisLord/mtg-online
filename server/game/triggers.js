@@ -146,6 +146,16 @@ function askCommanders(game) {
   }
 }
 
+// "As this creature enters, choose a player." (Stuffy Doll): { choosePlayer: true }, asked before anything else happens; o.chosenPlayer
+function askPlayerChoice(game) {
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (!o || o.chosenPlayer || o.faceDown || !scriptOf(game, o)?.choosePlayer || game.choices?.some((c) => c.resume?.what === 'player' && c.resume.uid === u)) continue;
+    const seats = playersFrom(game, o.controller), all = [...seats.slice(1), seats[0]];
+    ask(game, { pid: o.controller, kind: 'widen4', source: u, prompt: `${game.cardName(o)}: choose a player.`, options: all.map((id) => ({ value: id, label: game.playerName(id) })), min: 1, max: 1, resume: { what: 'player', uid: u } });
+  }
+}
+
 // "Whenever an Aura you control becomes attached to a creature you control" (Siona): an attachment that is new since the last
 // look is recorded as an 'attached' event
 function noteAttachments(game) {
@@ -156,10 +166,13 @@ function noteAttachments(game) {
     now[u] = o.attachedTo;
     if (!first && seen[u] !== o.attachedTo) record(game, { type: 'attached', uid: u, host: o.attachedTo, controller: o.controller });
   }
+  // … and one that ended while the Aura or Equipment stayed: 'unattached' (Grafted Exoskeleton)
+  for (const [u, host] of Object.entries(seen)) if (now[u] !== host && game.objects.get(u)?.zone === 'battlefield') record(game, { type: 'unattached', uid: u, host, controller: game.objects.get(u).controller });
   game.attachSeen = now;
 }
 function sba(game) {
   askCommanders(game);
+  askPlayerChoice(game);
   noteAttachments(game);
   let changed = false;
   const dead = [];
@@ -1265,13 +1278,13 @@ const costLabel = (cost) => String(cost || '');
 // Split a cost string: mana symbols, {T}, "sacrifice" (this permanent).
 export function parseAbilityCost(cost) {
   const s = String(cost || '');
-  const tap = /\{T\}/.test(s);
+  const tap = /\{T\}/.test(s), untap = /\{Q\}/.test(s); // {Q}: the untap symbol (Umbral Mantle)
   const sacrifice = /\bsacrifice\b/i.test(s);
   const discard = /\bdiscard\b/i.test(s);
   const exile = /\bexile\b/i.test(s); // exile it from your graveyard (encore)
   const back = /\breturn\b/i.test(s); // "Return Shigeki to its owner's hand"
-  const mana = s.replace(/\{T\}/g, '').replace(/,?\s*return( this)?/ig, '').replace(/,?\s*sacrifice( this)?( \w+)?/ig, '').replace(/,?\s*discard( this)?( \w+)?/ig, '').replace(/,?\s*exile( this)?( \w+)?/ig, '').replace(/^,\s*|,\s*$/g, '').trim();
-  return { tap, sacrifice, discard, exile, back, mana: mana || '' };
+  const mana = s.replace(/\{[TQ]\}/g, '').replace(/,?\s*return( this)?/ig, '').replace(/,?\s*sacrifice( this)?( \w+)?/ig, '').replace(/,?\s*discard( this)?( \w+)?/ig, '').replace(/,?\s*exile( this)?( \w+)?/ig, '').replace(/^,\s*|,\s*$/g, '').trim();
+  return { tap, untap, sacrifice, discard, exile, back, mana: mana || '' };
 }
 
 // Why this ability can't be activated now (null: it can). Doesn't check targets.
@@ -1289,7 +1302,8 @@ export function activationProblem(game, p, o, def) {
   if (o.zone === 'battlefield' && hasKeyword(game, o, 'noActivate')) return "its activated abilities can't be activated";
   const c = parseAbilityCost(def.cost);
   if (c.tap && o.tapped) return 'it is tapped';
-  if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste') && !allStatics(game).some((s) => s.activateAsThoughHaste && s.controller === o.controller)) return 'it has summoning sickness'; // Thousand-Year Elixir
+  if (c.untap && !o.tapped) return 'it is untapped ({Q} untaps it)';
+  if ((c.tap || c.untap) && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste') && !allStatics(game).some((s) => s.activateAsThoughHaste && s.controller === o.controller)) return 'it has summoning sickness'; // Thousand-Year Elixir
   const flashLoyalty = def.loyalty != null && ((scriptOf(game, o)?.loyaltyFlashIfEntered && o.enteredTurn === game.turn?.number) // The Wandering Emperor
     || allStatics(game).some((s) => s.loyaltyAnyTurn && s.controller === p.id)); // Teferi, Temporal Archmage's emblem: any turn, at instant speed
   if (def.speed === 'sorcery' && !flashLoyalty && !(def.equip && equipAnyTime(game, p.id)) || (def.loyalty != null && def.speed !== 'instant' && !flashLoyalty)) {
@@ -1529,10 +1543,13 @@ export function activate(game, p, a) {
     return;
   }
   if (c.tap) o.tapped = true;
+  if (c.untap) untapOne(game, o);
   if (ab.def.unattachCost) o.attachedTo = null;
   if (ab.def.countersAmong) spendAmong(game, p.id, o, ab.def);
   if (ab.def.lifeCost != null) payLife(game, p, lifeCostOf(game, p, ab.def));
   if (ab.def.energyCost) p.counters.energy -= ab.def.energyCost; // "Pay {E}{E}"
+  const energyX = ab.def.energyMv ? manaValueOf(game, game.objects.get(targets[0])) : 0; // "Pay X {E}: … target creature card with mana value X" (Chthonian Nightmare); its target word keeps to what can be paid
+  if (energyX) p.counters.energy -= energyX;
   if (ab.def.counterCost) putCounters(game, o, ab.def.counterCost, 1, p.id); // "Put a -1/-1 counter on this creature:" (Devoted Druid; state-based actions follow)
   if (ab.def.discardHandCost) { const hand = [...zoneList(game, 'hand', p.id)]; for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); if (hand.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: hand.length }); } // "Discard your hand" as a cost (Slate of Ancestry)
   const exiledForCost = [];
@@ -1579,6 +1596,7 @@ export function activate(game, p, a) {
   game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their ${ab.def.from === 'hand' ? 'hand' : 'graveyard'}` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (${ab.def.counterFrom ? `a ${ab.def.counterFrom} counter from` : ab.def.bounceCost ? 'returning' : ab.def.exileCost ? 'exiling' : 'sacrificing'} ${fodderName}${ab.def.bounceCost ? ' to hand' : ''})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;
+  if (ab.def.energyMv) st.x = energyX;
   if (ab.def.sacrificeXCost) st.x = xFodder.length;
   if (ab.def.exileGraveCost?.n === 'X') st.x = yardX;
   if (countersRemoved != null) st.countersRemoved = countersRemoved;

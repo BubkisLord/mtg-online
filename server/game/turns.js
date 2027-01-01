@@ -139,6 +139,7 @@ function enterStep(game, step) {
   if (turn.step === 'damage') leaveDamageStep(game);
   emptyPools(game, step);
   turn.step = step;
+  if (step === 'end') turn.endSteps = (turn.endSteps || 0) + 1;
   const who = game.playerName(turn.active);
   game.emit('step', { step, active: turn.active, text: `${who}: ${stepName(step)}.` }, { by: turn.active });
   record(game, { type: 'step', step, active: turn.active });
@@ -258,7 +259,7 @@ function beginTurn(game, pid) {
   turn.grantedStatics = []; turn.redirect = {}; turn.elsewhere = {}; turn.castLog = {}; turn.castOnlyOne = {}; // effects-played.js
   turn.preventCombat = false; turn.preventCombatExcept = null; turn.attackedPlayers = {}; turn.nonlandDiscarded = {}; turn.stripHexShroud = [];
   dayNight(game, lastActive, turn.spellsCast || {});
-  turn.extraPhases = []; turn.veils = []; turn.inkshield = {}; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.muck = 0; turn.noLifeLoss = false; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; newTurn(turn); turn.creatureCast = {}; turn.stripHexInd = [];
+  turn.extraPhases = []; turn.extraEnds = 0; turn.endSteps = 0; turn.inBeginning = false; turn.veils = []; turn.inkshield = {}; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.muck = 0; turn.noLifeLoss = false; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; newTurn(turn); turn.creatureCast = {}; turn.stripHexInd = [];
   emptyPools(game);
   // goad lasts until the goading player's next turn: this is it
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o?.goadedBy?.includes(pid)) { o.goadedBy = o.goadedBy.filter((x) => x !== pid); if (!o.goadedBy.length) delete o.goadedBy; } }
@@ -268,13 +269,17 @@ function beginTurn(game, pid) {
   noteBoard(game);
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
-  turn.step = 'untap';
+  untapStep(game, pid);
+  enterStep(game, 'upkeep');
+}
+// The untap step, also that of an additional beginning phase (Sphinx of the Second Sun)
+function untapStep(game, pid) {
+  game.turn.step = 'untap';
   phaseIn(game, pid); // phasing (phasing.js): before anything untaps
   untapPermanents(game, pid, { untapStep: true });
   // Teferi, Who Slows the Sunset's emblem: "Untap all permanents you control during each opponent's untap step."
   for (const q of game.players || []) if (q.id !== pid && !q.lost && (q.emblems || []).some((e) => (e.static || []).some((s) => s.untapOnOpponentsTurns))) untapPermanents(game, q.id);
   untapOthersSteps(game, pid); // Seedborn Muse, Drumbellower, Endbringer (abilities.js)
-  enterStep(game, 'upkeep');
 }
 
 // Only the active player moves their turn along, unless they have been away a while.
@@ -429,23 +434,32 @@ function extraPhaseNext(game) {
   const t = game.turn;
   const step = t.step;
   if (step === 'endCombat') t.attackOnly = null;
+  // "there is an additional end step after this step" (Y'shtola Rhul)
+  if (step === 'end' && t.extraEnds > 0) {
+    t.extraEnds--; t.freshCombat = true;
+    game.emit('extraPhase', { phase: 'end', text: `${game.playerName(t.active)}: an additional end step.` }, { by: null, manual: false });
+    return 'end';
+  }
+  const beginningOver = step === 'draw' && t.inBeginning;
+  if (beginningOver) t.inBeginning = false;
   const kind = step === 'endCombat' ? 'combat' : step === 'main1' || step === 'main2' ? 'main' : null;
-  if (!kind) return null;
+  if (!kind && !beginningOver) return null;
   t.queue ||= [];
   const now = (e) => e.after === kind || (e.after === 'main2' && step === 'main2'); // main2: World at War
   const due = (t.extraPhases || []).filter(now);
   if (due.length) {
     t.extraPhases = t.extraPhases.filter((e) => !now(e));
     if (t.resumeTo == null) t.resumeTo = STEPS[STEPS.indexOf(step) + 1];
-    t.queue.unshift(...due.flatMap((e) => (e.main ? [e.untap ? 'combat::untap' : 'combat', 'main'] : [e.untapFor ? `combat:::${e.untapFor}` : e.only ? `combat:${e.only}` : 'combat'])));
+    t.queue.unshift(...due.flatMap((e) => (e.beginning ? ['beginning'] : e.main ? [e.untap ? 'combat::untap' : 'combat', 'main'] : [e.untapFor ? `combat:::${e.untapFor}` : e.only ? `combat:${e.only}` : 'combat'])));
   }
   if (t.queue.length) {
     const [ph, only = null, untap = null, untapFor = null] = t.queue.shift().split(':'); // 'combat:Land': "Only land creatures can attack during that combat phase"
     if (ph === 'combat') t.attackOnly = only || null;
     if (untap) untapAttackers(game);
     if (untapFor) for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.controller === untapFor && isCreature(game, o)) o.tapped = false; } // Moraug
-    game.emit('extraPhase', { phase: ph, text: `${game.playerName(t.active)}: an additional ${ph === 'combat' ? 'combat' : 'main'} phase.` }, { by: null, manual: false });
+    game.emit('extraPhase', { phase: ph, text: `${game.playerName(t.active)}: an additional ${ph === 'combat' || ph === 'beginning' ? ph : 'main'} phase.` }, { by: null, manual: false });
     t.freshCombat = true; // a "go to main 2" on the way doesn't skip it
+    if (ph === 'beginning') { t.inBeginning = true; untapStep(game, t.active); return 'upkeep'; } // Sphinx of the Second Sun: untap, upkeep and draw again
     return ph === 'combat' ? 'beginCombat' : 'main2';
   }
   if (t.resumeTo != null) { const r = t.resumeTo; t.resumeTo = null; return r; }
@@ -542,7 +556,7 @@ export function finishCombatEnd(game) {
     for (const u of [...game.zones.stack]) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
     for (const o of game.zones.battlefield.map((u) => game.objects.get(u))) { delete o.attacking; delete o.attackPerm; delete o.blocking; }
     game.combat = null; game.pendingTriggers = []; game.trig = []; delete game.endingCombat;
-    Object.assign(game.turn, { ending: true, extraPhases: [], queue: [], resumeTo: null });
+    Object.assign(game.turn, { ending: true, extraEnds: 0, inBeginning: false, extraPhases: [], queue: [], resumeTo: null });
     goToStep(game, 'cleanup');
     return true;
   }
@@ -568,8 +582,13 @@ export function endTurn(game, p) {
   // ("at the beginning of your end step") happen, and an opponent's stop there still opens a window.
   // `turn.ending` carries play on once they are done (carryOn), past the player's own stops.
   turn.ending = true;
-  turn.extraPhases = []; turn.queue = []; turn.resumeTo = null;
-  if (STEPS.indexOf(turn.step) < STEPS.indexOf('end')) enterStep(game, 'end');
+  // An additional beginning phase (its untap and its card) is never passed over: on through it, or through the main phase that gives it
+  const again = (turn.extraPhases || []).filter((e) => e.beginning), ahead = STEPS.indexOf(turn.step) < STEPS.indexOf('main2') && !turn.inBeginning && turn.resumeTo == null
+    && game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.controller === turn.active && (scriptOf(game, o)?.triggers || []).some((x) => x.on === 'yourPostcombatMain' && (x.do || []).some((d) => d.fx === 'beginAgain')); });
+  turn.extraPhases = []; turn.queue = (turn.queue || []).filter((x) => x === 'beginning'); if (!turn.inBeginning) turn.resumeTo = null;
+  if (ahead) enterStep(game, 'main2');
+  else if (again.length && turn.step === 'main2') { turn.extraPhases = again; stepOnce(game, p); } else if (turn.inBeginning) stepOnce(game, p);
+  else if (STEPS.indexOf(turn.step) < STEPS.indexOf('end')) enterStep(game, 'end');
   else stepOnce(game, p);
   advance(game);
 }
