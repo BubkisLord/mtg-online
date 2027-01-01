@@ -886,6 +886,9 @@ smoke: try {
     await eve.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await up.waitFor(); await up.click(); await eve.locator('.pv-layer .pv-panel').waitFor();
     await eve.keyboard.press('Escape'); await eve.locator('.pv-layer .pv-panel').waitFor({ state: 'detached' });
     await eve.unroute(/cards\/named\?name=/);
+    // the line under the top bar's words slides along to the next one
+    await eve.evaluate(() => { const play = Element.prototype.animate; window.glides = []; Element.prototype.animate = function (k, o) { window.glides.push(`${this.id}${o?.pseudoElement || ''}`); return play.call(this, k, o); }; });
+    await eve.click('#decksBtn'); await eve.waitForFunction(() => window.glides.includes('decksBtn::after'));
   });
   await step('player stats', async () => {
     shown = eve;

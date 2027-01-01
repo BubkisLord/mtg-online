@@ -187,8 +187,8 @@ function drawYours() {
       <div class="acts"><button type="button" class="btn" data-do="import">${icon('upload')}Import a list</button><button type="button" class="btn" data-do="generate">${icon('wand')}Generate</button><button type="button" class="btn" data-do="ready">Browse ready-made decks</button></div></div>`);
   }
   const last = filtered() ? null : all.filter((d) => d.plays && d.lastPlayedAt).sort((a, b) => b.lastPlayedAt.localeCompare(a.lastPlayedAt))[0];
-  const rest = list.filter((d) => d !== last).sort((a, b) => (b.lastPlayedAt || '').localeCompare(a.lastPlayedAt || '') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-  put(`${last ? heroHTML(last) : ''}${rest.length ? grid(rest) : last ? '' : nothing(NO_MATCH)}`);
+  const shown = list.slice().sort((a, b) => (b.lastPlayedAt || '').localeCompare(a.lastPlayedAt || '') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  put(`${last ? heroHTML(last) : ''}${shown.length ? grid(shown) : nothing(NO_MATCH)}`);
   if (last) heroFan(last);
 }
 const heroHTML = (d) => `<section class="hero lib-hero" data-hero="${esc(d.id)}-${d.version}">
