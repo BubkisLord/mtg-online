@@ -122,6 +122,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   // Valgavoth: "If a card you didn't control would be put into an opponent's graveyard from anywhere, exile it instead."
   const devoured = to === 'graveyard' && !old.token && !old.ability ? allStatics(game).find((s) => s.devours && s.controller !== old.owner && s.controller !== (['battlefield', 'stack'].includes(from) ? old.controller : old.owner)) : null;
   if (devoured) to = 'exile';
+  // "If a card or token would be put into a graveyard from anywhere, exile it instead." (Rest in Peace): { allToExile: true }
+  if (to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.allToExile)) to = 'exile';
   // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
   if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
   // "If a nontoken creature an opponent owns would die or a creature card not on the battlefield would be put into an opponent's
@@ -244,7 +246,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         // Read ahead: the chapter chosen (1 to its last), and the chapters below it never trigger
         if (v === 'chapter') { const last = scriptOf(game, obj)?.saga?.last || 1; obj.readAhead = Math.max(1, Math.min(last, Number(enter?.chapter) || 1)); putCounters(game, obj, kind, obj.readAhead, obj.controller); continue; }
-        const n = v?.ifOppLostLife != null ? (game.players.some((x) => x.id !== obj.controller && !x.lost && x.lostLifeThisTurn) ? v.ifOppLostLife : 0) : v?.ifDied != null ? (game.turn?.creatureDied ? v.ifDied : 0) : v?.ifAttacked != null ? (game.turn?.active === obj.controller && game.turn?.attackedWith ? v.ifAttacked : 0) : v?.ifKicked != null ? (from === 'stack' && old.kicked ? v.ifKicked : 0) : v?.diceX != null ? (from === 'stack' ? rollXDice(game, obj, old.x || 0, v.diceX) : 0) : v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) + (v.plus || 0) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
+        const n = v?.ifOppLostLife != null ? (game.players.some((x) => x.id !== obj.controller && !x.lost && x.lostLifeThisTurn) ? v.ifOppLostLife : 0) : v?.ifDied != null ? (game.turn?.creatureDied ? v.ifDied : 0) : v?.ifAttacked != null ? (game.turn?.active === obj.controller && game.turn?.attackedWith ? v.ifAttacked : 0) : v?.ifCast != null ? (from === 'stack' && old.castFrom ? v.ifCast : 0) : v?.ifKicked != null ? (from === 'stack' && old.kicked ? v.ifKicked : 0) : v?.diceX != null ? (from === 'stack' ? rollXDice(game, obj, old.x || 0, v.diceX) : 0) : v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) + (v.plus || 0) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
         if (n) putCounters(game, obj, kind, n, obj.controller);
       }
       if (from === 'stack' && old.suspendCast) obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), 'haste'])]; // suspend
@@ -297,6 +299,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (back) back.tapped = true;
   }
   if (shuffleBack && obj) { shuffleLibrary(game, obj.owner); game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was shuffled into ${game.playerName(obj.owner)}'s library instead.` }, { by: null, manual: false }); }
+  // "You may cast this card from your graveyard or from exile." (Squee, the Immortal): { castFromExile: true }, at its own cost and timing
+  if (to === 'exile' && obj?.zone === 'exile' && !obj.token && !obj.faceDown && !obj.playableBy && game.card(obj.card) && scriptOf(game, obj)?.castFromExile) obj.playableBy = { pid: obj.owner, turn: game.turn?.number, whileExiled: true, castOnly: true };
   if (voided && obj?.zone === 'exile') obj.counters = { ...(obj.counters || {}), void: 1 };
   if (madness && obj) { // Madness: castable from exile for its madness cost this turn; otherwise it goes to the graveyard (turns.js)
     obj.madness = game.turn?.number ?? 0;
@@ -660,6 +664,7 @@ export function searchOptions(game, pid, spec, zone = 'library') {
       && (!spec.named || game.card(game.objects.get(u).card)?.name === spec.named) // "a card named Nissa's Chosen"
       && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe) // "with mana value X or less"
       && (spec.mvGe == null || manaValueOf(game, game.objects.get(u)) >= spec.mvGe)
+      && (!spec.colorless || !(card?.colors || card?.faces?.[0]?.colors || []).length) // "a colorless creature card" (Conduit of Ruin)
       && (!spec.keyword || [...(card?.keywords || []), ...(card?.faces?.[0]?.keywords || [])].some((k) => k.toLowerCase() === spec.keyword)) // "a card with flash"
       && (!spec.without || !new RegExp(`\\b${spec.without}\\b`).test(line)) // "a nonlegendary card" (Unmarked Grave)
       && (!spec.permanent || !/\b(Instant|Sorcery)\b/.test(line)) // "a permanent card"

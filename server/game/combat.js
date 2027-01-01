@@ -249,10 +249,15 @@ export function combatRules(game, pid) {
     if (o.attacking === pid && ruleOf(game, o, 'lure')) out.lure.push(u);
     if (o.attacking === pid && ruleOf(game, o, 'mustBeBlocked')) out.must.push(u);
   }
+  // "up to one target creature blocks it this combat if able" (Fighter Class): { blocker: [attackers] }
+  const forcedOn = Object.fromEntries(game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === pid).map((o) => [o.uid, blockThese(game, o)]).filter(([, l]) => l.length));
+  if (Object.keys(forcedOn).length) out.forcedOn = forcedOn;
   const forced = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && isCreature(game, o) && ruleOf(game, o, 'mustBlock'); });
   if (forced.length) out.forced = forced;
-  return out.alone.length || out.lure.length || out.must.length || forced.length ? out : null;
+  return out.alone.length || out.lure.length || out.must.length || forced.length || out.forcedOn ? out : null;
 }
+// The attackers this creature was told to block this combat, still attacking its controller
+const blockThese = (game, o) => (o.temp?.blockThese?.combat === game.turn?.combats && isCreature(game, o) ? o.temp.blockThese.uids.filter((u) => game.objects.get(u)?.attacking === o.controller) : []);
 // "Each creature you control can block an additional creature each combat." (Brave the Sands): { extraBlocks: 1, filter }
 export const canBlockMore = (game, o) => !o.blocking || blocksOf(o).length < 1 + staticsOf(game, o.controller).filter((s) => s.extraBlocks && matches(game, s.filter, o, { controller: o.controller, source: s.source })).reduce((n, s) => n + s.extraBlocks, 0);
 function blockProblem(game, p, mine) {
@@ -267,6 +272,12 @@ function blockProblem(game, p, mine) {
   for (const a of attackers.filter((x) => ruleOf(game, x, 'mustBeBlocked') && !mine.some((b) => blocksOf(b).includes(x.uid)))) {
     const free = mineAll.find((b) => canBlockMore(game, b) && !cantBlock(game, b, a));
     if (free) return `${game.cardName(a)} must be blocked if able (${game.cardName(free)} can block it)`;
+  }
+  for (const b of mineAll) {
+    const must = blockThese(game, b);
+    if (must.some((u) => blocksOf(b).includes(u))) continue;
+    const a = must.map((u) => game.objects.get(u)).find((x) => !hasKeyword(game, x, 'menace') && !cantBlock(game, b, x));
+    if (a) return `${game.cardName(b)} must block ${game.cardName(a)} this combat if able`;
   }
   // "Target creature blocks this turn if able." (Peema Aether-Seer); an attacker that takes two blockers is no reason to
   for (const b of mineAll.filter((x) => !x.blocking && ruleOf(game, x, 'mustBlock'))) {

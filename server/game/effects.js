@@ -61,6 +61,7 @@ import './effects-loaded8.js';
 import './effects-loaded9.js';
 import './effects-loaded10.js';
 import './effects-loaded11.js';
+import './effects-batch-a.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { FX, late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
@@ -273,7 +274,7 @@ export function useShield(game, key, n) {
 }
 export function playerShielded(game, pid, n) {
   if (n > 0 && game.playerById(pid)?.timeOut) return true; // Teferi's Protection
-  if (n <= 0 || game.turn?.preventAllTo?.[pid] !== game.turn?.number) return false;
+  if (n <= 0 || (game.turn?.preventAllTo?.[pid] !== game.turn?.number && !allStatics(game).some((s) => s.preventToYou && s.controller === pid))) return false; // preventToYou: Glacial Chasm
   for (const u of game.zones.battlefield) {
     const o = game.objects.get(u);
     if (o.controller === pid && (scriptOf0(game, o)?.static || []).some((s) => s.growOnPrevented)) o.counters['+1/+1'] = (o.counters['+1/+1'] || 0) + n;

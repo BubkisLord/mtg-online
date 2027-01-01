@@ -60,6 +60,8 @@ export function widen4Chosen(game, p, c, values, resolveTop) {
   if (what === 'gift') {
     if (o?.zone === 'stack' && game.playerById(u)) o.giftTo = u;
     if (o) game.emit('note', { text: `${p.name} promised ${game.playerName(o.giftTo)} a gift.` }, { by: p.id });
+  } else if (what === 'player') { // Stuffy Doll
+    if (o) { o.chosenPlayer = u; game.emit('note', { uid, text: `${p.name} chose ${game.playerName(u)} for ${game.cardName(o)}.` }, { by: p.id }); }
   } else if (what === 'mutate') {
     if (o?.zone !== 'stack') return;
     o.mutateSide = u === 'under' ? 'under' : 'over';

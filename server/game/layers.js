@@ -419,6 +419,7 @@ function compute(game, o) {
   if (onField && o.imprint && !o.temp?.pt) { [p, t] = o.imprint.pt; for (const st of o.imprint.subtypes) if (!new RegExp(`\\b${st}\\b`).test(c.type)) c.type = `${c.type} ${st}`; }
   // "Enchanted creature is a Treefolk with base power and toughness 0/4 and loses all abilities." (Lignify)
   if (onField && lostHere(game, o, null)) { keywords.clear(); c.text = ''; }
+  for (const k of (onField && o.temp?.keywordsAfter) || []) keywords.add(k); // gained after it lost all abilities this turn (Final Showdown)
   // "Nonbasic lands are Mountains" (Blood Moon): the land types it had are gone
   if (onField && /\bLand\b/.test(c.type)) for (const s of statics) if (s.landBecomes && matches(game, s.filter, o, s)) c.type = landLineAs(c.type, s.landBecomes);
   // the Archetypes: "… lose flying and can't have or gain flying"
