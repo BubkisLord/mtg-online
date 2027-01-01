@@ -22,7 +22,7 @@ export const TRIGGER_EFFECTS = {
   // "Each opponent loses X life … You gain life equal to the life lost this way" (Gray Merchant of Asphodel):
   // { drainOpponents: { devotion: ['B'] } | { count: <countOf spec> } | { n } }
   drainOpponents(game, ctx, v) {
-    const n = v.devotion ? devotionTo(game, ctx.controller, v.devotion) : v.count ? countOf(game, v.count, ctx) : Number(v.n) || 0;
+    const n = v.devotion ? devotionTo(game, ctx.controller, v.devotion) : v.count ? countOf(game, v.count, ctx) * (v.times || 1) : Number(v.n) || 0;
     if (n <= 0) return null;
     const opps = game.players.filter((p) => !p.lost && p.id !== ctx.controller);
     const before = new Map(opps.map((p) => [p.id, p.life]));

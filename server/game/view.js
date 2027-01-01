@@ -115,6 +115,7 @@ function castInfo(game, me) {
       const t = castTargetsFor(game, o, f.face, me);
       if (t) f.targets = t;
       if (f.alts?.some((x) => x.alt === 'bestow')) f.bestow = castTargetsFor(game, { ...o, bestowed: true }, f.face, me); // what it could enchant
+      if (f.kicker && scriptFor(game, o, f.face)?.kickedSpell) f.kickedTargets = castTargetsFor(game, { ...o, kicked: 1 }, f.face, me); // Wear Down with its gift promised
       if (f.alts?.some((x) => x.alt === 'mutate')) f.mutate = castTargetsFor(game, { ...o, mutating: true }, f.face, me); // what it could go onto
       const modes = modesFor(game, o, f.face, me);
       if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; const sc = scriptFor(game, o, f.face); if (sc?.repeatModes) f.repeatModes = true; if (sc?.pawprints) f.pawprints = sc.pawprints; if (sc?.kickedChooseAny) f.kickedChooseAny = sc.modes.length; }

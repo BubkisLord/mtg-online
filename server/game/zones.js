@@ -377,7 +377,7 @@ function chooseColorOnEntry(game, o, enter) {
 // `clone`: { filter, front, sub, notLegendary, name, keywords, counters: [{ kind, n ('X' too), if }] }).
 // The player's pick (`enter.copy`: a uid, or 'none' to enter as itself), else the biggest one it may copy.
 export function cloneOptions(game, pid, self = null) {
-  return (spec) => (spec.graveyards ? game.players.filter((p) => spec.graveyards !== 'yours' || p.id === pid).flatMap((p) => game.zones.byPlayer[p.id]?.graveyard || []).filter((u) => !spec.fresh || game.turn?.fieldToYard?.[u]).filter((u) => u !== self?.uid && /\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || '')) : game.zones.battlefield).filter((u) => spec.graveyards || u !== self?.uid && matches(game, spec.filter, game.objects.get(u), { controller: pid, source: self?.uid }));
+  return (spec) => (spec.graveyards ? game.players.filter((p) => spec.graveyards !== 'yours' || p.id === pid).flatMap((p) => game.zones.byPlayer[p.id]?.graveyard || []).filter((u) => !spec.fresh || game.turn?.fieldToYard?.[u]).filter((u) => u !== self?.uid && new RegExp(`\\b${spec.yardType || 'Creature'}\\b`).test(game.card(game.objects.get(u).card)?.type || '')) : game.zones.battlefield).filter((u) => spec.graveyards || u !== self?.uid && matches(game, spec.filter, game.objects.get(u), { controller: pid, source: self?.uid }));
 }
 function cloneOnEntry(game, o, enter, x) {
   const spec = scriptOf(game, o)?.clone;
@@ -397,8 +397,17 @@ function cloneOnEntry(game, o, enter, x) {
   const kw = (spec.keywords || []).filter((k) => !k.if || isA(k.if)).map((k) => k.word);
   if (kw.length) o.copied.keywords = [...(o.copied.keywords || []), ...kw];
   if (spec.triggers?.length) o.copied.extraTriggers = structuredClone(spec.triggers); // "and it has 'When this creature becomes the target …'" (triggers.js)
+  if (spec.vanishing) lateVanish(game, o, spec.vanishing); // Flesh Duplicate
   for (const c of spec.counters || []) if (!c.if || isA(c.if)) { const n = c.n === 'X' ? x : c.n; if (n) putCounters(game, o, c.kind, n, o.controller); }
   game.emit('clone', { uid: o.uid, text: `${game.playerName(o.controller)}'s ${game.cardNameByRef(o.card)} entered as a copy of ${srcName}.` }, { by: null, manual: false });
+}
+
+// "except it has vanishing 3 if that creature doesn't have vanishing"; one that has it enters with the time counters its own number says
+function lateVanish(game, o, n) {
+  const own = /^Vanishing(?: (\d+))?/m.exec(characteristics(game, o).text || '');
+  if (!own) o.copied.keywords = [...(o.copied.keywords || []), 'vanishing'];
+  const k = own ? Number(own[1] || 0) : n;
+  if (k) putCounters(game, o, 'time', k, o.controller);
 }
 
 // What copying `src` copies: what it is itself a copy of, else its card (or token) and face.
