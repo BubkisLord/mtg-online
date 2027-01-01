@@ -24,6 +24,7 @@ import { approvalFor, reviewOf, submit, review, withdraw, saveSim, forgetApprova
 import { scriptStatus, byHandCards } from './cards/status.js';
 import { paths as scryPaths } from './scryfall/index.js';
 import { DATA_DIR } from './config.js';
+import { standing } from './tables.js';
 import { clearCookie, rateLimiter } from './auth.js';
 import { publicProfile } from './profiles-store.js';
 import { makeOfficialApi } from './official-api.js';
@@ -366,7 +367,7 @@ return async function api(req, res, url, who, token) {
     if (socialApi.mine(p)) return socialApi.handle(req, res, url, who);
     if (p === '/api/games') { // the tables this player may see (tables.js); 'you' marks one where this account already has a seat (any browser)
       return json(res, 200, [...games.values()].filter((g) => g.game.phase !== 'ended').map((g) => [g, sight.listed(g, who.player?.id)]).filter(([g, why]) => why && (anyoneHere(g) || why === 'mine'))
-        .map(([g, why]) => ({ code: g.game.code, phase: g.game.phase, mode: g.game.options.mode, players: g.game.players.map((x) => x.name), seats: g.game.seatCount(), visibility: g.game.options.visibility === 'public' ? 'public' : 'private', why, you: why === 'mine' })));
+        .map(([g, why]) => ({ code: g.game.code, phase: g.game.phase, mode: g.game.options.mode, players: g.game.players.map((x) => x.name), seats: g.game.seatCount(), visibility: g.game.options.visibility === 'public' ? 'public' : 'private', why, you: why === 'mine', ...(why === 'mine' && { at: standing(g.game, who.player.id) }) })));
     }
     if (p === '/api/decks' || p.startsWith('/api/decks/')) return decksApi(req, res, url, who);
     if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url, who);

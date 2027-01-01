@@ -28,7 +28,8 @@
     $('tabCreate').classList.toggle('on', create); $('tabCreate').setAttribute('aria-selected', String(create));
     $('nameRow').classList.toggle('hidden', !create);
     $('pw').autocomplete = create ? 'new-password' : 'current-password';
-    $('go').textContent = create ? 'Create' : 'Enter';
+    $('go').textContent = create ? 'Create account' : 'Log in';
+    $('loginTitle').textContent = create ? 'Create an Account' : 'Login to Account';
     msg('');
     $('user').focus();
   }
@@ -39,7 +40,7 @@
     mode(false);
     recovering = true;
     $('codeRow').classList.remove('hidden'); $('code').required = true;
-    $('pwLabel').textContent = 'New password'; $('pw').autocomplete = 'new-password'; $('go').textContent = 'Change it';
+    $('pwLabel').textContent = 'New password'; $('pw').autocomplete = 'new-password'; $('go').textContent = 'Change it'; $('loginTitle').textContent = 'A New Password';
     msg('Use the recovery code you saved from Settings › Account. No code? The host can reset your password.', 'wait');
   };
   fetch('/api/signup').then((r) => r.json()).then((s) => { inviteOnly = s.signup === 'invite'; $('invite').value = invite; if (invite) mode(true); else if (creating) mode(true); }).catch(() => {});
@@ -74,7 +75,7 @@
     const r = await fetch('/api/me').catch(() => null);
     const me = r?.ok ? await r.json() : null;
     if (!me) return;
-    $('back').textContent = `← Back to the table as ${me.player?.name || 'a spectator'}`;
+    $('back').textContent = `Go back as ${me.player?.name || 'a spectator'}`;
     $('back').classList.remove('hidden');
   });
 })();

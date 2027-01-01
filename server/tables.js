@@ -25,3 +25,18 @@ export function makeSight({ social }) {
     strangers: (game) => !!game.matched || game.options.visibility === 'public',
   };
 }
+
+// How a table of `me`'s stands, for the Play screen: nothing they don't see at the table. -> null before the first turn
+export function standing(game, me) {
+  const mine = game.players.find((p) => p.account === me);
+  if (!mine || game.phase !== 'playing' || !game.turn) return mine ? { deck: mine.deck ?? null } : null;
+  const order = [mine, ...game.players.filter((p) => p !== mine)];
+  return {
+    deck: mine.deck ?? null,
+    turn: game.turn.number,
+    yours: game.turn.active === mine.id,
+    active: game.playerById(game.turn.active)?.name ?? null,
+    lives: order.filter((p) => !p.lost).map((p) => ({ name: p.name, life: p.life, ...(p === mine && { you: true }) })),
+    decks: order.map((p) => p.deckName).filter(Boolean),
+  };
+}

@@ -33,9 +33,8 @@ export async function playmatPane(box) {
   if (!box.isConnected) return;
   if (!me?.player) { box.innerHTML = `<p class="muted">${me ? 'You are watching as a spectator, without a half of the table.' : 'Can’t reach the server.'}</p>`; return; }
   let mine = me.playmat || 'none', own = me.matPictures || [], tab = matPicture(mine)?.own ? 'own' : matPicture(mine) ? 'art' : 'designs', looking = 0;
-  box.innerHTML = `<p class="small muted">Lies under your half of the table, whichever deck you play. Everyone at the table sees it.</p>
-    <div class="mat-now"></div>
-    <div class="seg mat-tabs" role="tablist" aria-label="Kinds of playmat">${[['designs', 'Our designs'], ['art', 'Card art'], ['own', 'Your picture']].map(([id, l]) => `<button type="button" role="tab" data-mattab="${id}">${l}</button>`).join('')}</div>
+  box.innerHTML = `<div class="mat-now"></div>
+    <div class="mat-bar"><div class="seg mat-tabs" role="tablist" aria-label="Kinds of playmat">${[['designs', 'Our designs'], ['art', 'Card art'], ['own', 'Your picture']].map(([id, l]) => `<button type="button" role="tab" data-mattab="${id}">${l}</button>`).join('')}</div><span class="spacer"></span><span>Everyone at the table sees it</span></div>
     <p class="acct-msg" role="status"></p><div class="mat-pane" role="tabpanel"></div>`;
   const $ = (s) => box.querySelector(s), pane = $('.mat-pane');
   const say = (t = '') => { $('.acct-msg').textContent = t; };
@@ -44,11 +43,21 @@ export async function playmatPane(box) {
   // What lies there now; a picture can be moved up and down
   function drawNow() {
     const p = matPicture(mine);
-    $('.mat-now').innerHTML = `${view(mine, true)}${p ? `<label class="mat-place"><span>Which part shows</span><input class="range" type="range" min="0" max="100" value="${p.y}" aria-label="Which part of the picture shows, from the top to the bottom" style="--fill: ${p.y}%"></label>` : ''}`;
+    const old = $('.mat-now .mat-cards');
+    $('.mat-now').innerHTML = `<div class="mat-view">${view(mine, true)}</div>${p ? `<label class="mat-place"><span>Which part shows</span><input class="range" type="range" min="0" max="100" value="${p.y}" aria-label="Which part of the picture shows, from the top to the bottom" style="--fill: ${p.y}%"></label>` : ''}`;
+    if (old) $('.mat-view').append(old); else sample($('.mat-view')).catch(() => {});
     const r = $('.mat-place input');
     if (!r) return;
     r.oninput = () => { r.style.setProperty('--fill', `${r.value}%`); $('.mat-now .pm').style.setProperty('--pm-y', `${r.value}%`); };
     r.onchange = () => choose(matAt(mine, Number(r.value)), { redraw: false });
+  }
+  // a few cards lying on it, as they would at the table
+  async function sample(at) {
+    const el = Object.assign(document.createElement('div'), { className: 'mat-cards' });
+    at.append(el);
+    const { renderCard } = await import('./card-frame.js');
+    const cards = await Promise.all(['Serra Angel', 'Attended Knight', 'Plains'].map((n) => ask(`/api/cards/named?name=${encodeURIComponent(n)}`).catch(() => null)));
+    for (const c of cards.filter(Boolean)) el.append(renderCard(c, { size: 'battlefield' }));
   }
   async function choose(id, { redraw = true } = {}) {
     try { mine = (await ask('/api/me/playmat', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playmat: id }) })).playmat || 'none'; say(); } catch { return say('That wasn’t saved. Try again.'); }
@@ -56,7 +65,7 @@ export async function playmatPane(box) {
     mark();
   }
 
-  const tile = (id, name, note) => `<button type="button" class="cz-mat" data-mat="${esc(id)}">${view(id)}<b>${esc(name)}</b><span class="muted small">${esc(note)}</span></button>`;
+  const tile = (id, name, note) => `<button type="button" class="cz-mat" data-mat="${esc(id)}" title="${esc(note)}">${view(id)}<b>${esc(name)}</b>${note && !PLAYMATS.some((m) => m.id === id) ? `<span class="muted">${esc(note)}</span>` : ''}</button>`;
   function showDesigns() { pane.innerHTML = `<div class="cz-grid mats">${PLAYMATS.map((m) => tile(m.id, m.name, m.note)).join('')}</div>`; mark(); }
 
   function showArt() {

@@ -1,6 +1,6 @@
-/* Cinzel (names, type lines) and EB Garamond (rules text), bundled under public/fonts/ so the table
-   works offline. Both are variable fonts (latin subset from Google Fonts), SIL Open Font License 1.1:
-   see fonts/OFL-Cinzel.txt and fonts/OFL-EBGaramond.txt. */
+/* Cinzel (headings, card names, type lines), Inter (the interface) and EB Garamond (rules text), bundled under
+   public/fonts/ so the table works offline. All are variable fonts (latin subset), SIL Open Font License 1.1:
+   see fonts/OFL-Cinzel.txt, fonts/OFL-Inter.txt and fonts/OFL-EBGaramond.txt. */
 @font-face {
   font-family: 'Cinzel';
   font-style: normal;
@@ -21,4 +21,11 @@
   font-weight: 400 800;
   font-display: swap;
   src: url('fonts/ebgaramond-italic-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('fonts/inter-latin.woff2') format('woff2');
 }

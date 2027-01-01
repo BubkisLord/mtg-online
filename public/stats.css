@@ -138,4 +138,3 @@
 }
 @media (max-width: 480px) { .ps-tiles { grid-template-columns: 1fr 1fr; } .ps-who h1 { display: none; } .ps-strip { gap: 2px; } }
 @media (forced-colors: active) { .ps-bar i, .ps-split i, .ps-days i, .ps-key i, .ps-scale i, .ps-hit i { forced-color-adjust: none; } }
-#statsBtn { margin: -6px -11px -6px 0; }
