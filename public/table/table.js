@@ -7,7 +7,7 @@
 // rebuilt; plates, piles and panels re-render only the parts whose content changed.
 import { installClock } from './clock.js';
 import { renderCard } from '../card-frame.js';
-import { h, readSettings, store, cardOf, isLand, isPermanentCard, isCreatureObj, objType, cardName, playerColour, ICON, clamp, printedPT, gainedKeywords } from './util.js';
+import { h, readSettings, cardOf, isLand, isPermanentCard, isCreatureObj, objType, cardName, playerColour, ICON, clamp, printedPT, gainedKeywords } from './util.js';
 // An emblem's chip: a small medallion, and the card it came from in a word or two ("Elspeth", not "Elspeth, Sun's Champion")
 const EMBLEM_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" class="tb-ico tb-emblem-ico"><path d="M12 1.5l8.5 4.9v9.8L12 21.1l-8.5-4.9V6.4z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 6.2l1.7 3.6 3.9.5-2.9 2.7.7 3.9L12 15l-3.4 1.9.7-3.9-2.9-2.7 3.9-.5z" fill="currentColor"/></svg>';
 const shortSource = (from) => { const s = String(from || 'Emblem').replace(/ \(.*\)$/, ''); const head = s.split(',')[0].trim(); return head.length > 22 ? `${head.slice(0, 20)}…` : head; };
@@ -47,7 +47,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
   const ctx = {
     root, me, preview: preview || null, state: null, nodes: new Map(), settingsApi: settingsApi || null, settings: readSettings(settingsApi?.getSettings?.()),
     hoverUid: null, hoverPile: null, handHover: null, handGap: null, zoomPid: null, lifePending: new Map(),
-    logOpen: store.get('mtg.table.logShown', false), seen: { coin: false, lastPhase: null }, dismissed: {},
+    logOpen: false, logTab: 'log', byHand: null, seen: { coin: false, lastPhase: null }, dismissed: {},
     onReplay: onReplay || null,
     onLeave: onLeave || (() => root.dispatchEvent(new CustomEvent('table:leave', { bubbles: true }))),
   };
@@ -67,36 +67,51 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     ladder: h('div.tb-ladder'),
     rail: h('div.tb-rail'),
     plate: h('div.tb-myplate'),
+    command: h('div.tb-mycommand'), // my commander waits over my plate
     handZone: h('div.tb-handzone', { dataset: { drop: 'hand' } }),
     flashback: h('div.tb-flashback'),
     hand: h('div.tb-handlayer'),
     handBar: h('div.tb-handbar', { hidden: true }, h('button.tb-btn.primary', { type: 'button', dataset: { act: 'hand-play' } }), h('button.tb-btn', { type: 'button', dataset: { act: 'hand-read' }, text: 'Details' })),
     over: h('div.tb-overlays'),
   };
+  // ---------- the sidebar ----------
+  // From the top: the table's code and its buttons; what is going on (recent events, the stack, an attack, a card to do
+  // by hand, or the whole log); your piles; and at the bottom right, always, the buttons that move your turn on.
+  const logTab = (id, label) => h('button.tb-logtab', { type: 'button', role: 'tab', dataset: { act: 'log-tab', tab: id }, text: label });
   el.log = h('section.tb-logbox', {},
-    h('div.tb-loghead', {}, h('span.tb-logtitle', { text: 'Log and chat' }), h('button.tb-logclose', { type: 'button', dataset: { act: 'toggle-log' }, title: 'Hide the log', 'aria-label': 'Hide the log', html: ICON.close })),
-    h('div.tb-logbody', {}, h('div.tb-loglist'),
-      h('div.tb-emotes', {}, ...[['nice', 'Nice'], ['thinking', 'Thinking'], ['oops', 'Oops'], ['gg', 'Good game']].map(([k, l]) => h('button.tb-emote', { type: 'button', dataset: { act: 'emote', kind: k }, text: l }))),
-      h('form.tb-chat', {}, h('input.tb-chatin', { placeholder: 'Say something…', maxlength: '200', 'aria-label': 'Chat' }), h('button.tb-chatsend', { type: 'submit', html: ICON.send, 'aria-label': 'Send' }))));
-  el.stack = h('section.tb-stack', { dataset: { drop: 'stack' } }, h('div.tb-stackhead', {}, h('span', { text: 'Stack' }), h('span.tb-stackn')), h('div.tb-window', { hidden: true }, h('div.tb-wbar', {}, h('i')), h('div.tb-wrow', {}, h('span.tb-wtext'), h('button.tb-btn.small.tb-wcounter', { type: 'button', dataset: { act: 'counter' }, text: 'Counter', hidden: true }), h('button.tb-btn.small.tb-whold', { type: 'button', dataset: { act: 'hold' }, text: 'Hold' }), h('button.tb-btn.small.primary.tb-wpass', { type: 'button', dataset: { act: 'pass' }, text: 'Pass' }))), h('div.tb-stacklist'), h('div.tb-stackdrop', { text: 'Cast — drop here' }));
+    h('div.tb-logtabs', { role: 'tablist', 'aria-label': 'Log and chat' }, logTab('log', 'Log'), logTab('chat', 'Chat')),
+    h('div.tb-loglist', { tabindex: '-1' }),
+    h('form.tb-chat', {}, h('input.tb-chatin', { placeholder: 'Say something…', maxlength: '200', 'aria-label': 'Chat' }), h('button.tb-chatsend', { type: 'submit', html: ICON.send, 'aria-label': 'Send' })),
+    h('div.tb-emotes', {}, ...[['nice', 'Nice'], ['thinking', 'Thinking'], ['oops', 'Oops'], ['gg', 'Good game']].map(([k, l]) => h('button.tb-emote', { type: 'button', dataset: { act: 'emote', kind: k }, text: l }))));
+  el.recent = h('section.tb-recent', {}, h('div.tb-recentlist'), h('button.tb-fulllog', { type: 'button', dataset: { act: 'full-log' }, text: 'Full log and chat' }));
+  el.fight = h('section.tb-fight', { hidden: true });
+  el.byHand = h('section.tb-byhand', { hidden: true });
+  el.choice = h('section.tb-choice', { hidden: true }, h('p.tb-ctext'), h('button.tb-btn.primary.tb-cbtn', { type: 'button', text: 'Choose…', dataset: { act: 'choose' } }));
+  el.stack = h('section.tb-stack', { dataset: { drop: 'stack' } }, h('div.tb-stacklist'), h('div.tb-stackdrop', { text: 'Drop to cast' }));
+  el.side = h('div.tb-side', {}, el.choice, el.stack, el.fight, el.byHand, el.recent, el.log);
   el.piles = h('section.tb-mypiles');
+  const label = (main, sub = '') => [h('span.tb-act-label', {}, h('span.tb-act-main', { text: main }), h('span.tb-act-sub', { text: sub })), h('kbd')];
   el.action = h('section.tb-actions', {},
-    h('div.tb-tools', {},
-      h('button.tb-tool.tb-undo', { type: 'button', dataset: { act: 'undo' }, hidden: true, html: '<span>Undo</span><kbd></kbd>' }),
-      h('button.tb-tool.tb-endturn', { type: 'button', dataset: { act: 'endTurn' }, title: 'End turn', html: '<span>End turn</span><kbd></kbd>' })),
-    h('button.tb-btn.small.tb-adjdmg', { type: 'button', dataset: { act: 'adjust-damage' }, hidden: true, 'aria-label': 'Adjust damage', title: 'Change how much damage each creature and player took, until combat moves on', text: 'Adjust damage' }),
-    h('div.tb-actrow', {},
-      h('button.tb-actbtn.tb-allattack', { type: 'button', dataset: { act: 'allAttack', mode: 'attack' }, hidden: true }, h('span.tb-act-main', { text: 'All attack' }), h('span.tb-act-sub')),
-      h('button.tb-actbtn', { type: 'button', dataset: { act: 'primary' } }, h('span.tb-act-main'), h('span.tb-act-sub'))));
+    h('div.tb-quiet', { hidden: true }, h('b'), h('span')),
+    h('button.tb-tool.tb-adjdmg', { type: 'button', dataset: { act: 'adjust-damage' }, hidden: true, title: 'Change how much damage each creature and player took, until combat moves on', text: 'Adjust damage' }),
+    h('button.tb-tool.tb-endturn', { type: 'button', dataset: { act: 'endTurn' } }, h('span', { text: 'End turn' }), h('kbd')),
+    h('button.tb-tool.tb-second', { type: 'button', hidden: true }, h('span'), h('kbd')),
+    h('button.tb-actbtn', { type: 'button', dataset: { act: 'primary' } }, ...label('')));
+  // The answer bar, over the hand: only there while something waits for your answer
+  el.answer = h('div.tb-window.tb-answer', { hidden: true, role: 'group', 'aria-label': 'Your answer' },
+    h('div.tb-wring', { role: 'timer', html: '<svg viewBox="0 0 44 44" aria-hidden="true"><circle class="track" cx="22" cy="22" r="19"/><circle class="left" cx="22" cy="22" r="19" pathLength="100"/></svg><b></b>' }),
+    h('span.tb-wtext', { hidden: true }),
+    h('button.tb-wcounter', { type: 'button', dataset: { act: 'counter' }, hidden: true }, h('span.tb-wlabel', { text: 'Counter it' }), h('span.tb-wcost'), h('kbd')),
+    h('button.tb-whold', { type: 'button', dataset: { act: 'hold' } }, h('span', { text: 'Hold' }), h('kbd')),
+    h('button.tb-wpass', { type: 'button', dataset: { act: 'pass' } }, h('span', { text: 'Pass' }), h('kbd')));
   el.railhead = h('header.tb-railhead', {},
-    h('div.tb-tablename', {}, h('span.tb-tn-k', { text: 'Table' }), h('span.tb-tn-code')),
-    h('button.tb-iconbtn.tb-logbtn', { type: 'button', dataset: { act: 'toggle-log' }, title: 'Log and chat', 'aria-label': 'Log and chat', 'aria-expanded': 'false', html: ICON.chat }),
+    h('div.tb-tablename', {}, h('span.tb-tn-code'), h('span.tb-tn-k')),
+    h('button.tb-iconbtn.tb-logbtn', { type: 'button', dataset: { act: 'toggle-log' }, title: 'Chat and log', 'aria-label': 'Chat and log', 'aria-expanded': 'false', html: ICON.chat }),
     h('button.tb-iconbtn.tb-wikibtn', { type: 'button', dataset: { wiki: 'search' }, title: `Rules wiki (${/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K'})`, 'aria-label': 'Rules wiki', html: ICON.book }),
-    h('button.tb-iconbtn.tb-fullbtn', { type: 'button', hidden: !document.fullscreenEnabled, dataset: { act: 'fullscreen' }, title: 'Full screen', 'aria-label': 'Full screen', html: '<svg viewBox="0 0 24 24" class="tb-ico" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path fill="none" stroke="currentColor" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>' }),
     h('button.tb-iconbtn.tb-setbtn', { type: 'button', dataset: { act: 'settings' }, title: 'Settings', 'aria-label': 'Settings', html: ICON.gear }),
-    h('button.tb-iconbtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.dots }));
-  el.rail.append(el.railhead, el.log, el.stack, el.piles, el.action);
-  root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.handZone, el.hand, el.handBar, el.flashback, el.rail, el.over);
+    h('button.tb-iconbtn.tb-menubtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.more }));
+  el.rail.append(el.railhead, el.side, el.piles, el.action);
+  root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.command, el.handZone, el.hand, el.handBar, el.flashback, el.answer, el.rail, el.over);
   if (controls) { el.action.replaceWith(controls); root.classList.add('replay'); } // el.action is still drawn, unseen
   const coach = mountCoach(root); // a practice game's tips (coach-data.js)
   ctx.el = el;
@@ -374,7 +389,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     // in a best-of-three match the game and the score (mine first) stand where "Table" does
     const mt = state.match, tk = el.railhead.querySelector('.tb-tn-k');
     const byMe = mt ? [...state.players].sort((x, y) => (y.id === ctx.me) - (x.id === ctx.me)) : [];
-    tk.textContent = mt ? `G${mt.games.length + (state.phase === 'ended' ? 0 : 1)} ${byMe.map((p) => mt.wins[p.id] || 0).join('–')}` : 'Table';
+    tk.textContent = mt ? `Game ${mt.games.length + (state.phase === 'ended' ? 0 : 1)}, ${byMe.map((p) => mt.wins[p.id] || 0).join('–')}` : '';
     tk.title = mt ? `Best of ${mt.bestOf}, game ${mt.games.length + (state.phase === 'ended' ? 0 : 1)}: ${byMe.map((p) => `${p.name} ${mt.wins[p.id] || 0}`).join(', ')}` : '';
     root.classList.toggle('spectator', !ctx.me);
     root.classList.toggle('no-hands', noHands(ctx));
@@ -387,7 +402,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       if (!s) {
         const parts = buildPlate(p.id, false);
         const field = h('div.tb-field', { dataset: { pid: p.id } });
-        const seat = h('section.tb-seat', { dataset: { pid: p.id } }, parts.plate, field, h('button.tb-zoom', { type: 'button', dataset: { act: 'zoom', pid: p.id }, title: 'Zoom (Esc to return)', html: '<svg viewBox="0 0 24 24" class="tb-ico"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>' }));
+        const seat = h('section.tb-seat', { dataset: { pid: p.id } }, parts.plate, field, parts.foot, h('button.tb-zoom', { type: 'button', dataset: { act: 'zoom', pid: p.id }, title: 'Zoom (Esc to return)', html: '<svg viewBox="0 0 24 24" class="tb-ico"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>' }));
         s = { seat, field, parts };
         seatEls.set(p.id, s);
         ro.observe(field); // strips resize (zoom, players leaving) without the window changing
@@ -396,6 +411,10 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       s.seat.style.setProperty('--seat', playerColour(state, p.id));
       s.seat.classList.toggle('active', state.turn?.active === p.id);
       layMat(s.field, p.playmat);
+      const home = opps.length > 1 ? s.parts.foot : s.parts.plate; // their piles: in the plate, or with several opponents at the foot of the panel
+      if (s.parts.minipiles.parentNode !== home) home.append(s.parts.minipiles);
+      const corner = opps.length > 1 ? s.seat : s.parts.plate;
+      if (s.parts.badge.parentNode !== corner) corner.append(s.parts.badge);
       updatePlate(s.parts, p);
     });
 
@@ -406,11 +425,14 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       if (!ctx.myParts || ctx.myParts.pid !== selfP.id) {
         ctx.myParts = { ...buildPlate(selfP.id, true), pid: selfP.id };
         el.plate.replaceChildren(ctx.myParts.plate);
-        el.piles.replaceChildren(...['library', 'graveyard', 'exile', 'command'].map((z) => makePile(selfP.id, z, false)));
+        el.piles.replaceChildren(...['library', 'graveyard', 'exile'].map((z) => makePile(selfP.id, z, false)));
+        el.command.replaceChildren(makePile(selfP.id, 'command', false));
       }
       updatePlate(ctx.myParts, selfP);
       for (const pile of el.piles.children) updatePile(pile, selfP.id, pile.dataset.pile);
-      el.piles.classList.toggle('cmdr', isCommander());
+      const cmd = el.command.firstChild;
+      updatePile(cmd, selfP.id, 'command');
+      tp.sayCommander(cmd, selfP);
     }
 
     // permanents
@@ -447,10 +469,12 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     if (ctx.handHover && !live.has(ctx.handHover)) ctx.handHover = null;
     if (ctx.handTapped && (!live.has(ctx.handTapped) || ctx.nodes.get(ctx.handTapped)?.dataset.zone !== 'hand')) { ctx.handTapped = null; ctx.handHover = null; }
 
+    tp.showAhead();
     markCombat();
     renderLadder();
     renderAction();
-    renderLog(events);
+    tp.renderSide(events);
+    renderLog();
     layout();
     renderOverlays(ctx);
     ui.refreshPick(); // nodes made or moved this update keep their glow while a choice is open
@@ -500,6 +524,13 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
   ctx.pileRect = pileRect;
   document.addEventListener('pointerover', onFxOver);
 
+  function showLog(open, tab = ctx.logTab) {
+    ctx.logOpen = open; ctx.logTab = tab;
+    renderLog();
+    const l = el.log.querySelector('.tb-loglist'); l.scrollTop = l.scrollHeight;
+    if (open && tab === 'chat' && !byTouch() && ctx.me) el.log.querySelector('.tb-chatin').focus({ preventScroll: true });
+  }
+
   // ---------- clicks (delegated) ----------
   root.addEventListener('click', (e) => {
     const t = e.target.closest('[data-act]');
@@ -514,11 +545,16 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       case 'emblem': return openEmblem(t.dataset.pid, Number(t.dataset.i), t);
       case 'player-menu': if (ctx.me && !playerActions(ctx, t.dataset.pid).length) return sayNoHands(ctx); return ctx.me && ui.openMenu(playerActions(ctx, t.dataset.pid), t, { title: st.players.find((p) => p.id === t.dataset.pid)?.name });
       case 'pile': return clickPile(t);
-      case 'toggle-log': { ctx.logOpen = !ctx.logOpen; store.set('mtg.table.logShown', ctx.logOpen); renderLog(); const l = el.log.querySelector('.tb-loglist'); l.scrollTop = l.scrollHeight; return; }
+      case 'toggle-log': return showLog(!(ctx.logOpen && ctx.logTab === 'chat'), 'chat');
+      case 'full-log': return showLog(true, 'log');
+      case 'log-tab': return showLog(true, t.dataset.tab);
+      case 'choose': return tp.openChoice();
       case 'emote': return ctx.send({ type: 'emote', kind: t.dataset.kind });
       case 'undo': return takeBack();
       case 'endTurn': return ctx.send({ type: 'endTurn' });
       case 'primary': return primary();
+      case 'second': return tp.second();
+      case 'byhand': return tp.byHandDo(t.dataset.do, t);
       case 'allAttack': return allAttack();
       case 'adjust-damage': if (st.priority?.mine && st.priority.step) ctx.send({ type: 'hold' }); return damagePanel(st.combat?.damage); // the window waits while you adjust
       case 'resolve': return resolveStackObj(ctx, t.dataset.uid);
@@ -527,23 +563,25 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       case 'hold': return ctx.send({ type: 'hold' });
       case 'counter': return counterNow(e?.shiftKey);
       case 'stop': return toggleStop(t.dataset.step);
+      case 'phase': return tp.openPhase(t.dataset.phase);
       case 'fullControl': return toggleFull();
       case 'autoSkip': return toggleSkip();
       case 'stopPassing': return ctx.send({ type: 'stops', passing: false });
       case 'hand-play': { const uid = ctx.handTapped; tp.tapHand(null); return uid && playFromHand(ctx, uid); }
       case 'hand-read': { const uid = ctx.handTapped; return uid && openCardMenu(uid, ctx.nodes.get(uid)); }
-      case 'fullscreen': return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
       case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; ctx.userZoom = ctx.zoomPid; layout(); return;
       case 'settings': return openSettings();
       case 'table-menu': return ui.openMenu([
+        ...(ctx.me && st.phase === 'playing' ? [{ label: st.undo?.canAsk && !st.undo.mine ? 'Ask to take back' : 'Take back last action', icon: ICON.back, key: tp.kb('undo'), disabled: !(st.undo?.mine || st.undo?.canAsk), run: () => takeBack() }] : []),
         { label: 'Settings', icon: ICON.gear, run: () => openSettings() },
-        { label: 'Keyboard shortcuts', icon: ICON.keys, key: '?', run: () => shortcutsHelp() },
-        { label: 'Rules wiki', icon: ICON.book, key: /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', run: () => import('../wiki.js').then((m) => m.openWiki({ tab: 'search' })) },
-        ...(onPlayers && st.players.some((p) => p.account && p.id !== ctx.me) ? [{ label: 'Add, block or report a player…', icon: ICON.flag, run: () => onPlayers() }] : []),
-        ...(ctx.me && onReport ? [{ label: 'Report a problem…', icon: ICON.flag, run: () => reportProblem() }] : []),
-        ...(ctx.me && st.phase === 'playing' && !selfPlayer()?.lost && !selfPlayer()?.conceded ? [{ label: 'Concede', icon: ICON.flag, danger: true, group: 'end', run: async () => { if (await ui.confirm('Concede this game?', 'Concede', { danger: true, sub: st.players.length > 2 ? 'The others play on; you can stay and watch.' : 'Your opponent wins the game.' })) ctx.send({ type: 'concede' }); } }] : []),
-        { label: st.phase === 'playing' && ctx.me ? 'Leave table' : 'Back to the tavern', icon: ICON.door, group: 'end', run: () => ctx.onLeave() },
-      ], t, { title: `Table ${st.code || ''}`, align: 'end' });
+        { label: 'Keyboard shortcuts', icon: ICON.keys, run: () => shortcutsHelp() },
+        { label: 'Rules wiki', icon: ICON.book, run: () => import('../wiki.js').then((m) => m.openWiki({ tab: 'search' })) },
+        ...(onPlayers && st.players.some((p) => p.account && p.id !== ctx.me) ? [{ label: 'Players', icon: ICON.people, run: () => onPlayers() }] : []),
+        ...(document.fullscreenEnabled ? [{ label: document.fullscreenElement ? 'Leave full screen' : 'Full screen', icon: ICON.full, run: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})) }] : []),
+        ...(ctx.me && onReport ? [{ label: 'Report a problem', icon: ICON.help, group: 'end', run: () => reportProblem() }] : []),
+        { label: st.phase === 'playing' && ctx.me ? 'Leave table' : 'Back to lobby', icon: ICON.door, group: 'end', run: () => ctx.onLeave() },
+        ...(ctx.me && st.phase === 'playing' && !selfPlayer()?.lost && !selfPlayer()?.conceded ? [{ label: 'Concede', icon: ICON.close, danger: true, group: 'end', run: async () => { if (await ui.confirm('Concede this game?', 'Concede', { danger: true, sub: st.players.length > 2 ? 'The others play on; you can stay and watch.' : 'Your opponent wins the game.' })) ctx.send({ type: 'concede' }); } }] : []),
+      ], t, { align: 'end', cls: 'tb-tablemenu' });
       default: return undefined;
     }
   });

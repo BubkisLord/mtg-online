@@ -7,7 +7,7 @@ import { cardOf, isLand, typeOf, objType } from './util.js';
 const RATIO = 88 / 63;
 // the back row (lands, other non-creature permanents) is drawn a little smaller than the front row, as
 // in MTGA: creatures are what you read during play, lands are mostly counted
-export const BACK = 0.8;
+export const BACK = 0.72;
 
 function groupKey(state, obj, hosts) {
   if (obj.isCommander || obj.attacking || obj.blocking || obj.note || obj.goadedBy?.length || obj.damage || obj.temp?.pt || obj.temp?.keywords?.length) return null;
@@ -64,11 +64,13 @@ export function fitWidth(h) { return (h * 0.94) / ((1 + BACK) * RATIO + 0.16); }
 
 // lay out the groups of one seat inside rect (layer coords). mirror: opponent (back row on top).
 //   cw: the preferred card width (from the space available; shared by both halves in a duel)
+//   beside: the lands stand in a block at the left of the creatures instead of behind them (a phone held sideways)
+//   aside: the back row keeps to the left, off the middle
 //   minW: never smaller than this; a row that still doesn't fit overlaps its cards instead
 // Rows are centred. The back row sits against the player's edge, the front row towards the middle;
 // the space left between the front row and the midline is the battle line attackers slide into.
 // returns placements: [{ uid, x, y, z, cw, pile?: n, group, attachment? }]
-export function layoutSeat(state, rect, uids, { cw: want, minW = 48, mirror, hoverKey, foreignAttachments }) {
+export function layoutSeat(state, rect, uids, { cw: want, minW = 48, mirror, hoverKey, foreignAttachments, beside = false, aside = false }) {
   const { rows } = buildRows(state, uids);
   const pad = Math.max(8, rect.w * 0.02);
   // planeswalkers stand apart in a column at the right edge (the creatures' rows take what's left)
@@ -90,8 +92,9 @@ export function layoutSeat(state, rect, uids, { cw: want, minW = 48, mirror, hov
   // fit both rows into the rect's height, then shrink until the widest row fits (down to minW).
   // Sizes stay put as permanents come and go: only crowding (width) shrinks them.
   const backK = BACK;
+  const roomy = (h) => (beside ? (h * 0.94) / (RATIO + 0.1) : fitWidth(h));
   const fit = (front, back, sep, fsep = -1) => {
-    let w = Math.max(minW, Math.min(want, fitWidth(rect.h)));
+    let w = Math.max(minW, Math.min(want, roomy(rect.h)));
     for (let i = 0; i < 14; i++) {
       const widest = Math.max(rowW(front, w, fsep) / innerW, rowW(back, w * backK, sep) / innerW);
       if (widest <= 1 || w <= minW) break;
@@ -135,12 +138,13 @@ export function layoutSeat(state, rect, uids, { cw: want, minW = 48, mirror, hov
   }
 
   // a centred row; if it is still too wide at minW, the slots overlap evenly
-  function placeRow(groups, y, z0, sepAfter = -1, cw) {
+  function placeRow(groups, y, z0, sepAfter = -1, cw, off = false) {
     if (!groups.length) return;
     const gapX = cw * 0.1;
     const full = rowW(groups, cw, sepAfter);
     const squeeze = full > innerW ? Math.max(0.2, (innerW - slotW(groups.at(-1), cw)) / Math.max(1, full - slotW(groups.at(-1), cw))) : 1;
     let x = rect.x + pad + Math.max(0, (innerW - Math.min(full, innerW)) / 2), z = z0;
+    if (off) x = Math.max(rect.x + pad, rect.x + rect.w / 2 - cw * 1.1 - full);
     groups.forEach((g, i) => {
       placeGroup(g, x, y, z, squeeze, cw);
       x += (slotW(g, cw) + gapX + (i === sepAfter - 1 ? cw * 0.35 : 0)) * squeeze;
@@ -148,6 +152,24 @@ export function layoutSeat(state, rect, uids, { cw: want, minW = 48, mirror, hov
     });
   }
 
+  if (beside) return layoutBeside();
+  // on a phone held sideways there is one row's height a side: lands and the like in a block at the left, two deep
+  function layoutBeside() {
+    const lw = cw * 0.61, lh = lw * RATIO, deep = back.length > 1 && rect.h >= lh * 2 + 6 ? 2 : 1;
+    const cols = Math.ceil(back.length / deep), colW = Math.max(lw, ...back.map((g) => slotW(g, lw))) * 1.06;
+    const blockW = Math.min(cols * colW, rect.w * 0.45), step = cols > 1 ? Math.min(colW, (blockW - colW) / (cols - 1)) : 0;
+    const blockH = deep * lh + (deep - 1) * 6, y0 = mirror ? rect.y + 8 : rect.y + Math.max(0, (rect.h - blockH) / 2);
+    back.forEach((g, i) => placeGroup(g, rect.x + 2 + Math.floor(i / deep) * step, y0 + (i % deep) * (lh + 6), 10 + i * 6, 1, lw));
+    const from = back.length ? blockW + 12 : 0, all = [...front, ...walkers], keep = innerW;
+    innerW = Math.max(cw, rect.w - from - 6 - pad);
+    const was = rect;
+    rect = { ...rect, x: rect.x + from - pad + 2, w: innerW + pad * 2 };
+    const fcw = Math.min(cw, Math.max(minW, cw * Math.min(1, innerW / Math.max(1, rowW(all, cw)))));
+    const gapY = was.y + Math.max(0, mirror ? was.h - fcw * RATIO - 8 : 8);
+    placeRow(all, gapY, 100, -1, fcw);
+    innerW = keep;
+    return { placements: out, cw: fcw };
+  }
   const bh = bw * RATIO;
   const edge = Math.max(4, rect.h * 0.02);
   const slack = Math.max(0, rect.h - edge * 2 - ch - bh);
@@ -155,9 +177,9 @@ export function layoutSeat(state, rect, uids, { cw: want, minW = 48, mirror, hov
   // both rows always keep their slots (centred as one block), so nothing jumps when the first
   // creature or land arrives
   const lead = Math.max(0, rect.h - edge * 2 - ch - bh - rowGap) / 2;
-  const backY = mirror ? rect.y + edge + lead : rect.y + rect.h - edge - lead - bh;
+  const backY = mirror ? rect.y + edge + lead * 0.5 : rect.y + rect.h - edge - lead - bh;
   const frontY = mirror ? backY + bh + rowGap : backY - rowGap - ch;
-  placeRow(back, backY, 10, sep, bw);
+  placeRow(back, backY, 10, sep, bw, aside);
   placeRow(front, frontY, 100, frontSep, cw);
   if (walkers.length) {
     // stacked top to bottom over both rows' height; overlapping (name bars showing) when crowded

@@ -1,6 +1,6 @@
 // Combat on the table: choosing attackers and what they attack, combat marks, the arrows for attacks, blocks and targets, aiming, and the damage panel.
 // A part of the game table: mountTable (table.js) installs it and shares its state through `tp`. Split out of table.js on 27 Dec 2026.
-import { h, cardOf, isCreatureObj, typeOf, cantAttackReason, effectivePT, cardName, playerColour, plural, whoAttacks } from './util.js';
+import { h, cardOf, isCreatureObj, typeOf, cantAttackReason, effectivePT, cardName, plural, whoAttacks } from './util.js';
 import { noHands } from './actions.js';
 import { stackTargetLinks } from './feedback.js';
 
@@ -46,7 +46,7 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     return opts.find((t) => t.key === key) || null;
   }
   const showAttack = (uid, target, at = null) => { const o = ctx.state.objects[uid]; if (!o) return; o.attacking = target; o.attackPerm = target ? at : null; ctx.nodes.get(uid)?.classList.toggle('attacking', !!target); };
-  const redrawCombat = () => { markCombat(); tp.renderAction(); tp.layoutField(); drawCombatLines(); };
+  const redrawCombat = () => { markCombat(); tp.renderAction(); tp.renderSide(); tp.layoutField(); tp.showAhead(); drawCombatLines(); };
   async function toggleAttack(uid, { force = false } = {}) {
     const st = ctx.state, o = st.objects[uid];
     // shown at once (the server's state follows), so a quick second click toggles it back
@@ -99,6 +99,19 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     if (!pick || ctx.state !== st) return;
     for (const uid of uids) { const t = goadChoice(st.objects[uid], pick); showAttack(uid, t.target, t.at); ctx.send(attackMsg(uid, t)); }
     ctx.send({ type: 'declareAttackers' });
+  }
+  // "No attack": whoever was picked stays home, and combat goes by.
+  function noAttack() {
+    const st = ctx.state;
+    for (const u of st.zones.battlefield) if (st.objects[u]?.controller === ctx.me && st.objects[u].attacking) { showAttack(u, null); ctx.send({ type: 'attack', uid: u, target: null }); }
+    ctx.send({ type: 'declareAttackers' });
+  }
+  // "No blocks": any block picked is taken back, and the attack goes through.
+  function noBlocks() {
+    const st = ctx.state;
+    ctx.blockPick = null;
+    for (const u of st.zones.battlefield) if (st.objects[u]?.controller === ctx.me && st.objects[u].blocking) ctx.send({ type: 'block', uid: u, attacker: null });
+    ctx.send({ type: 'declareBlockers' });
   }
   // Declaring blockers: why my creature can't block this attacker, or (no attacker given) anything at all (null: it can). The server's word.
   const nameOf = (uid) => { const o = ctx.state.objects[uid]; return o?.faceDown ? 'the face-down creature' : cardName(cardOf(ctx.state, o), o?.face); };
@@ -179,9 +192,12 @@ export function installCombat(tp, { ctx, el, root, ui }) {
       if (at) { n.dataset.at = at.label; n.style.setProperty('--at', at.colour); } else delete n.dataset.at;
     }
   }
-  // Block arrows: a curved arrow from each blocker to the attacker it blocks, in the blocker's seat
-  // colour fading to brass, with a shield on the blocker. While a blocker is picked, a live arrow
-  // follows the pointer (and snaps to an attacker it could block). Drawn where the cards are headed.
+  // ---------- the lines ----------
+  // Solid, with a dark edge, over the cards: red from an attacker to who it attacks, blue from a blocker to what it
+  // blocks, gold from a spell or ability to what it is aimed at. A line to a player ends at the middle of the edge of their panel that
+  // faces the table. Drawn where the cards are headed, so a line never chases a card that is still moving.
+  const LIFT = { mine: -0.43, theirs: 0.1 }; // how far an attacker steps forward, in card widths (table.css .attacking)
+  const LINE = { attack: '#f0705a', block: '#7fb4ff', spell: '#ecd08a' };
   const SVGNS = 'http://www.w3.org/2000/svg';
   const RATIO = 88 / 63;
   // a card's footprint now: centre and half sizes (a tapped card lies sideways; an attacker is slid forward)
@@ -190,7 +206,7 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     if (!m) return null;
     const cw = parseFloat(n.style.getPropertyValue('--cw')) || 0;
     const ch = cw * RATIO;
-    const lift = n.classList.contains('attacking') ? (n.classList.contains('mirror') ? 0.26 : -0.26) * cw : 0;
+    const lift = n.classList.contains('attacking') ? (n.classList.contains('mirror') ? LIFT.theirs : LIFT.mine) * cw : 0;
     const tapped = n.classList.contains('tapped');
     return { x: Number(m[1]) + cw / 2, y: Number(m[2]) + ch / 2 + lift, hw: (tapped ? ch : cw) / 2, hh: (tapped ? cw : ch) / 2 };
   }
@@ -203,28 +219,30 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     return { x: f.x + dx * k + (dx / len) * gap, y: f.y + dy * k + (dy / len) * gap };
   }
   const fx = (v) => v.toFixed(1);
-  // one arrow from a to b, bowed by `bow` (a fraction of its length; sign picks the side)
-  function arrowSvg(id, a, b, colour, bow, { ghost = false, badge = 'shield', cls = '' } = {}) {
-    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
-    if (len < 24) return '';
-    const nx = -dy / len, ny = dx / len;
-    const c = { x: (a.x + b.x) / 2 + nx * len * bow, y: (a.y + b.y) / 2 + ny * len * bow };
-    // the head sits on the curve's end tangent; the shaft stops inside it
-    const tx = b.x - c.x, ty = b.y - c.y, tl = Math.hypot(tx, ty) || 1;
-    const ux = tx / tl, uy = ty / tl, px = -uy, py = ux;
-    const L = 17, W = 10, notch = 0.55;
-    const base = { x: b.x - ux * L * notch, y: b.y - uy * L * notch };
-    const head = [[b.x, b.y], [b.x - ux * L + px * W, b.y - uy * L + py * W], [base.x, base.y], [b.x - ux * L - px * W, b.y - uy * L - py * W]].map(([x, y]) => `${fx(x)},${fx(y)}`).join(' ');
-    const d = `M${fx(a.x)} ${fx(a.y)} Q${fx(c.x)} ${fx(c.y)} ${fx(base.x)} ${fx(base.y)}`;
-    const mark = !badge ? '' : badge === 'aim'
-      ? '<circle r="10.5"/><circle class="ring" r="5.2"/><path d="M0 -8 V-3 M0 3 V8 M-8 0 H-3 M3 0 H8"/>'
-      : '<circle r="10.5"/><path d="M0 -5.6 L4.6 -3.9 V0.4 C4.6 3.4 2.3 5.3 0 6.1 C-2.3 5.3 -4.6 3.4 -4.6 0.4 V-3.9 Z"/>';
-    return `<g class="tb-arrow${ghost ? ' ghost' : ''}${cls ? ` ${cls}` : ''}" style="--seat:${colour}">`
-      + `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${fx(a.x)}" y1="${fx(a.y)}" x2="${fx(b.x)}" y2="${fx(b.y)}"><stop offset="0" stop-color="${colour}"/><stop offset=".55" stop-color="${colour}"/><stop offset="1" stop-color="#ecd08a"/></linearGradient>`
-      + `<path class="glow" d="${d}"/><path class="case" d="${d}"/><path class="body" d="${d}" stroke="url(#${id})"/><path class="flow" d="${d}"/>`
-      + `<polygon class="headcase" points="${head}"/><polygon class="head" points="${head}"/>`
-      + `<g class="badge" transform="translate(${fx(a.x)} ${fx(a.y)})">${mark}</g>`
-      + '</g>';
+  // One line from a to b: it leaves a in direction `out` and comes into b in direction `into` (unit-ish vectors; each bends the curve).
+  function lineSvg(a, b, colour, { out = null, into = null, cls = '', ghost = false } = {}) {
+    const len = Math.hypot(b.x - a.x, b.y - a.y), k = Math.max(0.6, Math.min(1.15, ctx.uc / 0.8));
+    if (len < 14) return '';
+    const reach = Math.min(len * 0.45, 190 * k);
+    const straight = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const o = out || straight, i = into || straight;
+    const c1 = { x: a.x + o.x * reach, y: a.y + o.y * reach }, c2 = { x: b.x - i.x * reach, y: b.y - i.y * reach };
+    const dx = b.x - c2.x, dy = b.y - c2.y, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl;
+    const L = Math.min(21 * k, len * 0.5), W = 11 * k * (L / (21 * k)), stop = { x: b.x - ux * L * 0.76, y: b.y - uy * L * 0.76 };
+    const d = `M${fx(a.x)} ${fx(a.y)} C${fx(c1.x)} ${fx(c1.y)} ${fx(c2.x - ux * L * 0.76)} ${fx(c2.y - uy * L * 0.76)} ${fx(stop.x)} ${fx(stop.y)}`;
+    const head = (g) => { const t = { x: b.x + ux * g, y: b.y + uy * g }, r = { x: b.x - ux * (L + g * 0.7), y: b.y - uy * (L + g * 0.7) }, w = W + g; return `${fx(t.x)},${fx(t.y)} ${fx(r.x - uy * w)},${fx(r.y + ux * w)} ${fx(r.x + uy * w)},${fx(r.y - ux * w)}`; };
+    const sw = 4.5 * k, r0 = 6 * k, edge = 2.75 * k;
+    return `<g class="tb-arrow${ghost ? ' ghost' : ''}${cls ? ` ${cls}` : ''}" style="--line:${colour}">`
+      + `<path class="case" d="${d}" stroke-width="${fx(sw + edge * 2)}"/><circle class="case" cx="${fx(a.x)}" cy="${fx(a.y)}" r="${fx(r0 + edge)}"/><polygon class="headcase" points="${head(3 * k)}"/>`
+      + `<path class="body" d="${d}" stroke-width="${fx(sw)}"/><circle class="start" cx="${fx(a.x)}" cy="${fx(a.y)}" r="${fx(r0)}"/><polygon class="head" points="${head(0)}"/></g>`;
+  }
+  // where a line to this player's panel ends: the middle of its bottom edge, or of its top edge for mine
+  function playerEnd(pid) {
+    const p = tp.panelOf(pid);
+    if (!p?.isConnected || !p.getClientRects().length) return null;
+    const r = relRect(p), mine = pid === tp.selfId(), side = ctx.small && !ctx.tall;
+    if (side && !mine) return { x: r.x + r.hw + 2, y: r.y, into: { x: -1, y: 0 } }; // a phone held sideways: the panel is at the left edge
+    return mine ? { x: r.x, y: r.y - r.hh - 3, into: { x: 0, y: 1 } } : { x: r.x, y: r.y + r.hh + 3, into: { x: 0, y: -1 } };
   }
   function drawCombatLines() {
     const st = ctx.state;
@@ -238,18 +256,19 @@ export function installCombat(tp, { ctx, el, root, ui }) {
       }
     }
     let svg = '';
-    let i = 0;
-    // with several opponents (or a planeswalker attacked): a thin arrow from each attacker nobody blocks to who or what it attacks, in that
-    // player's colour (a blocked one has its blockers' arrows; its label still says who it attacked)
-    for (const uid of st.zones.battlefield) {
-      const o = st.objects[uid], at = whoAttacks(st, o, ctx.me);
-      if (!at || byAttacker.has(uid)) continue;
-      const n = ctx.nodes.get(uid), f = n && !n.classList.contains('parked') && footprint(n), to = f && targetFoot(at.key);
-      if (!to) continue;
-      // from its label where that is on the way (above the card, or below one across the table), else from the card's edge
-      const up = to.y < f.y, labelled = up !== n.classList.contains('mirror');
-      const a = { x: f.x, y: f.y + (up ? -1 : 1) * (labelled ? Math.max(f.hw, f.hh) + 22 : f.hh + 4) }, b = edgeToward(to, a.x, a.y, 6);
-      svg += arrowSvg(`tbArrow${i++}`, a, b, at.colour, a.x < b.x ? 0.08 : -0.08, { badge: null, cls: 'attack' });
+    // each attacker nobody blocks, to the player (or planeswalker, or battle) it attacks; a blocked one has its blockers' lines instead
+    const live = st.combat && !st.combat.damage && st.phase === 'playing';
+    if (live) for (const uid of st.zones.battlefield) {
+      const o = st.objects[uid];
+      if (!o?.attacking || byAttacker.has(uid)) continue;
+      const n = ctx.nodes.get(uid), f = n && !n.classList.contains('parked') && footprint(n);
+      if (!f) continue;
+      const perm = o.attackPerm && st.objects[o.attackPerm] && targetFoot(o.attackPerm);
+      const end = perm ? { ...edgeToward(perm, f.x, f.y, 3), into: null } : playerEnd(o.attacking);
+      if (!end) continue;
+      const up = end.y < f.y;
+      const a = { x: f.x, y: f.y + (up ? -1 : 1) * (f.hh - 2) };
+      svg += lineSvg(a, end, LINE.attack, { out: { x: 0, y: up ? -1 : 1 }, into: end.into, cls: 'attack' });
     }
     for (const [auid, blockers] of byAttacker) {
       const an = ctx.nodes.get(auid);
@@ -260,20 +279,19 @@ export function installCombat(tp, { ctx, el, root, ui }) {
         const bn = ctx.nodes.get(o.uid);
         const bf = bn && !bn.classList.contains('parked') && footprint(bn);
         if (!bf) return;
-        // several blockers on one attacker fan out; one alone bows gently
-        const spread = blockers.length > 1 ? (k - (blockers.length - 1) / 2) * 0.16 : 0.1;
-        const a = edgeToward(bf, af.x, af.y, 4);
-        const b = edgeToward(af, bf.x, bf.y, 3);
-        svg += arrowSvg(`tbArrow${i++}`, a, b, playerColour(st, o.controller), spread);
+        // from the blocker's edge facing the attacker to the attacker's nearest edge; several share the edge side by side
+        const up = af.y < bf.y, spread = blockers.length > 1 ? (k - (blockers.length - 1) / 2) * Math.min(0.5, 1.4 / blockers.length) * af.hw : 0;
+        const a = { x: bf.x, y: bf.y + (up ? -1 : 1) * (bf.hh - 2) };
+        const b = { x: Math.max(af.x - af.hw * 0.7, Math.min(af.x + af.hw * 0.7, Math.abs(bf.x - af.x) < af.hw * 0.7 && blockers.length === 1 ? bf.x : af.x + spread)), y: af.y + (up ? 1 : -1) * (af.hh + 2) };
+        const near = Math.abs(a.y - b.y) < 14; // side by side with almost no room between: a line from card to card
+        svg += near ? lineSvg(edgeToward(bf, af.x, af.y, -4), edgeToward(af, bf.x, bf.y, 2), LINE.block, { cls: 'block' }) : lineSvg(a, b, LINE.block, { out: { x: 0, y: up ? -1 : 1 }, into: { x: 0, y: up ? -1 : 1 }, cls: 'block' });
       });
     }
-    el.lines.classList.toggle('still', !ctx.settings.duration);
     if (tp.arrowLayer._h !== svg) { tp.arrowLayer.innerHTML = svg; tp.arrowLayer._h = svg; }
     drawAim();
   }
   // aiming: the picked blocker to the pointer, or snapped to the attacker under it
   function drawAim() {
-    const st = ctx.state;
     let svg = '';
     const pick = ctx.blockPick && ctx.nodes.get(ctx.blockPick);
     const pf = pick && tp.aim && footprint(pick);
@@ -281,8 +299,7 @@ export function installCombat(tp, { ctx, el, root, ui }) {
       const over = tp.aim.target && ctx.nodes.get(tp.aim.target);
       const of = over && footprint(over);
       const end = of ? edgeToward(of, pf.x, pf.y, 3) : { x: tp.aim.x, y: tp.aim.y };
-      const a = edgeToward(pf, end.x, end.y, 4);
-      svg += arrowSvg('tbArrowAim', a, end, playerColour(st, ctx.me), 0.1, { ghost: !of });
+      svg += lineSvg(edgeToward(pf, end.x, end.y, -4), end, LINE.block, { ghost: !of, cls: 'block' });
     }
     tp.aimLayer.classList.toggle('snapped', svg !== '' && !svg.includes(' ghost'));
     if (tp.aimLayer._h !== svg) { tp.aimLayer.innerHTML = svg; tp.aimLayer._h = svg; }
@@ -300,35 +317,43 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     const p = tp.plateFor(t);
     return p?.isConnected && p.getClientRects().length ? relRect(p) : null;
   }
+  // the end of a line to a target: a player's panel edge, the top or bottom of a card (whichever the line comes to)
+  function targetEnd(t, from) {
+    if (ctx.state.players.some((p) => p.id === t) && !ctx.nodes.get(t)) return playerEnd(t);
+    const f = targetFoot(t);
+    if (!f) return null;
+    const above = from.y < f.y - f.hh * 0.2;
+    return { x: f.x, y: f.y + (above ? -1 : 1) * (f.hh + 2), into: { x: 0, y: above ? 1 : -1 } };
+  }
   function drawTargets() {
     const st = ctx.state;
     let svg = '';
-    if (st?.phase === 'playing') {
-      stackTargetLinks(st, ctx.stackHover).forEach((l, i) => {
+    if (st?.phase === 'playing' && !ctx.aimSource) {
+      for (const l of stackTargetLinks(st, ctx.stackHover)) {
         const src = ctx.nodes.get(l.from);
-        if (!src?.isConnected || !src.getClientRects().length) return;
-        const f = relRect(src);
-        const to = targetFoot(l.to);
-        if (!to) return;
-        const a = { x: f.x - f.hw - 2, y: f.y };
-        const b = edgeToward(to, a.x, a.y, 4);
-        svg += arrowSvg(`tbTarget${i}`, a, b, playerColour(st, l.controller), a.y < b.y ? -0.14 : 0.14, { badge: 'aim', cls: 'target' });
-      });
+        if (!src?.isConnected || !src.getClientRects().length) continue;
+        const f = relRect(src.querySelector('.tb-face') || src);
+        const a = { x: f.x - f.hw + 1, y: f.y + f.hh * 0.05 }, end = targetEnd(l.to, a);
+        if (!end) continue;
+        svg += lineSvg(a, end, LINE.spell, { out: { x: -1, y: end.y > a.y ? 0.35 : -0.35 }, into: end.into, cls: 'target' });
+      }
     }
     svg += aimSvg();
-    el.targetLines.classList.toggle('still', !ctx.settings.duration);
     el.targetLines.classList.toggle('aiming', !!ctx.aimSource);
     if (el.targetLines._h !== svg) { el.targetLines.innerHTML = svg; el.targetLines._h = svg; }
   }
+  // choosing targets: from the card doing the choosing (shown in the sidebar) to the pointer, or to the option under it
   function aimSvg() {
-    const src = ctx.aimSource && ctx.nodes.get(ctx.aimSource);
-    if (!src?.isConnected || !tp.aimAt || !src.getClientRects().length) return '';
-    const sf = src.dataset.zone === 'battlefield' ? footprint(src) : relRect(src);
+    if (!ctx.aimSource || !tp.aimAt) return '';
+    const shown = ctx.aimEl?.isConnected && ctx.aimEl.getClientRects().length ? ctx.aimEl : null, src = ctx.nodes.get(ctx.aimSource);
+    if (!shown && !src?.isConnected) return '';
+    const sf = shown ? relRect(shown) : src.dataset.zone === 'battlefield' ? footprint(src) : relRect(src);
     if (!sf) return '';
-    const over = tp.aimAt.el && (tp.aimAt.el.dataset.zone === 'battlefield' ? footprint(tp.aimAt.el) : relRect(tp.aimAt.el));
-    const end = over ? edgeToward(over, sf.x, sf.y, 4) : { x: tp.aimAt.x, y: tp.aimAt.y };
-    const a = edgeToward(sf, end.x, end.y, 2);
-    return arrowSvg('tbAimTarget', a, end, playerColour(ctx.state, ctx.me), 0.12, { badge: 'aim', cls: `target aim${over ? ' snapped' : ''}`, ghost: !over });
+    const over = tp.aimAt.el;
+    const a = shown ? { x: sf.x - sf.hw + 1, y: sf.y } : edgeToward(sf, tp.aimAt.x, tp.aimAt.y, -4);
+    const end = over ? targetEnd(over.dataset.uid ?? over.dataset.pid, a) : { x: tp.aimAt.x, y: tp.aimAt.y };
+    if (!end || (shown && !over && tp.aimAt.x > a.x)) return '';
+    return lineSvg(a, end, LINE.spell, { out: shown ? { x: -1, y: 0 } : null, into: end.into, cls: `target aim${over ? ' snapped' : ''}`, ghost: !over });
   }
   // hovering an ability on the stack also lights the permanent it came from
   function markStackSource() {
@@ -383,5 +408,5 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     if (r) ctx.send({ type: 'combatDamage', assign: r });
   }
 
-  Object.assign(tp, { attackOptions, toggleAttack, selectAttacker, onShiftUp, onBlurSel, readyAttackers, allAttack, clickBlock, markCombat, SVGNS, drawCombatLines, drawAim, drawTargets, markStackSource, damagePanel });
+  Object.assign(tp, { noAttack, noBlocks, attackOptions, toggleAttack, selectAttacker, onShiftUp, onBlurSel, readyAttackers, allAttack, clickBlock, markCombat, SVGNS, drawCombatLines, drawAim, drawTargets, markStackSource, damagePanel });
 }

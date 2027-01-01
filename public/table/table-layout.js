@@ -7,6 +7,8 @@ import { placeDungeon } from './dungeon.js';
 import { orderedHand, layoutHand } from './hand.js';
 import { castCard } from './actions.js';
 
+const HAND = 168; // a card in hand, in card units
+
 export function installLayout(tp, { ctx, el, root }) {
   // ---------- layout (positions only) ----------
   function scaleUnit() {
@@ -32,11 +34,13 @@ export function installLayout(tp, { ctx, el, root }) {
     ctx.ut = ut;
     root.style.setProperty('--ut', `${ut}px`);
     root.style.setProperty('--tb-card', `${u * ctx.settings.cardScale}px`);
-    // the resting hand shows ~64% of each card; my battlefield ends just above it
-    const handCh = 180 * u * ctx.settings.cardScale * 88 / 63;
+    // the resting hand shows ~60% of each card; my battlefield ends above it, with room between for the answer bar
+    const handCh = HAND * u * ctx.settings.cardScale * 88 / 63;
     ctx.small = small; ctx.tall = tall;
-    ctx.handShow = tall ? 0.9 : small ? 0.57 : 0.64;
-    let myb = Math.round(handCh * ctx.handShow + 6 * u);
+    const rest = tall ? 0.9 : small ? 0.76 : 0.6;
+    // while the bar asks for an answer the hand sinks a little, so the two don't crowd each other
+    ctx.handShow = tall || !root.classList.contains('tb-answering') ? rest : rest - (small ? 0.08 : 0.125);
+    let myb = Math.round(handCh * rest + (small ? 6 * u : 52 / 0.75 * u));
     if (small) {
       root.style.setProperty('--handh', `${myb}px`);
       root.style.setProperty('--ladb', `${el.ladder.offsetTop + el.ladder.offsetHeight + 6}px`);
@@ -45,27 +49,29 @@ export function installLayout(tp, { ctx, el, root }) {
     }
     root.style.setProperty('--myb', `${myb}px`);
     // the midline sits where both battlefields get the same height
-    let oppTop = (tp.seatEls.size > 1 ? 100 : 96) * uc;
+    let oppTop = 95 * uc;
     // boards start under the tallest plate (commander damage and the like can add a row to one)
     const open = [...tp.seatEls.values()].filter((s) => s.parts.plate.isConnected && !s.seat.classList.contains('collapsed'));
     if (open.length) {
       const deep = Math.max(...open.map((s) => { const pr = s.parts.plate.getBoundingClientRect(); return pr.height ? pr.bottom - s.seat.getBoundingClientRect().top : 0; }));
-      if (small && !tall && tp.seatEls.size === 1) oppTop = 8; // sideways the opponent's plate is in the left column
+      if (small && !tall && tp.seatEls.size === 1) oppTop = 50 * u; // sideways the opponent's plate is in the left column
       else if (deep) oppTop = Math.min(...open.map((s) => s.seat.getBoundingClientRect().top)) - root.getBoundingClientRect().top + deep + 6 * uc;
     }
     root.style.setProperty('--opptop', `${oppTop}px`);
-    root.style.setProperty('--mid', `${Math.round((H - myb + oppTop) / 2)}px`);
+    root.style.setProperty('--mid', `${Math.round(oppTop + (H - myb - oppTop) * (small ? 0.5 : 0.526))}px`);
     root.classList.toggle('tb-narrow', W / H < 1.6);
     root.classList.toggle('tb-cb', !!ctx.settings.colourBlind);
     root.classList.toggle('tb-reduce', !!ctx.settings.reduce || ctx.settings.animation === 'off');
     root.style.setProperty('--tb-dur', `${ctx.settings.reduce ? 0 : ctx.settings.duration}ms`);
   }
+  // While I attack a player, their lands stand to the side, so the lines and the arrowheads at their panel are in the clear
+  const clearFor = (pid) => { const st = ctx.state; return st.phase === 'playing' && !!st.combat && st.turn?.active !== pid && ['attackers', 'blockers'].includes(st.turn?.step); };
   function layoutField() {
     if (!ctx.state) return;
     const rootR = root.getBoundingClientRect();
     const rel = (r) => ({ x: r.left - rootR.left, y: r.top - rootR.top, w: r.width, h: r.height });
     const k = ctx.settings.cardScale;
-    const maxW = 156 * ctx.u * k, minW = (ctx.tall && tp.seatEls.size > 3 ? 28 : 44) * ctx.u;
+    const maxW = (ctx.small ? 130 : 134) * ctx.u * k, minW = (ctx.tall && tp.seatEls.size > 3 ? 28 : 44) * ctx.u;
     const bf = ctx.state.zones.battlefield;
     // attachments that sit on someone else's permanent are laid out with their host
     const foreign = new Map();
@@ -83,9 +89,7 @@ export function installLayout(tp, { ctx, el, root }) {
     for (const seat of seats) seat.rect = rel(seat.field.getBoundingClientRect());
     // a dungeon stands at the left of its player's battlefield; their permanents take the rest
     const plateTop = el.plate.getBoundingClientRect().top - rootR.top;
-    // (the phase ladder's switches reach a little into the battlefield)
-    const skip = ctx.root.querySelector('.tb-autoskip')?.getBoundingClientRect(), skipEnd = skip?.width ? skip.right - rootR.left + 5 * ctx.u : 0;
-    for (const seat of seats) seat.rect = placeDungeon(ctx, seat.pid, seat.rect, { hidden: seat.hidden, maxW: 250 * ctx.u * k, floor: seat.mirror ? Infinity : Math.max(plateTop - 4 * ctx.u, seat.rect.y + seat.rect.h * 0.4), clear: skipEnd < seat.rect.x + 40 * ctx.u ? skipEnd : 0 });
+    for (const seat of seats) seat.rect = placeDungeon(ctx, seat.pid, seat.rect, { hidden: seat.hidden, maxW: 250 * ctx.u * k, floor: seat.mirror ? Infinity : Math.max(plateTop - 4 * ctx.u, seat.rect.y + seat.rect.h * 0.4), clear: 0 });
     // a duel shares one card size between both halves so the table reads as balanced
     const duel = seats.length === 2;
     const shared = duel ? Math.min(...seats.map((x) => fitWidth(x.rect.h))) : null;
@@ -107,7 +111,7 @@ export function installLayout(tp, { ctx, el, root }) {
         continue;
       }
       const want = Math.min(maxW, seat.mirror && stripW ? stripW : (shared ?? fitWidth(rect.h)));
-      const { placements, cw } = layoutSeat(ctx.state, rect, uids, { cw: want, minW, mirror: seat.mirror, hoverKey: ctx.hoverPile, foreignAttachments: foreign });
+      const { placements, cw } = layoutSeat(ctx.state, rect, uids, { cw: want, minW, mirror: seat.mirror, hoverKey: ctx.hoverPile, foreignAttachments: foreign, beside: ctx.small && !ctx.tall && duel, aside: duel && seat.mirror && clearFor(seat.pid) });
       seat.field.style.setProperty('--fcw', `${cw}px`);
       for (const pl of placements) {
         const n = ctx.nodes.get(pl.uid);
@@ -132,14 +136,14 @@ export function installLayout(tp, { ctx, el, root }) {
   function layoutHandNodes() {
     if (!ctx.state) return;
     const rootR = root.getBoundingClientRect();
-    const u = ctx.u, cw = 180 * u * ctx.settings.cardScale;
-    const left = ctx.tall ? 8 : el.plate.getBoundingClientRect().right - rootR.left + 20 * ctx.uc;
-    let right = ctx.tall ? rootR.width - 8 : el.rail.getBoundingClientRect().left - rootR.left - 20 * ctx.uc;
+    const u = ctx.u, cw = HAND * u * ctx.settings.cardScale;
+    const left = ctx.tall ? 8 : el.plate.getBoundingClientRect().right - rootR.left + (ctx.small ? 8 : 12) * ctx.uc;
+    let right = ctx.tall ? rootR.width - 8 : el.rail.getBoundingClientRect().left - rootR.left - 12 * ctx.uc;
     right = layoutFlashback(right, rootR, cw);
     const uids = handUids();
     const dragging = tp.drag.payload?.from === 'hand' ? tp.drag.payload.uid : null;
     const list = dragging && ctx.handGap != null ? uids.filter((x) => x !== dragging) : uids;
-    const geom = layoutHand(list, { left, right, bottom: rootR.height, cw, small: ctx.small && { W: rootR.width, H: rootR.height }, show: ctx.handShow || 0.64, hover: ctx.handHover, gapAt: ctx.handGap, dragging: !!dragging });
+    const geom = layoutHand(list, { left, right, bottom: rootR.height, cw, small: ctx.small && { W: rootR.width, H: rootR.height }, show: ctx.handShow || 0.6, hover: ctx.handHover, gapAt: ctx.handGap, dragging: !!dragging });
     ctx.handGeom = geom;
     const playable = playableSet();
     for (const pl of geom.placements) {
@@ -153,7 +157,7 @@ export function installLayout(tp, { ctx, el, root }) {
     }
     placeHandBar(geom, playable);
     // the drop zone covers the resting hand
-    const zr = { left, right, top: rootR.height - geom.ch * (ctx.handShow || 0.64) - 10 * u };
+    const zr = { left, right, top: rootR.height - geom.ch * (ctx.handShow || 0.6) - 10 * u };
     Object.assign(el.handZone.style, { left: `${zr.left}px`, width: `${Math.max(0, zr.right - zr.left)}px`, top: `${zr.top}px` });
   }
   // A card tapped with a finger stands up large, with what you can do with it over it (a second tap on it plays it too).
@@ -200,7 +204,7 @@ export function installLayout(tp, { ctx, el, root }) {
     el.flashback.style.display = '';
     const real = el.flashback.firstChild?.firstChild?.offsetWidth || fw; // the card's rendered width
     const step = real * 1.02, ch = real * 88 / 63, w = real + step * (items.length - 1);
-    Object.assign(el.flashback.style, { left: `${right - w}px`, top: `${rootR.height - ch * (ctx.handShow || 0.64)}px`, width: `${w}px`, height: `${ch}px` });
+    Object.assign(el.flashback.style, { left: `${right - w}px`, top: `${rootR.height - ch * (ctx.handShow || 0.6)}px`, width: `${w}px`, height: `${ch}px` });
     [...el.flashback.children].forEach((n, i) => { n.style.left = `${i * step}px`; });
     return right - w - real * (ctx.small ? 0.2 : 1.5); // a card and a half of gap keeps it apart from the hand
   }
@@ -219,12 +223,22 @@ export function installLayout(tp, { ctx, el, root }) {
     }
     return s;
   }
+  // The answer bar stands over the middle of the hand, clear of my plate and the sidebar.
+  function placeAnswer() {
+    if (el.answer.hidden) return;
+    const rootR = root.getBoundingClientRect(), g = ctx.handGeom;
+    const left = ctx.tall ? 0 : el.plate.getBoundingClientRect().right - rootR.left, right = ctx.tall ? rootR.width : el.rail.getBoundingClientRect().left - rootR.left;
+    const w = el.answer.offsetWidth, h = el.answer.offsetHeight, top = rootR.height - (g?.ch || 0) * ctx.handShow;
+    el.answer.style.left = `${Math.round(Math.max(8, Math.min((left + right - w) / 2, rootR.width - w - 8)))}px`;
+    el.answer.style.top = `${Math.round(Math.max(8, (ctx.tall ? parseFloat(root.style.getPropertyValue('--mid')) + h / 2 : top) - h * (ctx.small ? 0.95 : 0.98)))}px`;
+  }
   function layout() {
     if (!ctx.state) return;
     applyScale();
     layoutSeatsCss();
     layoutField();
     layoutHandNodes();
+    placeAnswer();
     tp.drawCombatLines();
     tp.drawTargets();
   }
