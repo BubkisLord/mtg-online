@@ -127,6 +127,10 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     const why = mine.map((u) => blockWhyNot(u, attacker));
     return why.every(Boolean) ? [...new Set(mine.map((u, i) => (/^(it|its) /.test(why[i]) ? `${nameOf(u)}: ${why[i]}` : why[i])))].slice(0, 3).join('; ') : null;
   }
+  // Is there anything to choose: a creature of mine that could block something attacking me, or that could attack?
+  const myCreatures = () => ctx.state.zones.battlefield.filter((u) => { const o = ctx.state.objects[u]; return o?.controller === ctx.me && (o.faceDown || isCreatureObj(cardOf(ctx.state, o), o)); });
+  const canBlockAny = () => myCreatures().some((u) => !blockWhyNot(u));
+  const canAttackAny = () => myCreatures().some((u) => { const o = ctx.state.objects[u]; return o.faceDown ? !o.tapped : !cantAttackReason(cardOf(ctx.state, o), o); });
   const sayBlock = (text, by = false) => ui.toast(`${text}.${by && !noHands(ctx) ? ' Right-click your creature to block anyway.' : ''}`, { kind: 'error', ms: 4200 });
   // A click while choosing blocks: one of my creatures, then the attacker it blocks. A block that isn't allowed says why. -> was it one?
   function clickBlock(uid) {
@@ -231,7 +235,9 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     }
     const straight = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
     const o = out || straight, i = into || straight;
-    const c1 = { x: a.x + o.x * reach, y: a.y + o.y * reach }, c2 = { x: b.x - i.x * reach, y: b.y - i.y * reach };
+    // leaving sideways and arriving from above or below (or the other way): each end bends no further than the other end is away, or the line hooks past it
+    const bend = (v, p, q) => (o.x && i.y && !i.x ? Math.min(reach, Math.max(Math.abs(v.x ? q.x - p.x : q.y - p.y) * 0.8, 14 * k)) : reach), ra = bend(o, a, b), rb = bend(i, a, b);
+    const c1 = { x: a.x + o.x * ra, y: a.y + o.y * ra }, c2 = { x: b.x - i.x * rb, y: b.y - i.y * rb };
     const dx = b.x - c2.x, dy = b.y - c2.y, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl;
     const L = Math.min(21 * k, len * 0.5), W = 11 * k * (L / (21 * k)), stop = { x: b.x - ux * L * 0.76, y: b.y - uy * L * 0.76 };
     const d = `M${fx(a.x)} ${fx(a.y)} C${fx(c1.x)} ${fx(c1.y)} ${fx(c2.x - ux * L * 0.76)} ${fx(c2.y - uy * L * 0.76)} ${fx(stop.x)} ${fx(stop.y)}`;
@@ -352,13 +358,15 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     const p = tp.plateFor(t);
     return p?.isConnected && p.getClientRects().length ? relRect(p) : null;
   }
-  // the end of a line to a target: a player's panel edge, the top or bottom of a card (whichever the line comes to)
+  // the end of a line to a target, a card or the bar with a player's name: the middle of the edge the line comes to,
+  // its top or bottom, or its side when the line starts level with it
   function targetEnd(t, from) {
-    if (ctx.state.players.some((p) => p.id === t) && !ctx.nodes.get(t)) return playerEnd(t);
     const f = targetFoot(t);
     if (!f) return null;
-    const above = from.y < f.y - f.hh * 0.2;
-    return { x: f.x, y: f.y + (above ? -1 : 1) * (f.hh + 2), into: { x: 0, y: above ? 1 : -1 } };
+    const room = 30 * ctx.uc, dy = from.y - f.y;
+    if (Math.abs(dy) < f.hh + room) { const s = from.x < f.x ? -1 : 1; return { x: f.x + s * (f.hw + 3), y: f.y, into: { x: -s, y: 0 } }; }
+    const s = dy < 0 ? -1 : 1;
+    return { x: f.x, y: f.y + s * (f.hh + 3), into: { x: 0, y: -s } };
   }
   function drawTargets() {
     const st = ctx.state;
@@ -449,5 +457,5 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     if (r) ctx.send({ type: 'combatDamage', assign: r });
   }
 
-  Object.assign(tp, { noAttack, noBlocks, attackOptions, toggleAttack, selectAttacker, onShiftUp, onBlurSel, readyAttackers, allAttack, clickBlock, markCombat, SVGNS, drawCombatLines, drawAim, drawTargets, markStackSource, damagePanel });
+  Object.assign(tp, { noAttack, noBlocks, canAttackAny, canBlockAny, attackOptions, toggleAttack, selectAttacker, onShiftUp, onBlurSel, readyAttackers, allAttack, clickBlock, markCombat, SVGNS, drawCombatLines, drawAim, drawTargets, markStackSource, damagePanel });
 }

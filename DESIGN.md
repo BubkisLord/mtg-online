@@ -351,7 +351,7 @@ The table copies MTGA's layout because it already solves "lots of cards, one scr
 | Your panel | bottom left | portrait, name, life and your mana: all six kinds, always, so none has to be looked for |
 | Hand | bottom edge, overlapping the board | fanned cards, about 30% of each card hidden below the screen |
 | Sidebar | right edge | what just happened, in a few lines; while something is on the stack, the spell waiting to resolve, large, with its targets; your library, graveyard and exile |
-| Turn buttons | bottom of the sidebar, always there | the gold one does the next thing (To combat, Attack with 2, Block, Deal damage), with End turn, No attack or No blocks over it |
+| Turn buttons | bottom of the sidebar, always there | the gold one does the next thing (To combat, Attack with 2, Block, Deal damage), with End turn, No attack or No blocks over it. When nothing of yours can attack or block, the gold one is No attack or No blocks itself, so `Space` does it |
 | Answer bar | over the hand, only while the game waits for your answer | a ring counting down, **Counter it** when you can, Hold and Pass |
 | Phases | left edge | whose turn it is, then Start, Main 1, Combat, Main 2 and End; the steps inside one open when the turn reaches it or you click it, and a click on a step sets a stop |
 | Log and chat | hidden; a button at the top of the sidebar opens it (decided 23 Dec 2026) | the event log with card names you can hover, emotes and chat; a dot on the button says someone spoke |

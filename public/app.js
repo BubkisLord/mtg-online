@@ -535,7 +535,7 @@ function renderWaiting() {
     $('fullSeats').style.setProperty('--n', String(Math.min(4, seated)));
     $('fullSeats').innerHTML = state.players.map((p) => {
       const d = p.deck && deckById(p.deck), canEdit = p.bot && host;
-      return `<section class="full-seat${p.ready ? ' ready' : ''}"><div class="full-art">${d ? deckThumb(d, 'full-pic') : ''}</div>
+      return `<section class="full-seat${p.ready ? ' ready' : ''}"><div class="full-pane">${d ? deckThumb(d, 'full-pic') : ''}</div>
         ${host && p.id !== me ? `<button class="icon-btn full-x" data-kick="${esc(p.id)}" title="Remove ${esc(p.name)} from the table" aria-label="Remove ${esc(p.name)}">${icon('x')}</button>` : ''}
         <div class="full-body">${face(p, 'big')}<div class="two"><b>${esc(p.name)}</b><span>${esc(doingNow(p))}</span></div>
           <div class="full-foot">${d ? pips(d.identity) : ''}<span class="spacer"></span>${canEdit ? `<button type="button" class="link-btn" data-edit-bot="${esc(p.id)}" aria-expanded="${editBot.has(p.id)}">${botLine(p)}</button>` : ''}${p.ready ? `<span class="seat-ok">${icon('check')}Ready</span>` : `<span class="muted">${p.connected || p.bot ? 'Not ready yet' : 'Away'}</span>`}</div>${canEdit && editBot.has(p.id) ? botEditor(p) : ''}</div></section>`;

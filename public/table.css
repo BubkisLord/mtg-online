@@ -117,10 +117,14 @@
 .tb-life-next:empty { display: none; }
 .tb-life-next svg { width: .56em; height: .56em; color: var(--tb-brass-hi); }
 .tb-life-next.up { color: #9ed6b0; }
-.tb-lifebtn { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: calc(var(--u) * 30); height: calc(var(--u) * 30); padding: 0; border-radius: 50%; border: 1px solid var(--tb-line-2); background: #2f241a; font: 600 max(13px, calc(var(--ut) * 17.39)) / 1 var(--tb-sans) !important; color: var(--tb-ink) !important; opacity: 0; transition: opacity .15s, background .15s; }
+.tb-lifebtn { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: calc(var(--u) * 30); height: calc(var(--u) * 30); padding: 0; border-radius: 50%; border: 1px solid var(--tb-line-2); background: rgba(64, 48, 32, .68); font: 600 max(13px, calc(var(--ut) * 17.39)) / 1 var(--tb-sans) !important; color: var(--tb-ink) !important; opacity: 0; transition: opacity .15s, background .15s; }
 .tb-lifebtn.minus { left: calc(var(--u) * -26.25); }
 .tb-lifebtn.plus { right: calc(var(--u) * -26.25); }
+/* an opponent's: they float over the bar (see-through, and only while it is pointed at), a little way off the number; the bar keeps no room for them */
+.tb-root:not(.tb-small) .tb-plate.opp .tb-lifebtn { width: calc(var(--u) * 26); height: calc(var(--u) * 26); }
+.tb-root:not(.tb-small) .tb-plate.opp .tb-lifebtn.minus { left: calc(var(--u) * -33); } .tb-root:not(.tb-small) .tb-plate.opp .tb-lifebtn.plus { right: calc(var(--u) * -33); }
 .tb-plate:hover .tb-lifebtn, .tb-life:focus-within .tb-lifebtn { opacity: 1; }
+.tb-plate.tb-pickable .tb-lifebtn { display: none; } /* choosing a player: a click anywhere on the bar picks them */
 .tb-lifebtn:hover { background: #46351f; border-color: var(--tb-brass-hi); }
 .spectator .tb-lifebtn { display: none; }
 .tb-life-delta { position: absolute; left: 50%; top: calc(var(--u) * -17.5); transform: translate(-50%, -50%) scale(.8); z-index: 4; font: 700 max(12px, calc(var(--ut) * 16.3)) / 1 var(--tb-sans); padding: calc(var(--u) * 5) calc(var(--u) * 10); border-radius: 999px; background: #2e5b3c; color: #d9ffe3; opacity: 0; transition: opacity .15s, transform .15s; pointer-events: none; box-shadow: 0 calc(var(--u) * 3.75) calc(var(--u) * 12.5) rgba(0, 0, 0, .5); }

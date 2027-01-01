@@ -129,3 +129,20 @@ test('a deck’s cards are found by name, type or rules text, and sorted four wa
   assert.deepEqual(view({ q: 'damage' }), ['Instants: bolt']);
   assert.deepEqual(view({ q: 'nothing here' }), []);
 });
+
+test('“No blocks” and “No attack” take the big button only when nothing of mine could block or attack', async () => {
+  const { installCombat } = await import('../public/table/table-combat.js');
+  const bear = { name: 'Grizzly Bears', type: 'Creature — Bear', power: '2', toughness: '2', keywords: [] }, land = { name: 'Forest', type: 'Basic Land — Forest', keywords: [] };
+  const can = (mine, blockWhy = {}) => {
+    const objects = Object.fromEntries(mine.map((o, i) => [`o${i}`, { uid: `o${i}`, controller: 'me', card: 'bear', counters: {}, temp: {}, ...o }])), tp = {};
+    installCombat(tp, { ctx: { me: 'me', state: { players: [], cards: { bear, land }, objects, zones: { battlefield: Object.keys(objects) }, mana: { blockWhy } } }, el: {}, root: {}, ui: {} });
+    return [tp.canAttackAny(), tp.canBlockAny()];
+  };
+  assert.deepEqual(can([]), [false, false]);
+  assert.deepEqual(can([{ card: 'land' }, { controller: 'them' }]), [false, false]);
+  assert.deepEqual(can([{}]), [true, true]);
+  assert.deepEqual(can([{ tapped: true }], { o0: { why: 'it is tapped' } }), [false, false]);
+  assert.deepEqual(can([{ summoningSick: true }]), [false, true]); // just played: it can block
+  assert.deepEqual(can([{}], { o0: { by: { x: 'x has flying' } } }), [true, true]); // one attacker it can't block, another it can
+  assert.deepEqual(can([{ faceDown: true, card: null }]), [true, true]); // a face-down creature counts
+});

@@ -218,7 +218,7 @@ function drawColumns() {
 function drawLessonRows() {
   const done = lessonsDone(), next = LESSONS.filter((l) => !done.has(l.id)).slice(0, 3);
   $('allLessons').textContent = `See all ${LESSONS.length}`;
-  $('homeLessonList').innerHTML = next.map((l) => `<div class="line-row"><i class="ring" aria-hidden="true"></i><div class="two"><b>${esc(l.title)}</b></div><button type="button" class="link-btn" data-lesson="${esc(l.id)}">Start</button></div>`).join('');
+  $('homeLessonList').innerHTML = next.map((l) => `<div class="line-row"><i class="lesson-dot" aria-hidden="true"></i><div class="two"><b>${esc(l.title)}</b></div><button type="button" class="link-btn" data-lesson="${esc(l.id)}">Start</button></div>`).join('');
 }
 // First visits: one plain line offers the tutorial until it's started or dismissed.
 function drawNudge() {

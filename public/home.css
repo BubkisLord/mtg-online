@@ -66,7 +66,7 @@
 .row-note { padding: 19px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; line-height: 1.45; }
 .friend-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; }
 button.friend-who:hover .nm { color: var(--brass-hi); }
-.ring { width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #95876f; flex: none; }
+.lesson-dot { width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #95876f; flex: none; }
 .home-foot { display: flex; flex-direction: column; gap: 6px; padding: 0 48px 24px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
 .home-foot .link-btn { margin-left: 10px; font-size: 13.5px; }
 
@@ -214,7 +214,7 @@ dialog.dlg.player-dlg { width: min(400px, 100vw - 32px); background: #241c14; }
 .full-seats { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 325px)); justify-content: center; gap: 20px; }
 .full-seat { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 2px solid var(--line); border-radius: var(--r-xl); background: #201a14; transition: border-color var(--dur) var(--ease); }
 .full-seat.ready { border-color: rgba(134, 195, 154, .75); }
-.full-art { height: 250px; background: radial-gradient(ellipse at 50% 60%, #4b3019, #221a13); }
+.full-pane { height: 250px; background: radial-gradient(ellipse at 50% 60%, #4b3019, #221a13); }
 .full-pic { display: block; height: 100%; background: center 25% / cover no-repeat; }
 .full-x { position: absolute; right: 8px; top: 8px; background: rgba(13, 10, 8, .7); opacity: 0; } .full-seat:hover .full-x, .full-x:focus-visible { opacity: 1; }
 .full-body { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: -30px; padding: 0 22px 22px; }
@@ -275,7 +275,7 @@ dialog.dlg.player-dlg { width: min(400px, 100vw - 32px); background: #241c14; }
   .login { grid-template-columns: minmax(0, 1fr); } .login-side { display: none; } .login-main { padding-inline: 24px; align-items: center; }
   .login .fan-note { left: 24px; width: calc(100% - 48px); text-align: center; }
 }
-@media (max-height: 760px) { .full-art { height: 190px; } .wait .ownbar { height: 64px; } .wait-foot { height: 72px; } .rules-panel { bottom: -72px; } .wait-main { padding-block: 16px; } }
+@media (max-height: 760px) { .full-pane { height: 190px; } .wait .ownbar { height: 64px; } .wait-foot { height: 72px; } .rules-panel { bottom: -72px; } .wait-main { padding-block: 16px; } }
 
 /* ---------------------------------------------------------------- phones */
 @media (max-width: 700px) {
@@ -333,7 +333,7 @@ dialog.dlg.player-dlg { width: min(400px, 100vw - 32px); background: #241c14; }
   .deck-pic-btn .pic, .deck-pic-btn.on .pic { border-radius: 0; box-shadow: none !important; } .deck-pic-btn .pic-art { height: 88px; border: 0; border-radius: 0; }
   .deck-pic-btn .nm { padding: 12px 14px 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .deck-pic-btn .sub { padding: 7px 14px 13px; } .deck-pic-btn .pips img.ms { --ms: 16px; } .deck-pic-btn .why { padding: 0 14px 12px; }
   .dp-preview { display: none; }
-  .wait-main.is-full { padding-bottom: 18px; } .room-full { overflow: visible; } .full-seats { grid-template-columns: minmax(0, 1fr); gap: 14px; } .full-art { height: 110px; } .room-full .page-head .muted { display: none; }
+  .wait-main.is-full { padding-bottom: 18px; } .room-full { overflow: visible; } .full-seats { grid-template-columns: minmax(0, 1fr); gap: 14px; } .full-pane { height: 110px; } .room-full .page-head .muted { display: none; }
   .rules-panel { position: fixed; z-index: 60; inset: 0; width: auto; padding: 12px 18px 0; border: 0; } .rule-range { width: 150px; } .rule-row select.input { width: 130px; }
   .wait-foot { flex-wrap: wrap; height: auto; gap: 10px; padding: 10px 18px max(14px, env(safe-area-inset-bottom)); background: #17120e; }
   .wait-status { flex: 1 1 100%; font-size: 13.5px; } .wait-foot .btn { padding: 0 17px; } .wait-foot :is(#readyBtn, #startBtn):last-of-type, .wait-foot #readyBtn.primary { flex: 1; } .wait-foot #startBtn { flex: 1; }

@@ -103,9 +103,9 @@ class Learner {
   // The big button, when it offers this (combat, attack, block, damage, pass, next).
   async press(mode) {
     this.doing = `pressing the big button to ${mode}`;
-    // a window asks its question in the bar over the hand; attacking or blocking with nothing is the quiet button over the big one
+    // a window asks its question in the bar over the hand; attacking or blocking with nothing is the quiet button over the big one, or the big one itself when nothing could
     const none = (mode === 'attack' && !this.creatures(this.me).some((o) => o.attacking)) || (mode === 'block' && !this.creatures(this.me).some((o) => o.blocking != null));
-    const button = mode === 'pass' ? '.tb-wpass' : none ? '.tb-second' : `[data-act="primary"][data-mode="${mode}"]:not([data-held])`;
+    const button = mode === 'pass' ? '.tb-wpass' : none ? `:is(.tb-second, [data-mode="${mode === 'attack' ? 'noattack' : 'noblocks'}"]:not([data-held]))` : `[data-act="primary"][data-mode="${mode}"]:not([data-held])`;
     const before = this.at, windowOf = (st) => (st.priority?.mine ? `${st.turn.number} ${st.turn.step} ${st.zones.stack.length} ${st.priority.uid}` : ''), was = windowOf(this.st);
     await this.page.locator(`${button}:not([disabled]):visible`).click();
     // a pass has landed once that window is no longer mine: a state already on its way would have me press again, and that is To combat by then

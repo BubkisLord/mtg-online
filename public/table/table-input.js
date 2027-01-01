@@ -52,6 +52,8 @@ export function installInput(tp, { ctx, el, onReport, root, ui }) {
       case 'combat': return ctx.send({ type: 'nextStep', to: 'attackers' });
       case 'attack': return ctx.send({ type: 'declareAttackers' });
       case 'block': return ctx.send({ type: 'declareBlockers' });
+      case 'noattack': return tp.noAttack();
+      case 'noblocks': return tp.noBlocks();
       case 'damage': return ctx.send({ type: 'combatDamage' });
       case 'skip': return startPassing();
       case 'passing': return stopPassing();

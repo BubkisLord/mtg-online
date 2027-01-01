@@ -877,10 +877,10 @@ smoke: try {
   await step('a fan of cards, like a hand', async () => {
     shown = eve;
     await eve.evaluate(() => sessionStorage.removeItem('mtg.game'));
-    await home(eve); await eve.click('#decksBtn');
-    const fan = eve.locator('.lib-hero .card-fan > *'), up = eve.locator('.lib-hero .card-fan > .up');
-    await fan.nth(1).waitFor(); await eve.waitForTimeout(700);
-    const r = await fan.nth(1).boundingBox(); await eve.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await up.waitFor();
+    await home(eve); await eve.click('#learnBtn');
+    const fan = eve.locator('.learn-hero .card-fan > *'), up = eve.locator('.learn-hero .card-fan > .up');
+    await fan.first().waitFor(); await eve.waitForTimeout(700);
+    const r = await fan.first().boundingBox(); await eve.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await up.waitFor();
     await eve.mouse.move(20, 780); await up.waitFor({ state: 'detached' });
     await eve.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await up.waitFor(); await up.click(); await eve.locator('.pv-layer .pv-panel').waitFor();
     await eve.keyboard.press('Escape'); await eve.locator('.pv-layer .pv-panel').waitFor({ state: 'detached' });
