@@ -14,6 +14,7 @@ import { responsesFor, castTargetsFor, scriptFor, modesFor, fusedScript, targete
 import { abilitiesFor } from './triggers.js';
 import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
 import { legalTargets, targetCount } from './targets.js';
+import { withSlots } from './target-slots.js';
 import { sacOk } from './effects-widen6.js';
 import { fullOf } from './effects-widen7.js';
 import { alsoSees, driverOf, seatOf } from './effects-widen10.js';
@@ -141,7 +142,7 @@ function castInfo(game, me) {
       if (add?.discard || add?.discardOrLife || add?.discardOrMana) f.discard = zoneList(game, 'hand', me).filter((u) => u !== uid);
       if (Number(add?.discard) > 1) { f.discardN = add.discard; if (f.discard.length < f.discardN) f.ok = false; } // "discard two cards" (Cathartic Reunion)
       // fuse: what each half would target, the left one's first
-      if (f.face === 0 && f.alts?.some((a) => a.alt === 'fuse')) { const both = fusedScript(game.card(o.card)); if (!both) f.alts = f.alts.filter((a) => a.alt !== 'fuse'); else f.fuse = targetedParts(both).map((part) => { const [min, max] = targetCount(part); return { legal: legalTargets(game, { ...o, controller: me }, part, me), min, max }; }); }
+      if (f.face === 0 && f.alts?.some((a) => a.alt === 'fuse')) { const both = fusedScript(game.card(o.card)); if (!both) f.alts = f.alts.filter((a) => a.alt !== 'fuse'); else f.fuse = targetedParts(both).map((part) => { const [min, max] = targetCount(part); return { legal: legalTargets(game, { ...o, controller: me }, part, me), min, max, ...withSlots(game, { ...o, controller: me }, part, me) }; }); }
       if (add?.discardOrMana) f.orMana = add.discardOrMana; // "discard a card or pay {5}"
       if (add?.discardOrLife) f.orLife = add.discardOrLife; // "discard a card or pay 3 life"
       // Retrace (from the graveyard): a land card to discard

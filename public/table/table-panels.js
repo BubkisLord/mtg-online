@@ -4,7 +4,7 @@ import { h, esc, setText, textHTML, cardOf, cardName, playerColour, STEPS, STEP_
 import { fillObjNode } from './cards.js';
 import { roomChoice } from './dungeon.js';
 import { DUNGEON_ROOMS } from '../dungeon-map.js';
-import { pickPayment, pickPitch, noHands, targetLabel } from './actions.js';
+import { pickPayment, pickPitch, noHands, targetLabel, pickSlots } from './actions.js';
 
 const taxText = (t) => [t.n && `${t.n} mana`, t.pips].filter(Boolean).join(' and '); // what attacking costs: "2 mana", "{W/P}{W/P}" (Norn's Annex)
 const HOLD = 350; // ms the big button takes no press after a window ran out by itself
@@ -96,7 +96,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     }
     const min = c.min ?? 1, max = c.max ?? 1;
     choicePicking = c.id;
-    const picked = opts.length && opts.every((o) => DUNGEON_ROOMS[o.value]) ? await ctx.ui.pickDungeon(c.prompt, opts) : await ctx.ui.pickOnTable(c.prompt, opts, { min, max, source: c.source || null });
+    const picked = opts.length && opts.every((o) => DUNGEON_ROOMS[o.value]) ? await ctx.ui.pickDungeon(c.prompt, opts) : c.slots ? await pickSlots(ctx, c.prompt, c.slots, { source: c.source || null }) : await ctx.ui.pickOnTable(c.prompt, opts, { min, max, source: c.source || null });
     if (choicePicking === c.id) choicePicking = null;
     if (!picked || ctx.state.choice?.id !== c.id) return; // cancelled: the Choose… button reopens it
     ctx.send({ type: 'choose', id: c.id, values: picked });

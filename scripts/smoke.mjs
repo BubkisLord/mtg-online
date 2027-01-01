@@ -37,14 +37,15 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const leader = scryCard(['Smoke Captain', '{R}', 'Legendary Creature — Human Warrior', 'Haste', '2/2', ['Haste']], 900);
 const watchers = [['Smoke Healer', '{1}{G}', 'Creature — Elf Cleric', 'Whenever another creature you control enters, you gain 1 life.', '1/1'], ['Smoke Reader', '{1}{G}', 'Creature — Elf Wizard', 'Whenever another creature you control enters, draw a card.', '1/1'], ['Smoke Looter', '{1}{G}', 'Creature — Elf Rogue', 'Whenever another creature you control enters, you may draw a card. If you do, discard a card.', '1/1']].map((c, i) => scryCard(c, 910 + i));
 const riddle = scryCard(['Smoke Riddle', '{R}', 'Sorcery', 'Each player asks a riddle.'], 950); // no script can run this one
-const index = buildIndex([...oracleFixture(), leader, riddle, ...watchers]);
+const duo = scryCard(['Smoke Duo', '{0}', 'Sorcery', 'Destroy target creature an opponent controls. Put a +1/+1 counter on target creature you control.'], 951);
+const index = buildIndex([...oracleFixture(), leader, riddle, duo, ...watchers]);
 fs.mkdirSync(paths(DATA).dir, { recursive: true });
 fs.writeFileSync(paths(DATA).index, JSON.stringify(index));
 fs.mkdirSync(path.join(DATA, 'decks'));
 const db = new CardDB(index);
 const deck = (id, name, list, opts) => fs.writeFileSync(path.join(DATA, 'decks', `${id}.json`), JSON.stringify({ ...deckOf(db, id, list, opts), name }));
 deck('smoke-duel', 'Smoke Duel', { Forest: 20, Mountain: 20, 'Grizzly Bears': 4, 'Hill Giant': 4, 'Gray Ogre': 4, 'Lightning Bolt': 4, 'Giant Growth': 4 });
-deck('smoke-triggers', 'Smoke Triggers', { Forest: 44, 'Smoke Healer': 4, 'Smoke Reader': 4, 'Smoke Looter': 4, 'Grizzly Bears': 4 });
+deck('smoke-triggers', 'Smoke Triggers', { Forest: 42, 'Smoke Duo': 2, 'Smoke Healer': 4, 'Smoke Reader': 4, 'Smoke Looter': 4, 'Grizzly Bears': 4 });
 deck('smoke-command', 'Smoke Command', { Mountain: 97, 'Hill Giant': 1, 'Gray Ogre': 1 }, { commander: 'Smoke Captain' });
 // a stand-in for the language model that can fill in the deck generator's form
 const model = http.createServer((req, res) => { req.resume(); res.end(JSON.stringify({ message: { content: JSON.stringify({ style: 'aggro', colours: ['R'], themes: ['goblins'], favour: ['haste'], avoid: ['defender'], cards: ['Lightning Bolt'], amounts: { creatures: 'more' }, summary: 'Goblins, fast and in numbers.' }) } })); });
@@ -286,7 +287,7 @@ smoke: try {
     await ann.keyboard.press('Escape'); await ann.locator('.customise-dlg').waitFor({ state: 'detached' });
     await dots('My Healers').click(); await pick('Export');
     const list = await ann.locator('dialog textarea').inputValue();
-    if (!/^Deck\n/.test(list) || !list.includes('4 Smoke Healer') || !list.includes('44 Forest')) throw new Error(`exported ${list.slice(0, 80)}`);
+    if (!/^Deck\n/.test(list) || !list.includes('4 Smoke Healer') || !list.includes('42 Forest')) throw new Error(`exported ${list.slice(0, 80)}`);
     await ann.keyboard.press('Escape');
     await dots('My Healers').click(); await pick('Delete'); await ann.locator('dialog', { hasText: 'can\'t be undone' }).getByText('Cancel').click();
     await dots('My Healers').click(); await pick('Delete'); await ann.locator('dialog [data-ok]').click();
@@ -728,8 +729,7 @@ smoke: try {
     await eve.locator('.tb-pickbar button', { hasText: /^Cast\s*2$/ }).click();
     await eve.locator('.tb-orderlist').waitFor();
     await eve.locator('.tb-orderlist button', { hasText: 'Smoke Reader' }).click();
-    if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'order.png') });
-    await eve.locator('.tb-dialog button', { hasText: 'Done' }).click();
+    // the other has only one place to go, so it goes through by itself (Settings › Auto-confirm choices)
     await eve.locator('.tb-orderlist').waitFor({ state: 'detached' });
     for (let i = 0; i < 20 && l.state.zones.stack.length !== 2; i++) await eve.waitForTimeout(100);
     if (l.state.zones.stack.length !== 2) throw new Error(`${l.state.zones.stack.length} triggers on the stack, not 2`);
@@ -783,6 +783,34 @@ smoke: try {
     await eve.keyboard.press('2'); // No
     await until('no is no', quiet);
     if (mine('graveyard').filter(named('Forest')).length !== 2) throw new Error('No drew and discarded anyway');
+    l.close(); f.close();
+  });
+  await step('two targets, two prompts', async () => {
+    const l = await line(eve), f = await line(fay), me = l.state.you, foe = f.state.you, named = (s, n) => (u) => s.cards[s.objects[u]?.card]?.name === n;
+    const until = async (what, ok) => { for (let i = 0; i < 80 && !ok(); i++) { if (f.state.priority?.mine) f.act({ type: 'pass' }); await eve.waitForTimeout(100); } if (!ok()) throw new Error(`never happened: ${what}`); };
+    const take = async (x, pid, names) => {
+      const hand = () => x.state.zones.byPlayer[pid].hand;
+      x.act({ type: 'peek', n: x.state.players.find((p) => p.id === pid).counts.library }); await until('the library is open', () => x.state.peek);
+      const had = new Set(hand()), lib = x.state.peek.uids, fresh = (n) => hand().find((u) => named(x.state, n)(u) && !had.has(u)); // a card moved is a new object
+      x.act({ type: 'peekDone', hand: names.map((n) => lib.find(named(x.state, n))) }); await until('the cards are in hand', () => !x.state.peek && names.every(fresh));
+      return names.map(fresh);
+    };
+    const theirs = await take(f, foe, ['Grizzly Bears', 'Hill Giant']);
+    for (const u of theirs) f.act({ type: 'move', uid: u, to: 'battlefield', free: true });
+    const isIn = (n, pid) => l.state.zones.battlefield.filter((u) => named(l.state, n)(u) && l.state.objects[u].controller === pid);
+    await until('fay has two creatures', () => isIn('Hill Giant', foe).length && isIn('Grizzly Bears', foe).length);
+    const [card] = await take(l, me, ['Smoke Duo']), giant = isIn('Hill Giant', foe)[0], bear = isIn('Grizzly Bears', me)[0];
+    await eve.locator(`.tb-obj[data-uid="${card}"]`).dispatchEvent('dblclick');
+    const bar = eve.locator('.tb-pickbar'), on = (u) => eve.locator(`.tb-obj[data-uid="${u}"]`);
+    await bar.filter({ hasText: 'Destroy target creature an opponent controls' }).waitFor();
+    await bar.filter({ hasText: 'Target 1 of 2' }).waitFor();
+    if (await on(bear).evaluate((e) => e.classList.contains('tb-pickable'))) throw new Error('your own creature can be picked to be destroyed');
+    if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'target-1.png') });
+    await on(giant).dispatchEvent('click');
+    await bar.filter({ hasText: 'Put a +1/+1 counter on target creature you control' }).waitFor();
+    if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'target-2.png') });
+    await on(bear).dispatchEvent('click'); // no Done, no confirm
+    await until('it resolves', () => !l.state.zones.battlefield.includes(giant) && l.state.objects[bear]?.counters?.['+1/+1'] === 1);
     l.close(); f.close();
   });
   await step('results, and swapped decks', async () => {
