@@ -71,6 +71,7 @@ test('Silverquill: Killian, Scriv, Replenish, Filibuster, Amity, Loyalty, Chirog
 
 test('Silverquill: Pearl-Ear, the Auras, Duelist, Eriette, Tomik, Eidolon, Ink Duelist', () => {
   const { x, a, b } = one(['Pearl-Ear, Imperial Advisor', 'Redemption Arc', 'Shielded by Faith', 'Keen Duelist', 'Eriette of the Charmed Apple', 'Tomik, Wielder of Law', 'Flickering Ward', 'Martial Impetus', "Raffine's Guidance", 'Hateful Eidolon', 'Parasitic Impetus', 'Killian, Ink Duelist'], { lands: 16 });
+  for (const p of [a, b]) x.g.playerById(p.id).life += 60; // Keen Duelist drains by whatever is on top: an unlucky shuffle ended the game
   const pe = x.on(a, 'Pearl-Ear, Imperial Advisor'), be = x.on(a, 'Bear'); x.play(a, 'Shine', { targets: [be] }); const ra = uidOf(x, a, 'Redemption Arc'); assert.equal(face(x, a, ra).cost, '{1}{W}'); const h = hand(x, a); x.play(a, 'Shine', { targets: [be] }); assert.ok(hand(x, a) >= h); kill(x, a, pe);
   const g = x.on(b, 'Giant'); x.play(a, 'Redemption Arc', { targets: [g] }); use(x, a, field(x, a, 'Redemption Arc')[0], /Exile enchanted/); assert.ok(exiled(x, 'Giant'));
   x.play(a, 'Shielded by Faith', { targets: [be] }); const z = x.on(a, 'Zed'); yes(x); assert.equal(x.o(field(x, a, 'Shielded by Faith')[0]).attachedTo, z); assert.ok(has(x, z, 'indestructible'));
