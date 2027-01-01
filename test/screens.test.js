@@ -10,10 +10,11 @@ globalThis.window ??= globalThis;
 globalThis.document ??= { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, documentElement: { style: { setProperty() {} }, classList: { toggle() {} }, dataset: {} } };
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 const { wonText, deckTag, sinceText } = await import('../public/library.js');
-const { groupedCards } = await import('../public/decks.js');
+const { groupedCards, sortedCards } = await import('../public/decks.js');
 const { halves } = await import('../public/editor.js');
 const { wordDiff } = await import('../public/reviews.js');
 const { stackAt } = await import('../public/preview.js');
+const { raiseAt } = await import('../public/kit.js');
 const { KEY_ACTIONS, DEFAULTS } = await import('../public/settings.js');
 const { PHASES, LADDER_LABEL } = await import('../public/table/table-panels.js');
 
@@ -96,4 +97,35 @@ test('attack lines to several players are ordered to cross as little as they can
   assert.deepEqual(laneOrder([g(500, 900), g(400, 600)]), [0, 1]);
   assert.deepEqual(laneOrder([g(400, 600), g(500, 900)]), [1, 0]);
   assert.deepEqual([...laneOrder([g(1, 9), g(2, 8), g(3, 7), g(4, 6)])].sort((a, b) => a - b), [0, 1, 2, 3]);
+});
+
+test('a fanned card rises inside its panel and the others step aside', () => {
+  const box = { left: -400, right: 340, top: -28, bottom: 260 }, at = (i) => raiseAt({ n: 3, i, fw: 174, step: 134, box });
+  for (const i of [0, 1, 2]) {
+    const c = at(i);
+    assert.ok(c.scale > 1.08 && c.scale <= 1.36);
+    assert.ok(c.y - c.halfH >= box.top - 0.01 && c.y + c.halfH <= box.bottom + 0.01 && c.x - c.halfW >= box.left - 0.01 && c.x + c.halfW <= box.right + 0.01, `card ${i} stays inside`);
+    c.aside.forEach((x, j) => assert.equal(Math.sign(x), Math.sign(j - i)));
+  }
+  assert.equal(raiseAt({ n: 5, i: 2, fw: 200, step: 98, box: { left: -900, right: 900, top: -900, bottom: 900 } }).scale, 1.36); // plenty of room: as at the table
+});
+
+test('a deck’s cards are found by name, type or rules text, and sorted four ways', () => {
+  const db = {
+    bolt: { name: 'Lightning Bolt', type: 'Instant', mv: 1, colors: ['R'], text: 'Lightning Bolt deals 3 damage to any target.' },
+    elf: { name: 'Llanowar Elves', type: 'Creature — Elf Druid', mv: 1, colors: ['G'], text: '{T}: Add {G}.' },
+    grima: { name: 'Gríma, Saruman’s Footman', type: 'Legendary Creature — Human Advisor', mv: 4, colors: ['U', 'B'], text: 'Gríma can’t be blocked.' },
+    ring: { name: 'Sol Ring', type: 'Artifact', mv: 1, colors: [], text: '{T}: Add {C}{C}.' },
+    forest: { name: 'Forest', type: 'Basic Land — Forest', mv: 0, colors: [] },
+  };
+  const list = ['forest', 'ring', 'grima', 'elf', 'bolt'].map((card) => ({ card, qty: 1 })), of = (r) => db[r];
+  const view = (o) => sortedCards(list, of, o).map((g) => `${g.title}: ${g.list.map((e) => e.card).join(' ')}`);
+  assert.deepEqual(view(), ['Creatures: elf grima', 'Instants: bolt', 'Artifacts: ring', 'Lands: forest']);
+  assert.deepEqual(view({ sort: 'cost' }), ['1 mana: bolt elf ring', '4 mana: grima', 'Lands: forest']);
+  assert.deepEqual(view({ sort: 'colour' }), ['Red: bolt', 'Green: elf', 'More than one colour: grima', 'Colourless: ring', 'Lands: forest']);
+  assert.deepEqual(view({ sort: 'name' }), [': forest grima bolt elf ring']);
+  assert.deepEqual(view({ q: 'grima' }), ['Creatures: grima']);
+  assert.deepEqual(view({ q: 'elf creature' }), ['Creatures: elf']);
+  assert.deepEqual(view({ q: 'damage' }), ['Instants: bolt']);
+  assert.deepEqual(view({ q: 'nothing here' }), []);
 });

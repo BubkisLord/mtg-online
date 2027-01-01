@@ -10,4 +10,4 @@ const CARDS = [
 ];
 const side = document.querySelector('.login-side');
 side.insertAdjacentHTML('afterbegin', `${rose()}<div class="card-fan"></div>`);
-fanCards(side.querySelector('.card-fan'), CARDS).catch(() => {});
+fanCards(side.querySelector('.card-fan'), CARDS, { preview: false }).catch(() => {});

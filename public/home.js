@@ -4,7 +4,7 @@
 //   barFor(screen)    shows the bar with the right name lit, or hides it
 //   enterHome(), refreshTables(), drawHero(), renderLearn()
 import { esc, icon, SIGIL, avatar, openSettings } from './settings.js';
-import { rose, fanCards, lightBar } from './kit.js';
+import { heroArt, fanCards, lightBar } from './kit.js';
 import { openMenu } from './deck-menu.js';
 import { WIKI_KEY } from './wiki.js';
 import { reviewsWaiting } from './reviews.js';
@@ -122,7 +122,7 @@ const mineNow = () => {
 const modeName = (id) => ctx.modes()[id]?.name || id;
 let heroSig = null;
 export function drawHero() {
-  if (!ctx || $('lobby').classList.contains('hidden')) return;
+  if (!ctx || !games || $('lobby').classList.contains('hidden')) return; // not before the tables are known: it would greet you, then change to your game
   const { ME } = ctx, mine = mineNow(), g = mine.length ? mine[pick % mine.length] : null;
   const n = friendsOnline();
   const sig = JSON.stringify([g, mine.length, n]);
@@ -131,7 +131,7 @@ export function drawHero() {
   heroSig = sig;
   const hero = document.querySelector('.home-hero');
   hero.classList.toggle('playing', !!g);
-  if (!hero.querySelector('.rose')) hero.insertAdjacentHTML('afterbegin', `${rose()}<div class="card-fan" aria-hidden="true"></div>`);
+  if (!hero.querySelector('.rose')) hero.insertAdjacentHTML('afterbegin', heroArt());
   $('wayTable').classList.toggle('hidden', !g || !ME.player);
   $('ways').classList.toggle('three', !!g && !!ME.player);
   $('wayFind').classList.toggle('hidden', !ME.player);
@@ -160,21 +160,23 @@ export function drawHero() {
     if ($('heroLogin')) $('heroLogin').onclick = () => location.assign('/login.html');
   }
   const fan = hero.querySelector('.card-fan');
-  if (fan.dataset.for !== fanFor) { fan.dataset.for = fanFor; heroFan(fan, g).catch(() => {}); }
+  if (fan.dataset.for !== fanFor) { fan.dataset.for = fanFor; heroFan(fan, g, () => fan.dataset.for === fanFor).catch(() => {}); }
 }
 
-// Four real cards, a fresh hand on every visit; beside a game of yours, three from the deck you play in it.
+// Four real cards, a fresh hand on every visit; beside a game of yours, any three from the deck you play in it. (still: it hasn't
+// become another game's fan meanwhile.)
 const FAN = ['t:creature -t:legendary f:commander', 't:planeswalker f:commander', '-t:legendary -t:land -t:creature f:commander', 't:legendary t:creature f:commander'];
-async function heroFan(el, g) {
+async function heroFan(el, g, still) {
   let cards = null;
   if (g?.at?.deck && !g.at.deck.startsWith('practice-')) { // a practice game's deck isn't in anybody's library
     const d = await ctx.api(`/api/decks/${encodeURIComponent(g.at.deck)}`).catch(() => null);
     const refs = [...new Set([d?.commander, d?.partner, ...(d?.main || []).map((c) => c.card)])].filter(Boolean);
-    const all = (await Promise.all(refs.slice(0, 40).map((r) => cardData(r).catch(() => null)))).filter((c) => c && !/\bLand\b/.test(c.type || ''));
-    if (all.length > 2) { const first = all.sort((a, b) => (b.mv || 0) - (a.mv || 0)); cards = [first[1], first[0], first[2]]; }
+    for (let i = refs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [refs[i], refs[j]] = [refs[j], refs[i]]; }
+    const some = (await Promise.all(refs.slice(0, 30).map((r) => cardData(r).catch(() => null)))).filter((c) => c && !/\bLand\b/.test(c.type || ''));
+    if (some.length > 2) cards = some.slice(0, 3);
   }
   cards ||= await Promise.all(FAN.slice(0, g ? 3 : 4).map(async (q) => { const r = await fetch(`/api/cards/random?q=${encodeURIComponent(q)}`).catch(() => null); return r?.ok ? r.json() : null; }));
-  await fanCards(el, cards);
+  await fanCards(el, cards, { still });
 }
 
 // ---------------------------------------------------------------- tables
@@ -243,7 +245,7 @@ export function renderLearn() {
   const mins = (l) => `${l.minutes || 2} minute${(l.minutes || 2) === 1 ? '' : 's'}`;
   const first = !box.childElementCount;
   box.innerHTML = `<div class="page-head"><h1>Learn to play</h1><span class="spacer"></span><button type="button" class="btn" data-wiki="search">${icon('book')}Rules wiki <kbd>${esc(WIKI_KEY.replace('+', ' '))}</kbd></button></div>
-    <section class="hero learn-hero${played ? ' done' : ''}">${rose()}<div class="card-fan" aria-hidden="true"></div>
+    <section class="hero learn-hero${played ? ' done' : ''}">${heroArt()}
       <div class="hero-copy"><h2>Your first game</h2><p class="hero-sub">A whole game against a bot, one step at a time. About 15 minutes, and you can stop whenever you like.</p>
         <button type="button" class="btn primary lg" data-tutorial>${played ? 'Play it again' : 'Start the tutorial'}</button></div></section>
     <div class="h2row"><h2>Short lessons</h2><span class="spacer"></span><span class="soft">${n} of ${LESSONS.length} done</span></div>

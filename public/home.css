@@ -269,6 +269,7 @@ dialog.dlg.player-dlg { width: min(400px, 100vw - 32px); background: #241c14; }
 @media (max-width: 1020px) {
   .home-hero .hero-copy, .learn-hero .hero-copy { width: auto; right: 48px; }
   .home-hero .card-fan, .learn-hero .card-fan { opacity: .25; }
+  .hero .card-fan > * { pointer-events: none; }
   .ways.three { grid-template-columns: 1fr 1fr; } .ways.three > div:last-child { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
   .home-cols { gap: 32px; }
   .login { grid-template-columns: minmax(0, 1fr); } .login-side { display: none; } .login-main { padding-inline: 24px; align-items: center; }
@@ -286,6 +287,7 @@ dialog.dlg.player-dlg { width: min(400px, 100vw - 32px); background: #241c14; }
   /* the cards above, the words and the button over them */
   .home-hero { height: auto; min-height: 268px; background: radial-gradient(ellipse at 50% 20%, #573719, #211812 75%); }
   .home-hero .rose { width: 340px; height: 340px; left: 50%; top: -90px; }
+  .hero .card-fan > * { pointer-events: auto; }
   .home-hero .card-fan, .home-hero.playing .card-fan { left: 50%; top: 18px; opacity: 1; --fw: 104px; --step: 62px; --tilt: 9deg; }
   .home-hero .hero-copy { position: relative; left: 0; right: 0; width: auto; gap: 8px; min-height: 268px; box-sizing: border-box; padding: 100px 18px 18px; justify-content: flex-end; align-items: stretch; background: linear-gradient(transparent 22%, rgba(28, 20, 14, .97) 54%); }
   .home-hero h1 { font-size: 25px; } .hero-sub { font-size: 14.5px; }

@@ -2,13 +2,14 @@
 // exporting a list, and what can be done with a deck. The screens: library.js (Decks), deck-page.js (one deck), builder.js.
 //   initDecks(ctx)        ctx: { api, toast, askConfirm, ME, getPreview, onDecksChanged, onCollectionChanged }
 //   refreshDecks()        reload the deck list (GET /api/decks: summaries with identity, key card, legality)
-//   getDecks(), cardData(ref), loadCards(refs), cardOf(ref), deckThumb(deck), groupOf(deck), GROUP_ORDER, groupedCards(list, of)
+//   getDecks(), cardData(ref), loadCards(refs), cardOf(ref), deckThumb(deck), groupOf(deck), GROUP_ORDER, groupedCards(list, of), sortedCards(list, of, { sort, q })
 //   importDialog({ into, onDeck }), exportDialog(deck), deckMenu(button, deck), deckAct(act, deck), customiseDeck(id, deck)
 import { raise } from './top-layer.js';
 import { esc, icon, dialog } from './settings.js';
 import { renderCard } from './card-frame.js';
 import { initCollection } from './collection.js';
 import { deckActions, openMenu } from './deck-menu.js';
+import { normName } from './names.js';
 
 let ctx = null;
 let decks = [];
@@ -72,6 +73,26 @@ export function groupedCards(list, of = cardOf) {
   const name = (e) => of(e.card)?.name || e.name || e.card;
   const sorted = list.slice().sort((a, b) => (of(a.card)?.mv ?? 99) - (of(b.card)?.mv ?? 99) || name(a).localeCompare(name(b)));
   return ['Creatures', 'Spells', 'Lands'].map((title) => ({ title, list: sorted.filter((e) => kind(e) === title) })).filter((g) => g.list.length);
+}
+
+// A deck's cards on its page: the same, sorted by `sort` and with only what `q` finds (its words in the name, the type or the rules text).
+export const CARD_SORTS = { type: 'By type', cost: 'By mana cost', colour: 'By colour', name: 'By name' };
+const TYPES = [['Creature', 'Creatures'], ['Planeswalker', 'Planeswalkers'], ['Instant', 'Instants'], ['Sorcery', 'Sorceries'], ['Artifact', 'Artifacts'], ['Enchantment', 'Enchantments'], ['Battle', 'Battles']];
+const COLOUR_NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+const PARTS = {
+  type: [(c) => (isLand(c) ? 'Lands' : TYPES.find(([t]) => frontType(c).includes(t))?.[1] || 'Others'), () => [...TYPES.map(([, t]) => t), 'Others', 'Lands']],
+  cost: [(c) => (isLand(c) ? 'Lands' : `${c?.mv ?? 0} mana`), (have) => [...have.filter((t) => t !== 'Lands').sort((a, b) => parseFloat(a) - parseFloat(b)), 'Lands']],
+  colour: [(c) => { const k = c?.colors || []; return isLand(c) ? 'Lands' : k.length > 1 ? 'More than one colour' : COLOUR_NAMES[k[0]] || 'Colourless'; }, () => [...Object.values(COLOUR_NAMES), 'More than one colour', 'Colourless', 'Lands']],
+  name: [() => '', () => ['']],
+};
+// -> [{ title, list }]; by name it is one list without a title
+export function sortedCards(list, of = cardOf, { sort = 'type', q = '' } = {}) {
+  const words = normName(q).split(' ').filter(Boolean), name = (e) => of(e.card)?.name || e.name || e.card;
+  const text = (e) => { const c = of(e.card); return normName([name(e), c?.type, c?.text, ...(c?.faces || []).flatMap((f) => [f.name, f.type, f.text])].filter(Boolean).join(' ')); };
+  const found = list.filter((e) => { if (!words.length) return true; const t = text(e); return words.every((w) => t.includes(w)); });
+  found.sort((a, b) => (sort === 'name' ? 0 : (of(a.card)?.mv ?? 99) - (of(b.card)?.mv ?? 99)) || name(a).localeCompare(name(b)));
+  const [partOf, order] = PARTS[sort] || PARTS.type, title = new Map(found.map((e) => [e, partOf(of(e.card))]));
+  return order([...new Set(title.values())]).map((t) => ({ title: t, list: found.filter((e) => title.get(e) === t) })).filter((g) => g.list.length);
 }
 
 // ---------------------------------------------------------------- hover large frame + right-click fallback

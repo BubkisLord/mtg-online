@@ -481,7 +481,10 @@
 .tb-actbtn.plain .tb-act-label { gap: calc(var(--u) * 6.25); }
 .tb-actbtn.plain .tb-act-sub { font: 400 max(11px, calc(var(--ut) * 14.13)) / 1.3 var(--tb-sans); color: var(--tb-muted); }
 .tb-root .tb-actbtn.plain kbd { border-color: var(--tb-dim); }
-.tb-actbtn:disabled { cursor: default; filter: saturate(.4) brightness(.7); }
+/* something has to be picked first: quiet but readable, lit once it can be pressed */
+.tb-actbtn:disabled { cursor: default; background: #1c1611; border-color: var(--tb-line); color: var(--tb-muted) !important; box-shadow: none; }
+.tb-actbtn:disabled .tb-act-sub { color: var(--tb-muted); }
+.tb-root .tb-actbtn:disabled kbd { border-color: rgba(163, 150, 132, .5); }
 .tb-quiet { min-height: calc(var(--u) * 145); padding: calc(var(--u) * 20); display: flex; flex-direction: column; gap: calc(var(--u) * 7.5); border-radius: calc(var(--u) * 15); border: 1px solid var(--tb-line); }
 .tb-quiet b { font: 600 max(13px, calc(var(--ut) * 17.39)) / 1.3 var(--tb-sans); color: var(--tb-ink); }
 .tb-quiet span { font: 400 max(12px, calc(var(--ut) * 15.22)) / 1.4 var(--tb-sans); color: var(--tb-muted); }
@@ -849,7 +852,6 @@ textarea.tb-input, .tb-report textarea { padding: calc(var(--u) * 12.5) calc(var
 .tb-reduce .tb-arrow { animation: none; }
 
 /* the damage panel */
-.tb-actbtn[data-mode="block"] { background: linear-gradient(180deg, #3d5f94, #22385e); }
 .tb-dmghead { font: 600 max(12px, calc(var(--ut) * 15.22)) / 1.3 var(--tb-sans); color: var(--tb-muted); margin-top: calc(var(--u) * 7.5); }
 .tb-dmgrow { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 15); }
 .tb-dmgname { display: grid; gap: 2px; }

@@ -161,7 +161,7 @@ async function friendsChanged() {
 
 function leaveLocal() {
   teardownTable();
-  state = null; me = null; wantRoom = false; picking = false;
+  state = null; me = null; wantRoom = false;
   sessionStorage.removeItem('mtg.game');
   history.replaceState(null, '', '/');
   show('lobby');
@@ -364,7 +364,7 @@ function setupWaiting() {
     const all = [...$('rulesPanel').querySelectorAll('button, input, select')].filter((x) => !x.disabled && x.offsetParent), i = all.indexOf(document.activeElement);
     if (e.shiftKey ? i <= 0 : i === all.length - 1) { e.preventDefault(); all.at(e.shiftKey ? -1 : 0)?.focus(); }
   };
-  $('changeDeck').onclick = () => { const p = mine(); picking = !picking; if (picking && p?.ready) act({ type: 'ready', ready: false }); renderWaiting(); };
+  $('changeDeck').onclick = () => { if (mine()?.ready) act({ type: 'ready', ready: false }); }; // not ready any more: back to the picker
   $('randomDeck').innerHTML = `${icon('dice')}Surprise me`;
   $('randomDeck').onclick = () => {
     const list = legalDecks().filter((d) => d.id !== mine()?.deck);
@@ -374,7 +374,7 @@ function setupWaiting() {
     toast(`Random deck: ${d.name}`);
   };
   $('deckSearch').oninput = () => renderDeckChoices(true);
-  $('readyBtn').onclick = () => { const p = mine(); if (!p) return; if (!p.ready) picking = false; act({ type: 'ready', ready: !p.ready }); };
+  $('readyBtn').onclick = () => { const p = mine(); if (!p) return; act({ type: 'ready', ready: !p.ready }); };
   $('startBtn').onclick = () => send({ type: 'start' });
 }
 
@@ -389,7 +389,6 @@ function rulesPanel(open) {
   setTimeout(gone, 260);
   $('rulesOpen').focus({ preventScroll: true });
 }
-let picking = false; // the table is full and I went back to change my deck
 const editBot = new Set(); // the bots whose deck and character I am changing, open under their seats
 
 async function copyText(text, done) {
@@ -527,13 +526,11 @@ function renderWaiting() {
   $('seats').innerHTML = rows.join('');
   if (keepSeat) $('seats').querySelector(`[${keepSeat}="${CSS.escape(keepVal)}"]`)?.focus({ preventScroll: true });
 
-  // The table is full and my deck is picked: everyone's decks, large, in place of the picker.
-  if (seated < n) picking = false;
-  const full = !match && seated >= Math.max(n, m.minPlayers) && (!mine() || (!!mine().deck && !picking));
+  // I'm ready and the table is full: everyone's decks, large, in place of the picker. Not before I say so, however full it is.
+  const full = !match && seated >= Math.max(n, m.minPlayers) && (!mine() || mine().ready);
   document.querySelector('.wait-main').classList.toggle('is-full', full);
   $('roomFull').classList.toggle('hidden', !full);
-  $('changeDeck').classList.toggle('hidden', !mine() || match || (!full && !picking));
-  $('changeDeck').textContent = picking ? 'Back to the table' : 'Change my deck';
+  $('changeDeck').classList.toggle('hidden', !full || !mine());
   if (full) {
     $('fullSeats').style.setProperty('--n', String(Math.min(4, seated)));
     $('fullSeats').innerHTML = state.players.map((p) => {
