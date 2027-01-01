@@ -154,7 +154,7 @@ test('a private table is listed for its players; friends see it only if the host
   bo.send({ type: 'invite', player: 'cy' });
   assert.match((await bo.type('error')).message, /only invite friends/);
   bo.send({ type: 'invite', player: 'ann' });
-  assert.deepEqual(await ann.type('invited'), { type: 'invited', code, from: 'Bo', mode: '1v1' });
+  assert.deepEqual(await ann.type('invited'), { type: 'invited', code, from: 'Bo', fromId: 'bo', mode: '1v1', seated: 1, seats: 2 });
   assert.equal(await listed('ann', code), 'invited');
   bo.send({ type: 'option', key: 'visibility', value: 'public' });
   await bo.state((s) => s.options.visibility === 'public');
