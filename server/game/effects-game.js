@@ -449,8 +449,10 @@ export function gameEffects() { return {
     return `${game.playerName(ctx.controller)}'s creature spells can't be countered this turn`;
   },
   // Take an extra turn after this one.
-  extraTurn(game, ctx) {
-    (game.extraTurns ||= []).unshift(ctx.controller);
-    return `${game.playerName(ctx.controller)} will take an extra turn`;
+  extraTurn(game, ctx, _v, eff) {
+    const pid = eff?.to === 'target' ? ctx.targets?.[0] : ctx.controller; // "Target player takes an extra turn after this one." (Time Warp)
+    if (!game.playerById(pid)) return null;
+    (game.extraTurns ||= []).unshift(pid);
+    return `${game.playerName(pid)} will take an extra turn`;
   },
 }; }

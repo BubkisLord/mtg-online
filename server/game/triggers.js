@@ -33,6 +33,7 @@ import { widen8Triggers } from './effects-widen8.js';
 import { twinCopies, widen9Triggers } from './effects-widen9.js';
 import { widen10Triggers, fitsSlots, slotFill, withinSum } from './effects-widen10.js';
 import { widen11Triggers, unlockDoor } from './effects-widen11.js';
+import { widen12Triggers, printedPower } from './effects-widen12.js';
 import { loadedIf, loadedTriggers, zoneAbilities, foreignAbilities, loadedLess } from './effects-loaded.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
 import { putCounters, playerCountersAfter } from './counters.js';
@@ -91,7 +92,7 @@ function triggersOfObj(game, o) {
   if (o.zone === 'battlefield') for (const t of o.temp?.triggers || []) out.push({ ...t, from: 'granted' }); // until end of turn (backup)
   // granted by a static: Other creatures have "Whenever this creature attacks, you may have it fight Grothama" ('$granter': the static's permanent)
   if (o.zone === 'battlefield') for (const st of allStatics(game)) {
-    if (!st.grantTriggers || st.source === o.uid || !matches(game, st.filter, o, { controller: st.controller, source: st.source })) continue;
+    if (!st.grantTriggers || (st.source === o.uid && !st.selfToo) || !matches(game, st.filter, o, { controller: st.controller, source: st.source })) continue;
     for (const t of st.grantTriggers) out.push(JSON.parse(JSON.stringify({ ...t, from: 'granted' }).replaceAll('"$granter"', JSON.stringify(st.source))));
   }
   // the Ring's abilities, on its bearer (RING in effects.js: tempting raises the level)
@@ -620,7 +621,7 @@ function collectNow(game, ev, memo) {
   // Eminence); "Whenever this token deals damage to a planeswalker" (her Assassin). The event's uid is the creature.
   if (ev.type === 'loyaltyActivated') { const pw = game.leftNow?.get(ev.uid)?.snap || game.objects.get(ev.uid); each('youActivateLoyalty', (x, t) => x.controller === ev.controller && (!t.of || (!!pw && matches(game, t.of, pw, { controller: x.controller, source: x.uid })))); } // of: "an ability of a Sarkhan planeswalker"
   if (ev.type === 'attackUnblocked') each('unblockedAtYou', (x) => x.controller === ev.defender && !game.objects.get(ev.uid)?.attackPerm); // Coveted Jewel
-  if (ev.type === 'creatureHits' && ev.player) each('creatureDamagesYou', (x, t) => { const s = game.leftNow?.get(ev.uid)?.snap || game.objects.get(ev.uid); return x.controller === ev.player && !!s && (!t.filter || matches(game, t.filter, s, { controller: x.controller, source: x.uid })); }); // Mikaeus, the Unhallowed
+  if (ev.type === 'creatureHits' && ev.player) each('creatureDamagesYou', (x, t) => { const s = game.leftNow?.get(ev.uid)?.snap || game.objects.get(ev.uid); return x.controller === ev.player && !!s && (!t.combat || !!ev.combat) && (!t.filter || matches(game, t.filter, s, { controller: x.controller, source: x.uid })); }); // Mikaeus, the Unhallowed
   if (ev.type === 'creatureHits') {
     each('yourDeathtouchHits', (x) => x.controller === ev.controller && ev.deathtouch);
     // Vraska, Scheming Gorgon −10: "Whenever this creature deals damage to an opponent, that player loses the game." (o.temp.hitLoses)
@@ -681,6 +682,7 @@ function collectNow(game, ev, memo) {
   widen9Triggers(game, ev, { each, add, field, triggersOf });
   widen10Triggers(game, ev, { each, add, field, triggersOf });
   widen11Triggers(game, ev, { each });
+  widen12Triggers(game, ev, { each });
   
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
   laneCTriggers(game, ev, { each }); // one-off deck cards (effects-lanec.js)
@@ -1434,6 +1436,8 @@ export function activate(game, p, a) {
   }
   // "Sacrifice X Treasures" (Grim Hireling), "Sacrifice X Clues" (Lonis): X (a.x) of them, tapped ones first; they can't also pay the mana
   const xFodder = ab.def.sacrificeXCost ? xFodderOf(game, p.id, o, ab.def).slice(0, Math.max(0, Math.floor(Number(a.x) || 0))) : [];
+  if (ab.def.sacrificeXCost && xFodder.length < (ab.def.minX || 0)) throw new GameError(`${name}: X can't be less than ${ab.def.minX}`);
+  if (ab.def.xPower && targets?.some((u) => printedPower(game, game.objects.get(u)) > xFodder.length)) throw new GameError(`${name}: the target's power can't be more than X`); // Ruthless Technomancer
   // "Exile X cards from your graveyard" (Taigam, Sidisi's Hand): X is a.x, at most the cards there
   const yardX = ab.def.exileGraveCost?.n === 'X' ? Math.max(0, Math.floor(Number(a.x) || 0)) : 0;
   if (yardX && yardX > graveCostCards(game, p.id, ab.def, o).length) throw new GameError(`There aren't ${yardX} cards in your graveyard to exile`);
@@ -1580,7 +1584,7 @@ export function abilitiesFor(game, pid) {
       const without = (x) => (xFodder ? paySources.filter((s) => !xFodder.slice(0, x).includes(s.uid)) : paySources);
       const benders = ab.def.waterbend ? waterbenders(game, pid, parseAbilityCost(ab.def.cost).tap ? o.uid : null) : null;
       const payAt = (x) => { const opts = { pool: poolFor(game, p, null, 0, o), sources: without(x), life: p.life, x }; return benders ? waterHelp(game, cost, opts, benders)?.payment : solve(cost, opts); };
-      const pay = payAt(ab.def.sacrificeXCost ? 0 : ab.def.minX || 0);
+      const pay = xFodder && xFodder.length < (ab.def.minX || 0) ? null : payAt(ab.def.sacrificeXCost ? 0 : ab.def.minX || 0);
       let maxX = ab.def.minX || 0; // {X}: the most it can pay
       if (cost.x && pay) while (maxX < 20 && payAt(maxX + 1)) maxX++;
       if (xFodder && pay) while (maxX < xFodder.length && payAt(maxX + 1)) maxX++;

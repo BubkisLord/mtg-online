@@ -12,6 +12,7 @@ import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { toVoid } from './effects-widen2.js';
 import { late } from './loaded-kit.js';
 import { yardShut } from './effects-widen11.js';
+import { millTimes } from './effects-widen12.js';
 import { cascadeEnds } from './cascade.js';
 
 
@@ -502,7 +503,8 @@ const enterBestowed = (spell) => !spell.bestowFizzled;
 // instead (Blightsteel Colossus) goes last, as shuffling gives the library's cards new uids.
 export function millCards(game, pid, n) {
   // "If an opponent would mill one or more cards, they mill that many cards plus four instead." (The Water Crystal)
-  if (n > 0) n += allStatics(game).reduce((k, s) => k + (s.opponentsMillMore && s.controller !== pid ? s.opponentsMillMore : 0), 0);
+  // (twice that many first: Bruvac)
+  if (n > 0) n = n * millTimes(game, pid) + allStatics(game).reduce((k, s) => k + (s.opponentsMillMore && s.controller !== pid ? s.opponentsMillMore : 0), 0);
   const back = (u) => { const o = game.objects.get(u); return game.card(o.card) && scriptOf(game, o)?.shuffleIntoLibrary ? 1 : 0; };
   return zoneList(game, 'library', pid).slice(0, n).sort((a, b) => back(a) - back(b))
     .map((u) => game.objects.get(u) && moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }).obj).filter(Boolean);

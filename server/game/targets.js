@@ -7,6 +7,7 @@ import { veiled } from './effects-widen3.js';
 import { hexproofFrom } from './effects-widen5.js';
 import { shareCreatureType } from './effects-widen6.js';
 import { weldOk } from './effects-widen8.js';
+import { printedPower } from './effects-widen12.js';
 import { GameError } from './errors.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { hasKeyword, allStatics, characteristics } from './layers.js';
@@ -62,6 +63,7 @@ export function legalTargets(game, src, part, controller = src.controller) {
   // alternatives of different kinds ("other target creatures from the battlefield and/or creature cards from graveyards", Angel of
   // Serenity): each looked for where it lives
   if (part.xMv && src.x != null) return legalTargets(game, src, { ...part, xMv: undefined }, controller).filter((u) => manaValueOf(game, game.objects.get(u)) <= src.x); // "with … mana value X or less" (Agadeem's Awakening)
+  if (part.xPower && src.x != null) return legalTargets(game, src, { ...part, xPower: undefined }, controller).filter((u) => printedPower(game, game.objects.get(u)) <= src.x); // "with power X or less" (Ruthless Technomancer)
   { const alts = String(filter).split(' or '); if (alts.length > 1 && new Set(alts.map((x) => { const k = x.split('.')[0]; return k === 'card' || k === 'spell' ? k : 'field'; })).size > 1) return [...new Set(alts.flatMap((x) => legalTargets(game, src, { ...part, target: x, kickedTarget: undefined }, controller)))]; }
   const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller, event: src.event || src.ability?.event };
   const kind = String(filter).split('.')[0];

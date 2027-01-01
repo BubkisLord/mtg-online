@@ -5,6 +5,7 @@ import { allStatics, characteristics, isCreature, oncePerView, scriptOf } from '
 import { matches, manaValueOf } from './targets-filter.js';
 import { staticsOf } from './statics.js';
 import { unpreventable } from './effects-played.js';
+import { staggered } from './effects-widen12.js';
 import { EFFECTS, dealDamage } from './effects.js';
 
 const at = (game, u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' ? o : null; };
@@ -32,6 +33,7 @@ export function widen5Count(game, name, ctx) {
 // half of it, rounded up, is prevented for each one of their own
 export function goldnight(game, n, hit) {
   if (!(n > 0) || hit == null) return n;
+  n = staggered(game, n, hit); // Lightning, Army of One
   for (const s of allStatics(game)) if (s.goldnight && s.controller !== hit) n *= 2;
   if (!unpreventable(game)) for (const s of allStatics(game)) if (s.goldnight && s.controller === hit) n = Math.floor(n / 2);
   return n;

@@ -602,6 +602,7 @@ export function discardToHandSize(game, p, uids) {
 function passTurn(game) {
   // Madness: a card discarded into exile and not cast this turn goes to its owner's graveyard
   for (const u of [...(game.zones.exile || [])]) { const o = game.objects.get(u); if (o?.madness != null) { const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true }); if (obj) delete obj.madness; } }
+  if (game.extraTurns?.length) game.extraAfter ??= game.turn.active; // the turn order goes on from whose ordinary turn it was (Time Warp on someone else)
   while (game.extraTurns?.length) {
     const next = game.extraTurns.shift(), pid = next.pid ?? next; // { pid, last }: that player loses at its end step (Final Fortune)
     // "If an opponent would begin an extra turn, that player skips that turn instead." (Trouble in Pairs)
@@ -609,7 +610,8 @@ function passTurn(game) {
     if (!game.playerById(pid)?.lost) { game.emit('turn', { pid, text: `${game.playerName(pid)} takes an extra turn.` }, { by: null, manual: false }); if (next.last) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: pid, card: null, do: [{ loseGame: true, to: 'you' }], text: `${next.last}: ${game.playerName(pid)} loses the game` }); return beginTurn(game, pid); }
   }
   const n = game.players.length;
-  const at = game.players.findIndex((x) => x.id === game.turn.active);
+  const at = game.players.findIndex((x) => x.id === (game.extraAfter ?? game.turn.active));
+  delete game.extraAfter;
   for (let k = 1; k <= n; k++) {
     const next = game.players[(at + k) % n];
     if (next.lost) continue;

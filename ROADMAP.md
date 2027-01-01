@@ -37,7 +37,7 @@ Friends, public tables, Find a game and moderation are built. What's left is you
 
 ## Later
 
-- **More of the most-played Commander cards (M):** every one of the 2,000 most-played now runs by itself (31 Dec 2026). Next, the cards players asked for (`CARD-REQUESTS.md` when there is one; `npm run card-requests -- save` on the host's PC writes it), then the cards ranked after those.
+- **More of the most-played Commander cards (M):** every one of the 2,000 most-played runs by itself, and 2,202 of the 2,239 most-played (1 Jan 2027). Next, the 37 left of those (`DESIGN.md`, twelfth batch), the cards players asked for (`CARD-REQUESTS.md` when there is one; `npm run card-requests -- save` on the host's PC writes it), then the cards ranked after those.
 
 ## Postponed
 

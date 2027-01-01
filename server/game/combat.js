@@ -18,6 +18,7 @@ import { hostSafe } from './effects-widen8.js';
 import { outOfReach } from './effects-widen9.js';
 import { blocksOf, stopBlocking } from './util.js';
 import { attackPips } from './effects-widen11.js';
+import { blockHeld, combatUnpreventable } from './effects-widen12.js';
 import { followPlan, noteExcess } from './effects-loaded.js';
 import { late } from './loaded-kit.js';
 import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
@@ -135,6 +136,7 @@ export function cantBlock(game, o, attacker) {
   // "This creature can't block creatures with power 2 or greater." (Brassclaw Orcs): { cantBlockFilter }
   const cbf = scriptOf(game, o)?.cantBlockFilter;
   if (attacker && cbf && matches(game, cbf.filter, attacker, { controller: o.controller, source: o.uid })) return `it can't block ${cbf.label}`;
+  if (blockHeld(game, o)) return "it can't block while There and Back Again is there";
   const cb = o.cantBlockUntil; // "Until your next turn, those creatures can't block"
   if (cb) return "it can't block until its taunter's next turn";
   // "This creature can't block unless you control a Goblin or Orc." (Olog-hai Crusher)
@@ -352,7 +354,7 @@ export function damageShielded(game, o) {
 }
 export function autoDamage(game) {
   // Fog: "Prevent all combat damage that would be dealt this turn"
-  const free = unpreventable(game); // "Damage can't be prevented." (Spider-Punk)
+  const free = unpreventable(game) || combatUnpreventable(game); // "Damage can't be prevented." (Spider-Punk)
   if (game.turn?.preventCombat && !free) return { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
   const atk = [], blockersOf = new Map();
   for (const uid of game.zones.battlefield) {
@@ -573,7 +575,7 @@ function applyDamage(game, p, next, { mode, first }) {
     const delta = (next.creatures[uid] || 0) - (prev.creatures[uid] || 0);
     // a shield counter takes the damage instead (once per combat damage step; a re-deal keeps it off)
     c.shielded ||= {};
-    if (!c.shielded[uid] && !unpreventable(game) && delta > 0 && !prev.creatures[uid] && o.counters?.shield > 0) {
+    if (!c.shielded[uid] && !unpreventable(game) && !combatUnpreventable(game) && delta > 0 && !prev.creatures[uid] && o.counters?.shield > 0) {
       o.counters.shield -= 1; if (!o.counters.shield) { delete o.counters.shield; if (o.stolen?.until === 'shield') releaseControl(game, (x) => x === o); } // Shield Broker
       c.shielded[uid] = true;
     }

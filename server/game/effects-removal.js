@@ -160,7 +160,7 @@ export function removalEffects() { return {
         // what was sacrificed, as it last was ("You gain life equal to that creature's toughness")
         const so = ctx.stackUid && game.objects.get(ctx.stackUid);
         if (so) so.sacrificed = [...(so.sacrificed || []), ...picked.map((u) => { const c = characteristics(game, game.objects.get(u)); return { power: c.power || 0, toughness: c.toughness || 0, mv: manaValueOf(game, game.objects.get(u)) }; })];
-        for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true, sacrifice: true });
+        for (const u of picked) { const { obj } = moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true, sacrifice: true }); if (so && obj) (so.sacrificedCards ||= []).push(obj.uid); }
         if (picked.length) markPaid(game, ctx, eff);
         return `${game.playerName(pid)} sacrificed ${names.join(', ')}`;
       },
