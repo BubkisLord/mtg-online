@@ -12,7 +12,9 @@ const db = dbWith([
   ['Must Test', '{1}{G}', 'Creature — Elf', 'Whenever another creature you control enters, draw a card.', '1/1'],
 ]);
 const { playing, put, resolveAll, choiceOf, zone } = table({ 'Draw May': 4, 'Loot May': 4, 'Must Test': 4, 'Grizzly Bears': 4, Forest: 44 }, db);
-const drew = (g, p, f) => { const n = zone(g, p.id, 'library').length; f(); return n - zone(g, p.id, 'library').length - 1; }; // less the bear put() fetches
+const inLibrary = (g, p, name) => zone(g, p.id, 'library').some((u) => g.cardName(g.objects.get(u)) === name);
+// the cards drawn: what left the library, less the bear put() fetches from it (from the hand once the library has none)
+const drew = (g, p, f) => { const n = zone(g, p.id, 'library').length, fetched = inLibrary(g, p, 'Grizzly Bears') ? 1 : 0; f(); return n - zone(g, p.id, 'library').length - fetched; };
 const bear = (g, p) => { put(g, p.id, 'Grizzly Bears'); resolveAll(g); };
 const answer = (g, p, v, extra = {}) => { g.act(p.id, { type: 'choose', id: choiceOf(g, p.id).id, values: [v], ...extra }); resolveAll(g); };
 
