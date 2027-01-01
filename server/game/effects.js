@@ -59,8 +59,9 @@ import './effects-loaded7.js';
 import './effects-loaded8.js';
 import './effects-loaded9.js';
 import './effects-loaded10.js';
+import './effects-loaded11.js';
 import { loaded2Effects } from './effects-loaded2.js';
-import { late } from './loaded-kit.js';
+import { FX, late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
 import { playedEffects, unpreventable, redirectTo, pariahOf } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
@@ -671,6 +672,7 @@ export { targetName, who, objOf, pl, isPlayerId };
 
 // Discover: a card found and not cast goes to its owner's hand.
 export function orHand(game, p, spec) {
+  if (spec?.then) return FX[spec.then.fx](game, { controller: p.id, name: spec.then.name, targets: [] }, null, null, spec.then.arg); // "If they don't, …" (Cmdr. Troi)
   if (spec?.make) return late.orMake(game, p, spec.make); // "If you don't, create …" (Baral and Kari Zev)
   const uid = typeof spec === 'object' ? spec.uid : spec;
   const o = game.objects.get(uid);

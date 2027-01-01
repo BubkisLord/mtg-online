@@ -27,7 +27,7 @@ export function graveyardEffects() { return {
       if (!p) continue;
       const yard = zoneList(game, 'graveyard', p.id).filter((u) => !v?.filter || matches(game, v.filter, game.objects.get(u), { controller: ctx.controller }));
       counted += v?.countFilter ? yard.filter((u) => /\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || '')).length : yard.length;
-      for (const u of yard) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+      for (const u of yard) { const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true }); if (v?.linked && obj) obj.exiledWith = ctx.source; } // linked: "exiled with it" (Assimilation Assessor)
       n += yard.length;
       out.push(`exiled ${v?.filter ? `${yard.length} card${yard.length === 1 ? '' : 's'} from ${p.name}'s graveyard` : `${p.name}'s graveyard (${yard.length} card${yard.length === 1 ? '' : 's'})`}`);
     }

@@ -1288,6 +1288,7 @@ export function activationProblem(game, p, o, def) {
   if (def.exhaust && (o.exhausted || []).includes(def.text)) return 'exhaust: only once'; // "Activate each exhaust ability only once"
   if (def.powerUp && o.poweredUp) return 'power-up: only once';
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
+  if (def.loyalty != null && allStatics(game).some((s) => s.loyaltyOff)) return "players can't activate planeswalkers' loyalty abilities"; // The Immortal Sun
   if (def.loyalty != null) {
     if (o.loyaltyTurn === game.turn?.number && !(o.loyaltyTwice === game.turn?.number && (o.loyaltyUses || 0) < 2)) return 'only one loyalty ability each turn'; // Kaito, Dancing Shadow: twice
     if (def.loyalty < 0 && (o.counters?.loyalty || 0) < -def.loyalty) return 'not enough loyalty';

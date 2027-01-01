@@ -232,6 +232,7 @@ export function spendOk(only, spell, chosenType = null) {
   if (!spell) return !!only.abilities; // abilities: "or to activate an ability" (Sage of the Unknowable)
   if (only.freerunning && spell.hasFreerunning) return true;
   const has = (w) => new RegExp(`\\b${w}\\b`).test(spell.type) || spell.given?.(w) || (spell.changeling && /\bCreature\b/.test(spell.type) && !/^(Creature|Artifact|Enchantment|Instant|Sorcery|Planeswalker|Legendary|Land)$/.test(w));
+  if (only.commander && !spell.commander) return false; // "only to cast your commander" (Queen's Diamond)
   if (only.colorless && !spell.colorless) return false;
   if (only.big && !(spell.mv >= 5 || spell.hasX)) return false; // Troyan, Gutsy Explorer
   if (only.mono && !(spell.colors?.length === 1 && spell.colors[0] === only.mono)) return false; // "monocolored spells of that color"
@@ -252,7 +253,7 @@ export function sourcesFor(game, sources, spell) {
   });
 }
 // What a spell is, for restricted mana: its face's type line and whether it has changeling.
-export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', mv: manaValueOf(game, o), hasX: /\{X\}/.test(f?.cost || ''), given: (w) => /\bCreature\b/.test(f?.type || '') && typeWord(game, o, w), hasFreerunning: (game.card(o.card)?.keywords || []).some((k) => /^freerunning$/i.test(k)), hasForetell: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^foretell$/i.test(k)), colors: f?.colors || game.card(o.card)?.colors || [], colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
+export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', commander: !!o.isCommander, mv: manaValueOf(game, o), hasX: /\{X\}/.test(f?.cost || ''), given: (w) => /\bCreature\b/.test(f?.type || '') && typeWord(game, o, w), hasFreerunning: (game.card(o.card)?.keywords || []).some((k) => /^freerunning$/i.test(k)), hasForetell: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^foretell$/i.test(k)), colors: f?.colors || game.card(o.card)?.colors || [], colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
 
 const NUMS = { two: 2, three: 3, four: 4, five: 5 };
 // Every way to make n mana in any combination of colours (unordered): [['W','W'], ['W','U'], …]
@@ -414,7 +415,7 @@ export function manaAbilitiesOf(game, o) {
   // Granted by a static ("Each creature you control with a counter on it has '{T}: Add {G}.'").
   if (o.zone === 'battlefield') {
     for (const st of allStatics(game)) {
-      if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: st.grantMana === 'any' ? WUBRG.map((c) => [c]) : [[...st.grantMana]], extra: '', ...(st.manaFor && { only: { alts: st.manaFor.map((t) => [t]), chosen: false } }) });
+      if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: st.grantMana === 'any' ? WUBRG.map((c) => [c]) : [[...st.grantMana]], extra: '', ...(st.manaFor && { only: { alts: st.manaFor.map((t) => [t]), chosen: false, ...(st.manaAbilities && { abilityOf: st.manaAbilities }) } }) });
       if (st.grantManaPer && o.counters?.[st.grantManaPer] > 0 && matches(game, st.filter, o, { controller: st.controller, source: st.source })) abilities.unshift({ choices: WUBRG.map((c) => Array(o.counters[st.grantManaPer]).fill(c)), extra: '', most: true }); // The Eternity Elevator
       if (st.grantManaSac && matches(game, st.filter, o, { controller: st.controller, source: st.source })) abilities.push({ choices: WUBRG.map((x) => [x]), extra: '', sacrifice: true, tap: true }); // "{T}, Sacrifice this artifact: Add one mana of any color" (Minimus Containment)
     }
@@ -1000,7 +1001,7 @@ export function kickerFor(game, pid, card, face = 0) {
   const type = castFaces(card)[face]?.type || card.type || '';
   const g = staticsOf(game, pid).find((s) => s.grantReplicate && new RegExp(`\\b${s.grantReplicate}\\b`).test(type));
   const cost = castFaces(card)[face]?.cost ?? card.cost;
-  return g && cost ? { cost, multi: true, word: 'Replicate' } : givenOffspring(game, pid, type);
+  return g && cost ? { cost: g.replicateCost || cost, multi: true, word: 'Replicate' } : givenOffspring(game, pid, type);
 }
 export function kickerOf(card, face = 0) {
   const text = (card?.faces?.length > 1 ? card.faces[face]?.text : null) ?? card?.text ?? card?.faces?.[0]?.text ?? '';

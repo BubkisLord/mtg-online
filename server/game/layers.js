@@ -43,7 +43,10 @@ export function copyOf(o) {
 // addition to its other types") before the first card type the line has.
 const CARD_TYPE = /\b(Artifact|Enchantment|Creature|Land|Planeswalker|Battle|Instant|Sorcery|Kindred|Tribal)\b/;
 // "Change the text of that creature by replacing all instances of one creature type with Vampire." (New Blood): o.typeSwap, its types and its script
-const swapType = (o, type) => (o.typeSwap ? type.replace(new RegExp(`\\b${o.typeSwap[0]}\\b`, 'g'), o.typeSwap[1]) : type);
+// assimilated: a Borg artifact creature that has lost its other creature types (o.borg)
+const KEEPS = /^(Equipment|Vehicle|Spacecraft|Food|Treasure|Clue|Blood|Aura|Saga|Forest|Island|Mountain|Plains|Swamp)$/;
+const borg = (type) => { const [line, subs = ''] = type.split(' — '); return `${['Artifact', 'Creature'].filter((t) => !new RegExp(`\\b${t}\\b`).test(line)).reduce((t, w) => (w === 'Artifact' && /\bCreature\b/.test(t) ? t.replace('Creature', 'Artifact Creature') : `${t} ${w}`), line)} — ${[...subs.split(' ').filter((w) => KEEPS.test(w)), 'Borg'].join(' ')}`; };
+const swapType = (o, type) => (o.borg ? borg(type) : o.typeSwap ? type.replace(new RegExp(`\\b${o.typeSwap[0]}\\b`, 'g'), o.typeSwap[1]) : type);
 const swapScript = (o, script) => (o.typeSwap && script ? JSON.parse(JSON.stringify(script).replace(new RegExp(`\\b${o.typeSwap[0]}\\b`, 'g'), o.typeSwap[1])) : script);
 function withAddedTypes(type, add) {
   if (!add?.length) return String(type);
@@ -413,6 +416,8 @@ function compute(game, o) {
     if (cda.toughOnly) t = n; // "Daxos's toughness is equal to your devotion to white"
     else { p = n; if (!cda.powerOnly) t = n; else if (t == null) t = 0; }
   }
+  const like = !o.temp?.pt && onField && !o.baseNow && copyOf(o)?.cda; // "except … its power and toughness are each equal to …" (Colossal Clone Master)
+  if (like && !cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { p = t = countOf(game, like, { controller: o.controller, source: o.uid }); } finally { cdaReading.delete(o.uid); } }
   if (!o.temp?.pt && t != null) for (const s of statics) if (s.baseToughness != null && matches(game, s.filter, o, s)) t = s.baseToughness; // Maha
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
   add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …

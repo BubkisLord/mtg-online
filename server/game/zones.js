@@ -369,7 +369,7 @@ function chooseColorOnEntry(game, o, enter) {
 // `clone`: { filter, front, sub, notLegendary, name, keywords, counters: [{ kind, n ('X' too), if }] }).
 // The player's pick (`enter.copy`: a uid, or 'none' to enter as itself), else the biggest one it may copy.
 export function cloneOptions(game, pid, self = null) {
-  return (spec) => (spec.graveyards ? game.players.flatMap((p) => game.zones.byPlayer[p.id]?.graveyard || []).filter((u) => u !== self?.uid && /\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || '')) : game.zones.battlefield).filter((u) => spec.graveyards || u !== self?.uid && matches(game, spec.filter, game.objects.get(u), { controller: pid, source: self?.uid }));
+  return (spec) => (spec.graveyards ? game.players.filter((p) => spec.graveyards !== 'yours' || p.id === pid).flatMap((p) => game.zones.byPlayer[p.id]?.graveyard || []).filter((u) => !spec.fresh || game.turn?.fieldToYard?.[u]).filter((u) => u !== self?.uid && /\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || '')) : game.zones.battlefield).filter((u) => spec.graveyards || u !== self?.uid && matches(game, spec.filter, game.objects.get(u), { controller: pid, source: self?.uid }));
 }
 function cloneOnEntry(game, o, enter, x) {
   const spec = scriptOf(game, o)?.clone;
@@ -382,7 +382,7 @@ function cloneOnEntry(game, o, enter, x) {
   const base = copyBase(src);
   const srcName = characteristics(game, src).name;
   if (spec.tapped) o.tapped = true; // Vesuva
-  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.noLegendRule && { noLegendRule: true }), ...(spec.name && { name: spec.name }), ...(spec.pt && { pt: spec.pt }), ...(spec.vehicle && { vehicle: spec.vehicle }) };
+  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.cda && { cda: spec.cda }), ...(spec.noLegendRule && { noLegendRule: true }), ...(spec.name && { name: spec.name }), ...(spec.pt && { pt: spec.pt }), ...(spec.vehicle && { vehicle: spec.vehicle }) };
   // "When you do, exile that card." (Superior Spider-Man)
   if (spec.exileCopied) (game.pendingTriggers ||= []).push({ source: o.uid, card: o.card, controller: o.controller, name: spec.name, def: { on: 'reflex', text: 'Exile that card.', do: [{ exileYardCard: pick }] }, event: null });
   const isA = (t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, o).type);
@@ -403,7 +403,7 @@ const copyBase = (src) => (copyOf(src) ? structuredClone(copyOf(src)) : { card: 
 export function becomeCopy(game, o, src, spec = {}, pid = o.controller) {
   const base = copyBase(src);
   const copy = { ...base, front: [...(base.front || []), ...(spec.front || [])], notLegendary: base.notLegendary || !!spec.notLegendary,
-    ...(spec.keywords?.length && { keywords: [...(base.keywords || []), ...spec.keywords] }), ...(spec.pt && { pt: spec.pt }), ...(spec.name && { name: spec.name }),
+    ...(spec.sub?.length && { sub: [...(base.sub || []), ...spec.sub] }), ...(spec.keywords?.length && { keywords: [...(base.keywords || []), ...spec.keywords] }), ...(spec.pt && { pt: spec.pt }), ...(spec.name && { name: spec.name }),
     ...(spec.triggers?.length && { extraTriggers: structuredClone(spec.triggers) }), ...(spec.activated?.length && { extraActivated: structuredClone(spec.activated) }) }; // "except it has this ability" (Sunfrill Imitator, Shadow Kin)
   const srcName = src.zone === 'battlefield' ? characteristics(game, src).name : game.cardName(src);
   if (spec.until === 'eot') o.temp.copied = copy;
@@ -536,6 +536,17 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
       const name = game.cardName(back);
       moveObject(game, back, 'hand', { by, quiet: true });
       game.emit?.('note', { text: `${game.playerName(pid)} dredged ${name} (milled ${mills}).` }, { by: null, manual: false });
+      continue;
+    }
+    // "If you would draw a card, you may instead choose land or nonland and reveal cards from the top of your library until you reveal a
+    // card of the chosen kind" (Pavel Chekov): as its controller last said (p.seekKind)
+    const seek = game.playerById(pid).seekKind;
+    if (seek && allStatics(game).some((s) => s.seekKind && s.controller === pid)) {
+      const fits = (u) => /\bLand\b/.test(game.card(game.objects.get(u).card)?.type || '') === (seek === 'land'), k = lib.findIndex(fits), shown = lib.slice(0, k < 0 ? lib.length : k + 1), hit = k < 0 ? null : shown.at(-1);
+      game.emit?.('reveal', { pid, text: `${game.playerName(pid)} revealed ${shown.map((u) => game.cardName(game.objects.get(u))).join(', ')} instead of drawing.` }, { by: null, manual: false });
+      if (hit) moveObject(game, game.objects.get(hit), 'hand', { by, quiet: true });
+      const rest = shown.filter((v) => v !== hit); game.shuffle(rest);
+      for (const u of rest) moveObject(game, game.objects.get(u), 'library', { by: null, quiet: true, index: -1 });
       continue;
     }
     // Notion Thief: an opponent's draw, except the first in each of their draw steps, is the thief's controller's instead
