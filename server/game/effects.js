@@ -57,6 +57,7 @@ import './effects-loaded5.js';
 import './effects-loaded6.js';
 import './effects-loaded7.js';
 import './effects-loaded8.js';
+import './effects-loaded9.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
@@ -669,6 +670,7 @@ export { targetName, who, objOf, pl, isPlayerId };
 
 // Discover: a card found and not cast goes to its owner's hand.
 export function orHand(game, p, spec) {
+  if (spec?.make) return late.orMake(game, p, spec.make); // "If you don't, create …" (Baral and Kari Zev)
   const uid = typeof spec === 'object' ? spec.uid : spec;
   const o = game.objects.get(uid);
   if (o?.zone !== 'exile') return null;

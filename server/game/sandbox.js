@@ -276,7 +276,7 @@ export const SANDBOX = {
     }
     // Escape: the other graveyard cards exiled as it's cast (a.escapeExile, else the ones at the bottom of the pile)
     let escapeExile = null;
-    if (alt?.alt === 'escape' || alt?.exileTypes) {
+    if (alt?.alt === 'escape' || alt?.exileOthers) {
       const others = zoneList(game, 'graveyard', p.id).filter((u) => u !== o.uid && (!alt.exileTypes || new RegExp(`\\b(?:${alt.exileTypes})\\b`).test(game.card(game.objects.get(u)?.card)?.type || '')));
       const named = [...new Set([].concat(a.escapeExile ?? []))].filter((u) => others.includes(u));
       escapeExile = named.length === alt.exileOthers ? named : others.slice(0, alt.exileOthers);

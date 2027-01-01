@@ -8,7 +8,7 @@ import { LOADED2_SCRIPTS } from '../server/cards/scripts-loaded2.js';
 import { seedRandom } from '../server/game/util.js';
 import { manaAbilitiesOf } from '../server/game/mana.js';
 
-const MINE = Object.keys(LOADED_SCRIPTS).filter((n) => !(n in LOADED2_SCRIPTS));
+const MINE = Object.keys(LOADED_SCRIPTS).slice(0, Object.keys(LOADED_SCRIPTS).indexOf(Object.keys(LOADED2_SCRIPTS)[0]));
 const { start, use, idx, life, toks, field, kill, names, step, nextTurn, stops, act, energy, grave, pt, minus, hand, has, alive, face, exiled, stack, put, yes, myTurn, emptyHand, says } = loadedTable(MINE, [
   ['Pup', '{R}', 'Creature — Dog', 'Whenever this creature attacks, you gain 1 life.', '1/1'], ['Sliver A', '{2}{R}', 'Creature — Sliver', '', '2/2'], ['Sage', '{1}{U}', 'Creature — Wizard', 'When this creature enters, you gain 2 life.', '1/1'],
   ['Cat', '{1}{W}', 'Creature — Cat', 'Lifelink', '2/2', ['Lifelink']], ['Nut', '{G}', 'Sorcery', 'Create a 1/1 green Squirrel creature token.'],

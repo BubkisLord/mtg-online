@@ -10,11 +10,11 @@ import { castableFor } from '../server/game/mana.js';
 const rows = JSON.parse(readFileSync(new URL('./fixtures/loaded-cards.json', import.meta.url), 'utf8'));
 const nameOf = (r) => (Array.isArray(r) ? r[0] : r.faces.map((f) => f[0]).join(' // '));
 export const LOADED = rows.map(nameOf);
-export const real = (names) => names.map((n, i) => {
-  const r = rows.find((x) => nameOf(x) === n || (!Array.isArray(x) && x.faces[0][0] === n));
+export const real = (names) => [...new Map(names.map((n, i) => {
+  const r = rows.find((x) => nameOf(x) === n || (!Array.isArray(x) && x.faces.some((f) => f[0] === n)));
   if (!r) throw new Error(`${n} is not in loaded-cards.json`);
   return Array.isArray(r) ? r : twoFaced(r.layout, [...r.faces[0].slice(0, 5), r.keywords], r.faces[1], 700 + i);
-});
+}).map((c) => [Array.isArray(c) ? c[0] : c.name, c])).values()];
 // plain cards the tests play with, in every deck
 const PLAIN = [
   ['Isle', '', 'Basic Land — Island', '({T}: Add {U}.)'], ['Zap', '{R}', 'Instant', 'Zap deals 3 damage to target creature.'], ['Rune', '{W}', 'Enchantment', ''], ['Mend', '{W}', 'Sorcery', 'You gain 3 life.'], ['Peek', '{U}', 'Instant', 'Draw a card.'],

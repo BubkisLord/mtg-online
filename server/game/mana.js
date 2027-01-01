@@ -1081,7 +1081,7 @@ export function altCostsFor(game, pid, card, o = null) {
   if (o?.zone === 'graveyard' && o.owner === pid && (game.turn?.active === pid || staticsOf(game, pid).some((x) => x.castFromYardOnce && x.anyTurn))) {
     const used = game.playerById(pid)?.yardOnce;
     const s = staticsOf(game, pid).find((x) => x.castFromYardOnce && (x.anyTurn || game.turn?.active === pid) && !(used?.turn === game.turn?.number && used.from.includes(x.source)) && (!x.castFromYardOnce.fresh || game.turn?.freshYard?.[o.uid]) && handCardFits(game, o, x.castFromYardOnce)); // fresh: put there from anywhere but the battlefield this turn (Banon)
-    if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: true, yardOnce: s.source, ...(s.castFromYardOnce.exileAfter && { yardOnceExile: true }), ...(s.castFromYardOnce.tapped && { entersTapped: true }), ...(s.yardGift && { yardGift: s.yardGift }) });
+    if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: !s.castFromYardOnce.exileOthers || (game.zones.byPlayer[pid]?.graveyard || []).length > s.castFromYardOnce.exileOthers, ...(s.castFromYardOnce.exileOthers && { exileOthers: s.castFromYardOnce.exileOthers, why: `you have ${s.castFromYardOnce.exileOthers} other cards in your graveyard to exile` }), yardOnce: s.source, ...(s.castFromYardOnce.exileAfter && { yardOnceExile: true }), ...(s.castFromYardOnce.tapped && { entersTapped: true }), ...(s.yardGift && { yardGift: s.yardGift }) });
     // "cast a permanent spell of each permanent type from your graveyard" (Muldrotha)
     else if (game.turn?.active === pid) { const slot = card.cost && tideSlot(game, pid, castFaces(card)[0].type); if (slot) out.push({ alt: 'graveyard', cost: castFaces(card)[0].cost, from: 'graveyard', ok: true, yardOnce: slot }); }
   }
@@ -1118,7 +1118,7 @@ export function altCostsFor(game, pid, card, o = null) {
     const ok = !fromYard.ifControl || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, fromYard.ifControl, x, { controller: pid, source: o.uid }); });
     out.push({ alt: 'graveyard', cost: fromYard.cost || card.cost, from: 'graveyard', ok, ...(fromYard.discard && { discardAny: true }) }); // discard: "by discarding a card in addition to paying its other costs" (Dragon Man)
   }
-  if (o?.zone === 'graveyard' && o.flashbackGiven != null && o.flashbackGiven === game.turn?.number && o.owner === pid && !out.some((a) => a.alt === 'flashback')) out.push({ alt: 'flashback', cost: card.cost, from: 'graveyard', ok: true }); // Snapcaster Mage
+  if (o?.zone === 'graveyard' && ((o.flashbackGiven != null && o.flashbackGiven === game.turn?.number) || (card.cost && /\b(?:Instant|Sorcery)\b/.test(card.type || '') && staticsOf(game, pid).some((s) => s.yardFlashback))) && o.owner === pid && !out.some((a) => a.alt === 'flashback')) out.push({ alt: 'flashback', cost: card.cost, from: 'graveyard', ok: true }); // Snapcaster Mage
   // "You may pay {1}{B} rather than pay this spell's mana cost." (Baleful Mastery, the Bringers): { payInstead }
   // "If you control a commander, you may cast this spell without paying its mana cost." (Flawless Maneuver and its cycle)
   if (o?.zone === 'hand' && /^If you control a commander, you may cast this spell without paying its mana cost\.$/m.test(text)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.isCommander && x.controller === pid; }) });

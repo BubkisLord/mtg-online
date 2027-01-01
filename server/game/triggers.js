@@ -673,7 +673,7 @@ function collectNow(game, ev, memo) {
     // Ward: whenever this becomes the target of a spell or ability an opponent controls.
     const o = game.objects.get(ev.uid);
     if (o && o.zone === 'battlefield' && ev.by !== o.controller) {
-      for (const t of triggersOf(game, o)) if (t.on === 'becomesTargetOfOpponent') add(o.uid, o.card, o.controller, t, ev);
+      for (const t of triggersOf(game, o)) if (t.on === 'becomesTargetOfOpponent' && !(t.do?.[0]?.ward && allStatics(game).some((s) => s.exposeFoes && s.controller !== o.controller) && /\bCreature\b/.test(characteristics(game, o).type))) add(o.uid, o.card, o.controller, t, ev);
       watchers('becomesTargetOfOpponent', o); // "Whenever a Dragon you control becomes the target of a spell or ability an opponent controls" (Thunderbreak Regent)
     }
   }
