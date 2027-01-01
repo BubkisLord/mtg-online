@@ -47,7 +47,7 @@ function targetable(game, t, ctrl, srcObj = null, ability = false) {
   if (hasKeyword(game, t, 'shroud')) return false;
   if (hasKeyword(game, t, 'hexproof') && t.controller !== ctrl && !ignore) return false;
   if (!ignore && t.controller !== ctrl && (hexproofFrom(game, t, srcObj) || hexproofOf(game, t, srcObj, ability))) return false; // "hexproof from red" (Skrelv)
-  if (srcObj && protectedFrom(game, t, srcObj)) return false; // protection: not the target of what it names
+  if (srcObj && protectedFrom(game, t, srcObj, !ability)) return false; // protection: not the target of what it names
   return true;
 }
 

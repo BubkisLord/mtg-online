@@ -34,6 +34,7 @@ import { sacOk } from './effects-widen6.js';
 import { evenBarred, tapCounter } from './effects-widen8.js';
 import { yardOpen } from './effects-widen11.js';
 import { payCastCost } from './effects-loaded.js';
+import { spendCounters } from './effects-batch-b.js';
 import { venture, takeInitiativeNow } from './dungeons.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -524,6 +525,7 @@ export const SANDBOX = {
       if (pitSac) moveObject(game, pitSac, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
       for (const x of plumbSac) moveObject(game, x, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
       for (const u of yardX) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
+      if (alt?.countersOff) spendCounters(game, p.id, o, alt.countersOff); // Quilled Greatwurm
       for (const u of escapeExile || []) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
       for (const u of convoke) game.objects.get(u).tapped = true;

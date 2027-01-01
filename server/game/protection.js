@@ -3,6 +3,7 @@
 // dealt damage by, and blocked by (combat.js evasion) what it names. (Enchanting and equipping are left to
 // the table.)
 import { characteristics, allStatics } from './layers.js';
+import { shutOut } from './effects-batch-b.js';
 
 const COLOUR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TYPES = { creatures: 'Creature', artifacts: 'Artifact', enchantments: 'Enchantment', instants: 'Instant', sorceries: 'Sorcery', planeswalkers: 'Planeswalker', lands: 'Land' };
@@ -19,7 +20,8 @@ export function protectionWords(game, o) {
 }
 
 // Does o have protection from src (a spell, a permanent or an ability's source)? The word it is protected by, or null.
-export function protectedFrom(game, o, src) {
+// spell: src is a card being cast, still where it is cast from.
+export function protectedFrom(game, o, src, spell = false) {
   if (!o || !src || o === src || o.zone !== 'battlefield') return null;
   const words = protectionWords(game, o);
   if (!words.length) return null;
@@ -27,7 +29,7 @@ export function protectedFrom(game, o, src) {
   const colors = c.colors || [];
   for (const w0 of words) {
     const w = w0.replace(/^the /, '');
-    if (w === 'everything') return w0;
+    if (w === 'everything' || shutOut(game, w, src, spell)) return w0; // shutOut: Emrakul, the World Anew
     if (COLOUR[w.toLowerCase()] && colors.includes(COLOUR[w.toLowerCase()])) return w0;
     if (w === 'all colors' && colors.length) return w0;
     if (w === 'multicolored' && colors.length > 1) return w0;

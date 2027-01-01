@@ -11,6 +11,7 @@ import { scriptByName } from '../cards/registry.js';
 import { matches, withAmounts, countOf } from './targets-filter.js';
 import { checkIf } from './triggers.js';
 import { isImpending } from './effects-widen10.js';
+import { nyxAnimated } from './effects-batch-b.js';
 import { counterPT } from '../../public/counters.js';
 
 // rules words the engine spells in camel case ("can't block" until end of turn, set by hand or by a card)
@@ -341,21 +342,15 @@ const cdaReading = new Set();
 
 // A face-down permanent: a nameless 2/2 (faceDownAs: Tezzeret, Cruel Machinist's 5/5 artifact creatures) …
 const faceDownPlain = (game, o) => ({ name: 'Face-down', type: o.faceDownAs?.type || 'Creature', creature: true, power: o.faceDownAs?.pt?.[0] ?? 2, toughness: o.faceDownAs?.pt?.[1] ?? 2, keywords: new Set((o.cloaked || /^Disguise /m.test(game.card(o.card)?.text || '')) && o.zone !== 'exile' ? ['ward {2}'] : []), colors: [], text: '' });
-// … and "Face-down creatures you control have menace", creatures "are Assassins in addition to their other types" (Roshan)
-function faceDownUnder(game, o) {
-  const c = faceDownPlain(game, o), statics = allStatics(game);
-  for (const s of statics) if (s.faceDownHas && s.controller === o.controller && c.creature) c.keywords.add(s.faceDownHas);
-  for (const s of statics) if (s.addSubtype && s.addSubtype !== 'chosen' && matches(game, s.filter, o, s)) c.type = c.type.includes('—') ? `${c.type} ${s.addSubtype}` : `${c.type} — ${s.addSubtype}`;
-  return c;
-}
+// … on the battlefield it goes through the layers like anything else, so counters, pumps, anthems and Equipment count
+const faceDownFace = (game, o) => { const c = faceDownPlain(game, o); return { name: c.name, type: c.type, pt: [c.power, c.toughness], keywords: [...c.keywords], colors: [], text: '' }; };
 function compute(game, o) {
-  const f = faceOf(game, o);
+  if (o.faceDown && o.zone !== 'battlefield') return faceDownPlain(game, o);
+  const f = o.faceDown ? faceDownFace(game, o) : faceOf(game, o);
   if (o.bestowed) { f.type = bestowedType(f.type); f.pt = null; }
   if (reconfigured(game, o)) { f.type = unCreature(f.type); f.pt = null; }
   if (o.nowEnchantment) { f.type = 'Enchantment'; f.pt = null; } // the Enduring creatures, back from the graveyard
   if (o.onlyArtifact) { f.type = /\bLegendary\b/.test(f.type) ? 'Legendary Artifact' : 'Artifact'; f.pt = null; } // Espers to Magicite
-  if (o.faceDown && o.zone === 'battlefield' && game.zones.battlefield.some((u) => hasStatic(game, game.objects.get(u), 'faceDownHas'))) return faceDownUnder(game, o); // Roshan
-  if (o.faceDown) return faceDownPlain(game, o);
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (keywords.has('hexproof') && /\bhexproof from\b/i.test(f.text) && !/\bhexproof\b(?! from)/i.test(f.text)) keywords.delete('hexproof'); // the card lists "hexproof from …" as plain hexproof
   if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
@@ -385,6 +380,7 @@ function compute(game, o) {
   for (const s of statics) if (s.protectChosenColor && matches(game, s.filter, o, s)) { const c = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[game.objects.get(s.source)?.chosenColor]; if (c) keywords.add(`protection from ${c}`); } // Flickering Ward
   for (const s of statics) if (s.protectChosenType && matches(game, s.filter, o, s)) { const t = game.objects.get(s.source)?.chosenCardType; if (t) keywords.add(`protection from ${t === 'Sorcery' ? 'sorceries' : `${t.toLowerCase()}s`}`); } // Serra's Emissary
   for (const s of statics) if (s.grant && matches(game, s.filter || 'creature.you', o, s)) for (const k of [].concat(s.grant)) keywords.add(k);
+  if (o.faceDown && c.creature) for (const s of statics) if (s.faceDownHas && s.controller === o.controller) keywords.add(s.faceDownHas); // Roshan: "Face-down creatures you control have menace"
   // "… and is an Angel in addition to its other types" (Angelic Destiny); "… and is goaded" (an Aura):
   // the goad lasts as long as the static does, by the static's controller.
   for (const s of statics) {
@@ -476,6 +472,8 @@ function yourTurnAnimate(game, o) {
   // "Forests you control are 1/1 green Elf creatures that are still lands." (Ambush Commander): by the printed land type
   const al = landAnimator(game, o);
   if (al) return al;
+  const nyx = nyxAnimated(game, o); // Starfield of Nyx
+  if (nyx) return nyx;
   // "As long as ~ has seven or more loyalty counters on him, he's a 7/7 Dragon God creature" (Grand Master of Flowers):
   // { animateSelf: {…}, when: { loyaltyAtLeast: 7 } }
   if (o.counters?.loyalty > 0) { const lw = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when?.loyaltyAtLeast); if (lw && o.counters.loyalty >= lw.when.loyaltyAtLeast) return lw.animateSelf; }

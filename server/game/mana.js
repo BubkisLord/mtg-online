@@ -24,6 +24,7 @@ import { moveObject, zoneList } from './zones.js';
 import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics, lifeGained } from './statics.js';
 import { checkIf } from './triggers.js';
 import { creatureSpellsBarred } from './effects-precon.js';
+import { countersToSpend } from './effects-batch-b.js';
 import { sharedOpen, eminenceOf } from './effects-precon2.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -390,7 +391,7 @@ export function manaAbilitiesOf(game, o) {
   // Powerstone, Vibranium: {C} that only casts artifact spells
   if (scriptOf(game, o)?.manaOnlyArtifact) return [{ choices: [['C']], extra: '', only: { alts: [['Artifact']], chosen: false }, type }];
   // "{T}: Add {G}{U}. Spend this mana only to cast spells with mana value 5 or greater or spells with {X} in their mana costs." (Troyan): { manaTap: [{ choices, only }] }
-  if (scriptOf(game, o)?.manaTap && !lostAbilities(game).has(o.uid)) return scriptOf(game, o).manaTap.map((x) => ({ extra: '', type, ...structuredClone(x), ...(x.perCount && { choices: anyOneColor(Math.max(0, countOf(game, x.perCount, { controller: o.controller, source: o.uid }))) }) })).filter((x) => x.choices.length); // perCount: "Add X mana of any one color" (Mona Lisa, Command Chair, Queen's Diamond)
+  if (scriptOf(game, o)?.manaTap && !lostAbilities(game).has(o.uid)) return scriptOf(game, o).manaTap.filter((x) => !x.if || checkIf(game, x.if, { controller: o.controller, source: o.uid })).map((x) => ({ extra: '', type, ...structuredClone(x), ...(x.perCount && { choices: anyOneColor(Math.max(0, countOf(game, x.perCount, { controller: o.controller, source: o.uid }))) }) })).filter((x) => x.choices.length); // perCount: "Add X mana of any one color" (Mona Lisa, Command Chair, Queen's Diamond)
   // Gemstone Caverns: "{T}: Add {C}. If this land has a luck counter on it, instead add one mana of any color."
   { const k = scriptOf(game, o)?.anyManaWith; if (k && !lostAbilities(game).has(o.uid)) return [{ choices: o.counters?.[k] > 0 ? WUBRG.map((c) => [c]) : [['C']], extra: '', type }]; }
   // Treasure and Gold: sacrifice it for one mana of any colour (cards/tokens.js)
@@ -1009,6 +1010,7 @@ export function kickerOf(card, face = 0) {
   const tk = /^Kicker—Tap an untapped ([A-Z][a-z]+) you control\b/m.exec(text); // Blood Tribute: a creature tapped in place of mana
   if (tk) return { cost: '', multi: false, tapType: tk[1] };
   const m = /^(?:(Multi)?[Kk]icker|(Offspring|Buyback|Squad|Replicate)) ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text); // offspring and buyback: an optional cost paid like kicker
+  if (/^Kicker \{X\}(?:[. (]|$)/m.test(text)) return { cost: '{1}', multi: true, word: 'Kicker (X)' }; // Thieving Skydiver: X is how many times {1} was paid
   const water = m ? null : waterbendOf(card);
   if (water) return water.may ? { cost: water.cost, multi: false, word: 'Waterbend' } : null;
   return m ? { cost: m[3], multi: !!m[1] || /^(Squad|Replicate)$/.test(m[2] || ''), ...(m[2] && { word: m[2] }), ...(m[2] === 'Buyback' && { buyback: true }) } : null;
@@ -1122,8 +1124,9 @@ export function altCostsFor(game, pid, card, o = null) {
   if (yce && o.zone === 'graveyard' && o.owner === pid) out.push({ alt: 'from graveyard', cost: card.cost, from: 'graveyard', ok: (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== o.uid && new RegExp(`\\b(?:${yce.types})\\b`).test(game.card(game.objects.get(u)?.card)?.type || '')).length >= yce.n, exileOthers: yce.n, exileTypes: yce.types });
   const fromYard = o ? scriptOf(game, o)?.castFromGraveyard : null;
   if (fromYard && o.zone === 'graveyard' && o.owner === pid) {
-    const ok = !fromYard.ifControl || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, fromYard.ifControl, x, { controller: pid, source: o.uid }); });
-    out.push({ alt: 'graveyard', cost: fromYard.cost || card.cost, from: 'graveyard', ok, ...(fromYard.discard && { discardAny: true }) }); // discard: "by discarding a card in addition to paying its other costs" (Dragon Man)
+    const ok = (!fromYard.ifControl || game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, fromYard.ifControl, x, { controller: pid, source: o.uid }); }).length >= (fromYard.n || 1)) // n: "three or more tapped Pirates and/or Vehicles" (The Indomitable)
+      && (!fromYard.countersOff || countersToSpend(game, pid, o, fromYard.countersOff));
+    out.push({ alt: 'graveyard', cost: fromYard.cost || card.cost, from: 'graveyard', ok, ...(fromYard.discard && { discardAny: true }), ...(fromYard.countersOff && { countersOff: fromYard.countersOff }) }); // discard: "by discarding a card in addition to paying its other costs" (Dragon Man)
   }
   if (o?.zone === 'graveyard' && ((o.flashbackGiven != null && o.flashbackGiven === game.turn?.number) || (card.cost && /\b(?:Instant|Sorcery)\b/.test(card.type || '') && staticsOf(game, pid).some((s) => s.yardFlashback))) && o.owner === pid && !out.some((a) => a.alt === 'flashback')) out.push({ alt: 'flashback', cost: card.cost, from: 'graveyard', ok: true }); // Snapcaster Mage
   // "You may pay {1}{B} rather than pay this spell's mana cost." (Baleful Mastery, the Bringers): { payInstead }
