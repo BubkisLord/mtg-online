@@ -283,7 +283,7 @@ const DECK_ACTS = {
     await refreshDecks();
   },
   async delete(deck) {
-    if (!(await ctx.askConfirm(`“${deck.name}” will be deleted for everyone. This can't be undone.`, { title: 'Delete this deck?', ok: 'Delete deck', danger: true }))) return;
+    if (!(await ctx.askConfirm('The deck goes for good. Its games stay in your stats.', { title: `Delete ${deck.name}?`, ok: 'Delete', cancel: 'Keep it', danger: true }))) return;
     await ctx.api(deckURL(deck.id), { method: 'DELETE' });
     ctx.toast(`Deleted “${deck.name}”`, 'ok');
     await refreshDecks();

@@ -6,7 +6,7 @@
 //   redrawCollection()            the same for the cards you own, after an import
 //   tileHTML(tile)                one deck as a tile, for every list of decks
 import { esc, icon, pips, sym, COLOUR_NAME } from './settings.js';
-import { rose, fanCards } from './kit.js';
+import { rose, fanCards, emptyArt } from './kit.js';
 import { normName } from './names.js';
 import { closeMenu, openMenu } from './deck-menu.js';
 import { loadCollection, buildCollection, drawCollection, facts } from './collection.js';
@@ -183,8 +183,8 @@ function put(html) {
 function drawYours() {
   const all = getDecks().filter((d) => groupOf(d) === MINE), list = all.filter(matches);
   if (!all.length) {
-    return put(`<div class="empty lib-empty">${icon('cards')}<h3>You haven’t built a deck yet</h3><p>Start from nothing, paste a list from MTGA or Moxfield, or let the table make one for you. Any deck under Ready to play can be copied, too.</p>
-      <div class="acts"><button type="button" class="btn" data-do="import">${icon('upload')}Import a list</button><button type="button" class="btn" data-do="generate">${icon('wand')}Generate</button><button type="button" class="btn" data-do="ready">See the decks ready to play</button></div></div>`);
+    return put(`<div class="empty lib-empty lib-none">${emptyArt('Serra Angel')}<h3>No decks yet</h3><p>Start from a ready-made one, or build your own.</p>
+      <div class="acts"><button type="button" class="btn" data-do="import">${icon('upload')}Import a list</button><button type="button" class="btn" data-do="generate">${icon('wand')}Generate</button><button type="button" class="btn" data-do="ready">Browse ready-made decks</button></div></div>`);
   }
   const last = filtered() ? null : all.filter((d) => d.plays && d.lastPlayedAt).sort((a, b) => b.lastPlayedAt.localeCompare(a.lastPlayedAt))[0];
   const rest = list.filter((d) => d !== last).sort((a, b) => (b.lastPlayedAt || '').localeCompare(a.lastPlayedAt || '') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));

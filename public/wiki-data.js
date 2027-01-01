@@ -25,7 +25,7 @@ import { GLOSSARY, findTerm, normTerm, TERM_PATTERN } from './glossary-data.js';
 import { TUTORIALS } from './tutorial-data.js';
 
 export const KINDS = {
-  tutorial: { label: 'Tutorial', plural: 'Tutorials' },
+  tutorial: { label: 'Guide', plural: 'Guides' },
   keyword: { label: 'Keyword ability', plural: 'Keyword abilities' },
   action: { label: 'Keyword action', plural: 'Keyword actions' },
   game: { label: 'Game term', plural: 'Game terms' },

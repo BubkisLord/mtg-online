@@ -24,12 +24,12 @@ let screen = null;
 let preview = null; // preview.js, once loaded
 
 // ---------------------------------------------------------------- toasts, confirm, banner
-const TOAST_ICON = { error: 'error', warn: 'error', ok: 'ok', '': 'info' };
+const TOAST_ICON = { error: 'alert', warn: 'alert', ok: 'ok', '': 'info' };
 function toast(text, kind = '') {
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
   el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
-  el.innerHTML = `${icon(TOAST_ICON[kind] || 'info')}<span>${esc(text)}</span>`;
+  el.innerHTML = `${icon(/^(Invite|Table) (link|code) copied/.test(text) ? 'copy' : TOAST_ICON[kind] || 'info')}<span>${esc(text)}</span>`;
   const box = $('toasts');
   box.append(el);
   while (box.children.length > 3) box.firstElementChild.remove();
@@ -248,7 +248,7 @@ function fallbackTable(root, err) {
   </div></div>`;
   root.querySelector('#fbReload').onclick = () => location.reload();
   root.querySelector('#fbLeave').onclick = () => leaveTable();
-  root.querySelector('#fbConcede').onclick = async () => { if (await askConfirm('Concede this game?', { ok: 'Concede', danger: true })) act({ type: 'concede' }); };
+  root.querySelector('#fbConcede').onclick = async () => { if (await askConfirm('You lose the game.', { title: 'Concede this game?', ok: 'Concede', cancel: 'Keep playing', danger: true })) act({ type: 'concede' }); };
   return {
     update(s) {
       root.querySelector('#fbCode').textContent = s.code;
@@ -816,7 +816,7 @@ async function loadPreviewHandlers() {
   }
   const sit = (code, extra) => { wantRoom = true; if (state?.code === code) render([]); else join(code, extra); };
   for (const b of document.querySelectorAll('[data-open-settings]')) { b.innerHTML = icon('gear'); b.onclick = () => openSettings(); }
-  initHome({ api, toast, show, ME, modes: () => STATIC.modes, state: () => state, seats, create: createTable, join: sit, rejoin: sit, render: () => { wantRoom = true; render([]); },
+  initHome({ openReviews, api, toast, show, ME, modes: () => STATIC.modes, state: () => state, seats, create: createTable, join: sit, rejoin: sit, render: () => { wantRoom = true; render([]); },
     openLibrary, openEditor, openStats: () => openStats(), refreshDecks: () => refreshDecks().catch(() => {}) });
   setupWaiting();
   initPeople({ api, toast, askConfirm, send, join: sit, ME, getDecks, loadDecks: () => refreshDecks().catch(() => {}), modes: () => STATIC.modes, state: () => state, openStats, openLibrary, inviteTo, tables, onPeople: drawHero });

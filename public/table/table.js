@@ -581,7 +581,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
         ...(document.fullscreenEnabled ? [{ label: document.fullscreenElement ? 'Leave full screen' : 'Full screen', icon: ICON.full, run: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})) }] : []),
         ...(ctx.me && onReport ? [{ label: 'Report a problem', icon: ICON.help, group: 'end', run: () => reportProblem() }] : []),
         { label: st.phase === 'playing' && ctx.me ? 'Leave table' : 'Back to lobby', icon: ICON.door, group: 'end', run: () => ctx.onLeave() },
-        ...(ctx.me && st.phase === 'playing' && !selfPlayer()?.lost && !selfPlayer()?.conceded ? [{ label: 'Concede', icon: ICON.close, danger: true, group: 'end', run: async () => { if (await ui.confirm('Concede this game?', 'Concede', { danger: true, sub: st.players.length > 2 ? 'The others play on; you can stay and watch.' : 'Your opponent wins the game.' })) ctx.send({ type: 'concede' }); } }] : []),
+        ...(ctx.me && st.phase === 'playing' && !selfPlayer()?.lost && !selfPlayer()?.conceded ? [{ label: 'Concede', icon: ICON.close, danger: true, group: 'end', run: async () => { if (await ui.confirm('Concede this game?', 'Concede', { danger: true, sub: st.players.length > 2 ? 'The others play on; you can stay and watch.' : `${st.players.find((p) => p.id !== ctx.me)?.name || 'Your opponent'} wins.` })) ctx.send({ type: 'concede' }); } }] : []),
       ], t, { align: 'end', cls: 'tb-tablemenu' });
       default: return undefined;
     }

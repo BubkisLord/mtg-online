@@ -20,7 +20,7 @@ let ctx = null, ready = false, count = null, toastFor = false;
 const R = { list: [], id: null, data: null, seq: 0, draft: '', card: null }; // card: the custom card being looked at
 export function initReviews(c) { ctx = c; reviewsChanged(); }
 
-const realName = (id) => (id === ctx.ME.player?.id ? ctx.ME.player.name : ctx.ME.players?.find((p) => p.id === id)?.name || id);
+const realName = (id) => (id === ctx.ME.player?.id ? ctx.ME.player.name : ctx.ME.players?.find((p) => p.id === id)?.name || R.data?.names?.[id] || id);
 const nameOf = (id) => (id === ctx.ME.player?.id ? 'You' : realName(id));
 export const reviewsWaiting = () => count || 0;
 export const workTabs = (at) => `<div class="seg wk-tabs" role="group" aria-label="Workshop">${[['editor', 'Card editor'], ['reviews', 'Reviews']].map(([id, l]) => `<button type="button" data-work="${id}" class="${id === at ? 'on' : ''}"${id === at ? ' aria-current="page"' : ''}>${l}${id === 'reviews' ? `<span class="count${count ? '' : ' hidden'}" data-waiting>${count || ''}</span>` : ''}</button>`).join('')}</div>`;

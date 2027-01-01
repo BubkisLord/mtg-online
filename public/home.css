@@ -23,7 +23,9 @@
 .login-links .link-btn, #back { font-size: 15px; }
 .login-msg { font: 15px/1.45 var(--font-ui); }
 .login-msg:empty { display: none; }
-.login-msg.err { color: #f2a796; }
+.login-msg.err { display: flex; align-items: center; gap: 9px; color: #f2a796; }
+.login-msg.err::before { content: ''; flex: none; width: 16px; height: 16px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 2.8 19.500h18.400L12 3.500Z M12 10v4.500M12 17.200v.300'/%3E%3C/svg%3E") center / contain; }
+.input[data-wrong] { border-color: #ea8571; }
 .login-msg.wait { color: #e9c377; }
 .login .fan-note { position: absolute; left: 70px; bottom: 26px; width: min(500px, 100% - 110px); font-size: 13px; line-height: 1.5; color: var(--muted); }
 

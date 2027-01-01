@@ -5,6 +5,7 @@
 // colours, bests and achievements. Charts are plain HTML and SVG: brass is you, blue whoever beat you.
 import { esc, icon, avatar } from './settings.js';
 import { deckThumb } from './decks.js';
+import { emptyArt } from './kit.js';
 import { achievements } from './achievements.js';
 
 const $ = (id) => document.getElementById(id);
@@ -116,17 +117,18 @@ async function load(id) {
     draw();
   } catch (e) {
     if (n !== seq) return;
-    main.innerHTML = `<div class="oops"><b>${icon('error')}Couldn’t load these stats</b><span>${esc(e.message)}</span><button type="button" class="btn" data-retry>Try again</button></div>`;
+    main.innerHTML = `<div class="oops"><b>${icon('alert')}${id === ctx.ME?.player?.id ? 'Your' : 'These'} stats didn’t load</b><span>${esc(e.message)}</span><button type="button" class="btn" data-retry>${icon('refresh')}Try again</button></div>`;
   } finally { if (n === seq) { main.classList.remove('loading'); main.removeAttribute('aria-busy'); } }
 }
 
 function draw() {
-  const main = $('psMain'), s = prof.stats;
+  const main = $('psMain'), s = prof?.stats;
   for (const b of $('psTabs').children) { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
+  if (!prof) return; // still loading: the tab is drawn when it's in
   if (prof.limited) { main.innerHTML = `<div class="empty ps-none"><h3>${count(prof.games, 'game')}, ${prof.wins} won</h3><p>The rest is for ${esc(prof.name)}’s friends.</p></div>`; return; }
   if (tab === 'achievements') { main.innerHTML = '<div id="ps-achievements"></div>'; fill(['achievements']); return; }
   if (!prof.games) {
-    main.innerHTML = `<div class="empty ps-none"><h3>No finished games yet</h3><p>${mine() ? 'Your stats start with your first game. Finish one and this page fills in.' : `${esc(prof.name)} hasn’t finished a game yet.`}</p></div>`;
+    main.innerHTML = `<div class="empty ps-none">${emptyArt('Lightning Bolt')}<h3>No finished games yet</h3><p>${mine() ? 'Your stats start with your first game. Finish one and this page fills in.' : `${esc(prof.name)} hasn’t finished a game yet.`}</p></div>`;
     return;
   }
   if (tab === 'replays') { main.innerHTML = replays(); return; }
@@ -196,7 +198,7 @@ function form() {
   let lo = Math.floor(Math.min(...pts.map((p) => p.y)) / 10) * 10, hi = Math.ceil(Math.max(...pts.map((p) => p.y)) / 10) * 10;
   while (hi - lo < 30) { if (hi < 100) hi += 10; if (hi - lo < 30 && lo > 0) lo -= 10; }
   const step = hi - lo > 60 ? 20 : 10, marks = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) marks.push(v);
-  const X = (i) => (i / (pts.length - 1)) * 100, Y = (v) => 100 - ((v - lo) / (hi - lo)) * 100, end = pts.at(-1), w = 100 / (pts.length - 1);
+  const X = (i) => (i / (pts.length - 1)) * 100, Y = (v) => 100 - ((v - lo) / (hi - lo)) * 100, end = pts.at(-1), w = Math.min(20, 100 / (pts.length - 1));
   const line = pts.map((p, i) => `${X(i).toFixed(2)},${Y(p.y).toFixed(2)}`).join(' '), day = (at) => (dayKey(new Date(at)) === dayKey(new Date()) ? 'Today' : dateOf(at, { day: 'numeric', month: 'short' }));
   return part('form', title, `<div class="ps-line"><div class="ps-axis" aria-hidden="true">${marks.map((v) => `<span style="top:${Y(v)}%">${v}%</span>`).join('')}</div>
       <div class="ps-plot" data-walk="1" role="group" aria-label="Win rate over time, now ${end.y}%. Arrow keys move along the line.">

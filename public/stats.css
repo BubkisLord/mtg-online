@@ -37,7 +37,7 @@
 .ps-ends { display: flex; justify-content: space-between; margin: 20px 60px 0 0; font: 400 14px/1 var(--font-ui); color: var(--muted); }
 
 /* rows: friends, achievements, and how often each deck wins */
-.ps-rows li { display: flex; align-items: center; gap: 14px; min-height: 60px; border-top: 1px solid var(--line); }
+.ps-rows li { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 0; box-sizing: border-box; border-top: 1px solid var(--line); }
 .ps-rows .avatar { --size: 38px; flex: none; }
 .ps-rows li > div, .ps-games li > div { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ps-rows b, .ps-games b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15.5px/1.25 var(--font-ui); } .ps-rows div > span, .ps-games div > span { font: 400 14px/1.35 var(--font-ui); color: var(--muted); }
@@ -85,8 +85,9 @@
 @media (max-width: 760px) {
   .ps-head { flex-wrap: wrap; gap: 14px; } .ps-who { flex: 1; } .ps-who .avatar { --size: 44px; } .ps-head .spacer { display: none; } .ps-head .seg { order: 3; width: 100%; box-sizing: border-box; } .ps-head .seg button { flex: 1; padding: 0 6px; }
   .ps-tiles { gap: 18px 14px; padding: 20px 0; } .ps-tiles > div { flex: 1 1 40%; } .ps-tiles b { font-size: 32px; } .ps-tiles span { font-size: 14px; }
+  .sp .sp-seg { max-width: 100%; box-sizing: border-box; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; } .sp-seg button { flex: none; }
   .ps-line { height: 150px; margin-right: 48px; } .ps-axis span { margin-left: 8px; } .ps-ends { margin-right: 48px; }
-  .ps-rates li > b, .ps-row.even .ps-rates li > b { width: auto; flex: 1 1 40%; } .ps-rates .ps-bar { flex: 1 1 24%; } .ps-rates li { gap: 12px; }
+  .ps-rates li > b, .ps-row.even .ps-rates li > b { width: auto; flex: 1; } .ps-rates .ps-bar { flex: 0 0 52px; } .ps-rates li { gap: 12px; }
   .ps-games li { flex-wrap: wrap; gap: 8px 12px; padding: 12px 0; } .ps-games li > div { flex: 1 1 60%; } .ps-games b { white-space: normal; } .ps-games time { flex: 1; margin-left: 68px; } .ps-games .btn, .ps-noreplay { width: auto; } .ps-games .btn { padding: 0 14px; }
 }
 @media (forced-colors: active) { .ps-bar i, .ps-days i, .ps-scale i, .ps-hit i { forced-color-adjust: none; } }

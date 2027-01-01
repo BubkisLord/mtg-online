@@ -324,7 +324,7 @@ async function search() {
   try { res = await ctx.api(`/api/cards?q=${encodeURIComponent(q)}&limit=90&sort=played${B.ownedOnly ? '&owned=1' : ''}`); } catch (e) {
     if (seq !== searchSeq) return;
     B.results = []; $('bFound').textContent = '';
-    box.innerHTML = `<div class="oops"><b>${icon('alert')}The search didn’t work</b><span>${esc(e.message)}</span><button type="button" class="btn" data-again>Try again</button></div>`;
+    box.innerHTML = `<div class="oops"><b>${icon('alert')}The search didn’t work</b><span>${esc(e.message)}</span><button type="button" class="btn" data-again>${icon('refresh')}Try again</button></div>`;
     box.querySelector('[data-again]').onclick = search;
     return;
   }

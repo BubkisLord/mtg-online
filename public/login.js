@@ -5,7 +5,7 @@
   let creating = false, recovering = false, inviteOnly = false;
   const invite = new URLSearchParams(location.search).get('invite') || '';
 
-  function msg(text, kind = 'err') { $('err').className = `login-msg ${text ? kind : ''}`; $('err').textContent = text; }
+  function msg(text, kind = 'err') { $('err').className = `login-msg ${text ? kind : ''}`; $('err').textContent = text; for (const i of document.querySelectorAll('.login input')) i.toggleAttribute('data-wrong', !!text && kind === 'err' && i.id === (/name/i.test(text) && !/password/i.test(text) ? 'user' : 'pw')); }
   async function post(body, url = '/api/login') {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const data = await r.json().catch(() => ({}));

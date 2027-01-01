@@ -82,7 +82,7 @@ async function reload() {
   } catch (e) {
     if (seq !== st.seq) return;
     st.loading = false;
-    $('offGrid').innerHTML = `<div class="oops"><b>${icon('alert')}The decks couldn’t be fetched</b><span>${esc(e.message)}</span><button type="button" class="btn" id="offRetry">Try again</button></div>`;
+    $('offGrid').innerHTML = `<div class="oops"><b>${icon('alert')}The decks couldn’t be fetched</b><span>${esc(e.message)}</span><button type="button" class="btn" id="offRetry">${icon('refresh')}Try again</button></div>`;
     $('offRetry').onclick = () => reload();
   }
 }
@@ -117,7 +117,7 @@ async function loadMore({ grown = false } = {}) {
   } catch (e) {
     if (seq !== st.seq) return;
     st.loading = false;
-    $('offMore').innerHTML = `<span class="muted">${esc(e.message)}</span><button class="btn ghost sm" id="offMoreRetry">Try again</button>`;
+    $('offMore').innerHTML = `<span class="muted">${esc(e.message)}</span><button class="btn ghost sm" id="offMoreRetry">${icon('refresh')}Try again</button>`;
     $('offMoreRetry').onclick = () => loadMore({ grown: true });
   }
 }

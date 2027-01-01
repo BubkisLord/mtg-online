@@ -114,7 +114,7 @@ function deckForClient(d, who) {
       const r = reviewOf(deck, db, who), refs = [deck.commander, deck.partner, ...deck.main.map((e) => e.card), ...deck.sideboard.map((e) => e.card), ...(r?.since ? [...r.since.main, ...r.since.side].map((x) => x.card) : [])];
       return json(res, code, { hints: Object.fromEntries(customRefs(deck).filter((x) => db.get(x)).map((x) => [x, powerHints(db.get(x), db)])),
         sim: { no: noSim(deck), running: sims.running(id), failed: simFailed.get(id) === r?.stamp && !r?.sim },
-        deck: { ...librarySummary(deck), commander: deck.commander, partner: deck.partner || null, main: deck.main, sideboard: deck.sideboard }, review: r, cards: Object.fromEntries([...new Set(refs)].filter((x) => x && db.get(x)).map((x) => [x, publicCard(db.get(x))])) });
+        deck: { ...librarySummary(deck), commander: deck.commander, partner: deck.partner || null, main: deck.main, sideboard: deck.sideboard }, review: r, names: Object.fromEntries([deck.owner, ...(r?.reviewers || []).map((x) => x.id), ...(r?.comments || []).map((x) => x.by)].map((x) => [x, auth.players.find((p) => p.id === x)?.name || x])), cards: Object.fromEntries([...new Set(refs)].filter((x) => x && db.get(x)).map((x) => [x, publicCard(db.get(x))])) });
     };
     if (!deck || !customRefs(deck).length || !(seesDeck(who, deck) || who.host)) throw new HttpError(404, 'That deck has nothing to review');
     try {

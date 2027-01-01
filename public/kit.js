@@ -29,3 +29,13 @@ export async function fanCards(el, cards) {
   });
   el.replaceChildren(...els);
 }
+
+// A small picture over an empty screen's words: a real card's art (none when the card data hasn't arrived).
+export function emptyArt(name) {
+  const id = `ea${Math.random().toString(36).slice(2, 8)}`;
+  fetch(`/api/cards/named?name=${encodeURIComponent(name)}`).then((r) => (r.ok ? r.json() : null)).then((c) => {
+    const el = document.getElementById(id);
+    if (el && c?.id) { el.style.backgroundImage = `url("/art/${c.artId || c.id}.jpg")`; el.hidden = false; }
+  }).catch(() => {});
+  return `<span class="empty-art" id="${id}" hidden aria-hidden="true"></span>`;
+}

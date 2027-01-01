@@ -1,18 +1,20 @@
 // The rules wiki and tutorials overlay (DESIGN.md "Rules wiki and tutorials").
 //
 //   installWiki()                     Ctrl+K / Cmd+K anywhere toggles it; call once at startup
-//   openWiki({ query, open, tab })    open it; `open` is a key ('term:flying', 'article:ramp', 'tutorial:basics')
+//   openWiki({ query, open, tab })    open it; `open` is a key ('term:flying', 'article:ramp', 'tutorial:basics', 'kind:keyword');
+//                                     tab 'learn' opens the guides
 //   closeWiki() / toggleWiki() / isWikiOpen()
 //
-// One floating panel: a search box, a list on the left (search hits, topic lists or the tutorials)
-// and a reader on the right. In a game it leaves the right rail uncovered and has no backdrop, so the
-// stack, the response timer and its buttons stay usable; the game isn't paused. Keys typed inside it
-// never reach the table's shortcuts. Cards open in the usual preview chain (preview.js) above it.
+// A page under the top bar: a search box and the topics on the left, then a reader with a lesson to try and what the
+// page goes with beside it. In a game it's a floating panel instead, which leaves the right rail uncovered and has no
+// backdrop, so the stack, the response timer and its buttons stay usable; the game isn't paused. Keys typed inside it
+// never reach the table's shortcuts. Cards open in the usual preview (preview.js) above it.
 
 import { raise } from './top-layer.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { searchWiki, resolveLink, browse, entryByKey, KINDS } from './wiki-data.js';
 import { TUTORIALS, GROUPS } from './tutorial-data.js';
+import { LESSONS } from './lesson-data.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -20,17 +22,17 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(naviga
 export const WIKI_KEY = IS_MAC ? '⌘K' : 'Ctrl+K';
 const DONE_KEY = 'mtg.learn.done';
 const PLACE_KEY = 'mtg.learn.page';
-const CATEGORY_ORDER = ['tutorial', 'keyword', 'action', 'game', 'type', 'turn', 'zone', 'effect', 'mode', 'app'];
+const CATEGORY_ORDER = ['keyword', 'action', 'game', 'type', 'turn', 'zone', 'effect', 'mode', 'app', 'tutorial'];
 
 const SVG = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
-export const BOOK_ICON = SVG('<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5Z"/><path d="M9 7.5h7M9 11h5"/>');
 const I = {
   search: SVG('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
   x: SVG('<path d="M6 6l12 12M18 6L6 18"/>'),
   back: SVG('<path d="M15 18l-6-6 6-6"/>'),
   next: SVG('<path d="M9 6l6 6-6 6"/>'),
   check: SVG('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
-  cap: SVG('<path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9Z"/><path d="M6.5 11v5c1.5 1.6 3.4 2.4 5.5 2.4s4-.8 5.5-2.4v-5"/>'),
+  arrow: SVG('<path d="M4 12h15M13 6l6 6-6 6"/>'),
+  player: SVG('<circle cx="12" cy="8.500" r="3.800"/><path d="M4.800 20c.8-4 3.700-6 7.200-6s6.400 2 7.200 6"/>'),
 };
 
 const store = {
@@ -92,7 +94,7 @@ async function fillCards(root) {
 }
 
 // ── State ───────────────────────────────────────────────────────────────────────────────────
-let W = null; // { el, scrim, input, list, read, tab, items, sel, category, view, history, restore, cardSeq, cardTimer }
+let W = null; // { el, input, list, read, items, sel, view, history, restore, nav, cardSeq, cardTimer }
 
 export const isWikiOpen = () => !!W;
 
@@ -105,67 +107,61 @@ function build() {
   const el = document.createElement('div');
   el.className = 'wk';
   el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-label', 'Rules wiki and tutorials');
+  el.setAttribute('aria-label', 'Rules wiki and guides');
   el.innerHTML = `
-    <header class="wk-head">
-      <label class="wk-search">${I.search}<input class="wk-q" type="search" placeholder="Search keywords, cards, card types, rules…" autocomplete="off" spellcheck="false" aria-label="Search the rules wiki"></label>
-      <nav class="wk-tabs" role="tablist">
-        <button type="button" role="tab" class="wk-tab" data-tab="search">Search</button>
-        <button type="button" role="tab" class="wk-tab" data-tab="learn">Guides</button>
-      </nav>
-      <button type="button" class="wk-x" aria-label="Close the wiki" title="Close (Esc)">${I.x}</button>
-    </header>
-    <div class="wk-body">
-      <div class="wk-list" role="listbox" aria-label="Results"></div>
-      <article class="wk-read" tabindex="-1" aria-live="polite"></article>
+    <div class="wk-left">
+      <div class="wk-find"><label class="search">${I.search}<input class="wk-q input" type="search" placeholder="Search the rules" autocomplete="off" spellcheck="false" aria-label="Search the rules wiki"></label>
+        <button type="button" class="icon-btn wk-x" aria-label="Close the rules wiki" title="Close (Esc)">${I.x}</button></div>
+      <div class="wk-list" role="listbox" aria-label="Topics"></div>
+      <p class="wk-running">The game keeps running while this is open.</p>
     </div>
-    <footer class="wk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span><kbd>${esc(WIKI_KEY)}</kbd> toggle</span><span class="wk-foot-note"></span></footer>`;
-  const scrim = document.createElement('div');
-  scrim.className = 'wk-scrim';
-  scrim.addEventListener('pointerdown', () => closeWiki());
-  return { el, scrim };
+    <article class="wk-read" tabindex="-1" aria-live="polite"></article>`;
+  return el;
 }
 
 // `topics`: { title, items: [{ key, title }] } lists one card's pages (a card preview's rules button).
 export function openWiki({ query = null, open = null, tab = null, topics = null } = {}) {
   if (!W) {
-    const { el, scrim } = build();
-    W = { el, scrim, input: el.querySelector('.wk-q'), list: el.querySelector('.wk-list'), read: el.querySelector('.wk-read'), tab: 'search', items: [], sel: -1, category: null, view: null, history: [], restore: document.activeElement, cardSeq: 0 };
+    const el = build(), game = inGame();
+    W = { el, input: el.querySelector('.wk-q'), list: el.querySelector('.wk-list'), read: el.querySelector('.wk-read'), items: [], sel: -1, view: null, history: [], restore: document.activeElement, cardSeq: 0 };
     wire();
-    const game = inGame();
     el.classList.toggle('in-game', game);
-    if (!game) document.body.append(scrim);
     document.body.append(el);
     raise(el);
-    placeInGame();
-    addEventListener('resize', placeInGame);
-    if (!reduce()) el.animate([{ opacity: 0, transform: 'translateY(-8px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'ease-out' });
-    W.el.querySelector('.wk-foot-note').textContent = game ? 'The game keeps running while this is open' : '';
+    place();
+    addEventListener('resize', place);
+    if (!game) { // a page of its own: Learn is where you are until it closes
+      document.documentElement.classList.add('wk-open');
+      W.nav = document.querySelector('#topbar [data-nav][aria-current]');
+      el.classList.toggle('covers', W.nav?.dataset.nav !== 'learn'); // opened over another screen: a cross goes back to it
+      W.nav?.removeAttribute('aria-current');
+      document.querySelector('#topbar [data-nav=learn]')?.setAttribute('aria-current', 'page');
+    }
+    if (!reduce()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' });
   }
-  if (tab) setTab(tab);
-  else if (!W.view) setTab(open?.startsWith('tutorial:') ? 'learn' : 'search');
-  if (query != null) { W.input.value = query; setTab('search'); runSearch(); }
+  if (query != null) { W.input.value = query; runSearch(); }
   if (topics?.items?.length) {
     W.input.value = '';
-    if (W.tab !== 'search') setTab('search');
-    renderList([{ head: topics.title }, ...topics.items.map((l) => { const e = entryByKey(l.key); return { key: l.key, type: e?.type, kind: e?.kind, title: l.title }; })]);
+    renderList([{ up: true, title: 'All topics' }, { head: topics.title }, ...topics.items.map((l) => { const e = entryByKey(l.key); return { key: l.key, type: e?.type, kind: e?.kind, title: l.title }; })]);
     open = topics.items[0].key;
-  }
+  } else if (query == null && (open || tab || !W.items.length)) { W.input.value = ''; runSearch(); }
   if (open) show(open);
-  else if (!W.view || tab) { if (W.tab === 'learn') learnWelcome(); else if (!W.view) welcome(); }
-  if (!open || query != null) W.input.focus({ preventScroll: true });
+  else if (tab === 'learn') show('kind:tutorial');
+  else if (!W.view || tab) welcome();
+  if (!matchMedia('(pointer: coarse)').matches && (!open || query != null)) W.input.focus({ preventScroll: true });
   return W;
 }
 
 export function closeWiki() {
   if (!W) return;
-  const { el, scrim, restore } = W;
-  removeEventListener('resize', placeInGame);
+  const { el, restore, nav } = W;
+  removeEventListener('resize', place);
   clearTimeout(W.cardTimer);
   W = null;
-  scrim.remove();
+  document.documentElement.classList.remove('wk-open');
+  if (nav) { document.querySelector('#topbar [aria-current]')?.removeAttribute('aria-current'); nav.setAttribute('aria-current', 'page'); }
   if (reduce()) el.remove();
-  else el.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 120, easing: 'ease-in' }).finished.then(() => el.remove(), () => el.remove());
+  else el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: 'ease-in' }).finished.then(() => el.remove(), () => el.remove());
   if (restore?.isConnected && typeof restore.focus === 'function') restore.focus({ preventScroll: true });
 }
 
@@ -181,12 +177,12 @@ function reduce() {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-// In a game, keep clear of the right rail (stack, timer, Pass) and the hand.
-function placeInGame() {
+// Under the top bar; in a game, clear of the right rail (stack, timer, Pass) and the hand.
+function place() {
   if (!W) return;
-  const rail = document.querySelector('.tb-rail');
-  const right = W.el.classList.contains('in-game') && rail ? Math.max(16, innerWidth - rail.getBoundingClientRect().left + 12) : null;
-  W.el.style.setProperty('--wk-right', right == null ? '' : `${right}px`);
+  const rail = W.el.classList.contains('in-game') && document.querySelector('.tb-rail'), bar = document.getElementById('topbar');
+  W.el.style.setProperty('--wk-right', rail ? `${Math.max(16, innerWidth - rail.getBoundingClientRect().left + 12)}px` : '');
+  W.el.style.setProperty('--wk-top', `${bar && !bar.classList.contains('hidden') ? Math.round(bar.getBoundingClientRect().height) : 0}px`);
 }
 
 // ── Wiring ──────────────────────────────────────────────────────────────────────────────────
@@ -195,9 +191,8 @@ function wire() {
   el.addEventListener('keydown', onKey);
   el.addEventListener('keyup', (e) => e.stopPropagation());
   el.addEventListener('pointerdown', (e) => e.stopPropagation()); // the table closes its menus on pointerdown
-  input.addEventListener('input', () => { W.category = null; setTab('search'); });
+  input.addEventListener('input', () => { runSearch(); el.classList.toggle('finding', !!input.value.trim()); });
   el.querySelector('.wk-x').onclick = () => closeWiki();
-  for (const b of el.querySelectorAll('.wk-tab')) b.onclick = () => { setTab(b.dataset.tab); if (b.dataset.tab === 'learn' && !W.view?.startsWith('tutorial:')) learnWelcome(); };
   el.addEventListener('click', onClick);
   el.addEventListener('contextmenu', (e) => {
     const slot = e.target.closest('.wk-cardslot.has-card, .wk-cardrow');
@@ -252,27 +247,19 @@ function onClick(e) {
     else if (k === 'next') turnPage(1);
     else if (k === 'finish') finishTutorial();
     else if (k === 'page') goPage(Number(act.dataset.page));
-    else if (k === 'query') { W.input.value = act.dataset.q; setTab('search'); runSearch(); W.input.focus(); }
+    else if (k === 'query') { W.input.value = act.dataset.q; runSearch(); const it = W.items.find((x) => !x.head); if (it) activate(it); }
     else if (k === 'card') readCard(act);
   }
-}
-
-function setTab(tab) {
-  W.tab = tab;
-  for (const b of W.el.querySelectorAll('.wk-tab')) { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
-  W.el.dataset.tab = tab;
-  if (tab === 'learn') listTutorials(); else runSearch();
 }
 
 // ── The list ────────────────────────────────────────────────────────────────────────────────
 function rowHTML(it, i) {
   if (it.head) return `<div class="wk-group" role="presentation">${esc(it.head)}</div>`;
-  const done = it.type === 'tutorial' && tutorialsDone().has(it.id);
+  if (it.category) return `<button type="button" class="wk-row wk-cat" role="option" data-i="${i}" id="wk-r${i}"><span>${esc(it.title)}</span><small>${it.count}</small></button>`;
+  if (it.up) return `<button type="button" class="wk-row wk-cat" role="option" data-i="${i}" id="wk-r${i}">${I.back}<span>${esc(it.title)}</span></button>`;
   const kind = it.type === 'card' ? (it.card.type || 'Card') : it.kindLabel || KINDS[it.kind]?.label || '';
-  return `<button type="button" class="wk-row${it.type === 'card' ? ' wk-cardrow' : ''}${it.more ? ' wk-more' : ''}" role="option" data-i="${i}" id="wk-r${i}">
-    <span class="wk-rtitle">${done ? `<i class="wk-done" title="Finished">${I.check}</i>` : ''}${it.type === 'card' && it.card.cost ? `<span class="wk-rcost">${symbolsHTML(it.card.cost)}</span>` : ''}<span>${esc(it.title)}</span></span>
-    <span class="wk-rkind">${esc(kind)}${it.minutes ? ` · ${it.minutes} min` : ''}${it.count != null ? ` · ${it.count}` : ''}</span>
-    ${it.summary ? `<span class="wk-rsum">${esc(it.summary)}</span>` : ''}</button>`;
+  return `<button type="button" class="wk-row${it.type === 'card' ? ' wk-cardrow' : ''}" role="option" data-i="${i}" id="wk-r${i}">
+    <span class="wk-rtitle"><span>${esc(it.title)}</span>${it.type === 'card' && it.card.cost ? `<span class="wk-rcost">${symbolsHTML(it.card.cost)}</span>` : ''}</span><small>${esc(kind)}</small></button>`;
 }
 
 function renderList(items) {
@@ -301,31 +288,34 @@ function move(d) {
 }
 
 function activate(it) {
-  if (it.category) { W.category = it.category; runSearch(); return; }
-  if (it.up) { W.category = null; runSearch(); return; }
+  if (it.category) { show(`kind:${it.category}`, { push: true }); return; }
+  if (it.up) { runSearch(); markView(); return; }
   if (it.type === 'card') { readCard({ _card: it.card }); return; }
   show(it.key, { push: true });
 }
 
-const hitItem = (h) => ({ key: h.key, type: h.type, id: h.id, kind: h.kind, title: h.title, summary: h.summary, minutes: h.entry?.minutes });
+const hitItem = (h) => ({ key: h.key, type: h.type, id: h.id, kind: h.kind, title: h.title, summary: h.summary });
+const PLURAL = (k) => KINDS[k].plural;
+// the row of what is being read: its topic, or the search hit itself
+function markView() {
+  const kind = W.view?.startsWith('kind:') ? W.view.slice(5) : W.view && entryByKey(W.view.replace(/^done:/, 'tutorial:'))?.kind;
+  const at = W.items.findIndex((x) => (x.category ? x.category === kind : x.key && x.key === W.view));
+  if (at >= 0 || W.items[0]?.category) { W.sel = at; markSel(); }
+}
 
 function runSearch() {
-  if (!W || W.tab !== 'search') return;
+  if (!W) return;
   const q = W.input.value.trim();
   clearTimeout(W.cardTimer);
   if (!q) {
-    if (W.category) {
-      renderList([{ up: true, title: 'All topics', kindLabel: 'Back', type: 'up' }, { head: KINDS[W.category].plural }, ...browse(W.category).map(hitItem)]);
-      W.sel = 2; markSel();
-    } else {
-      renderList([{ head: 'Browse' }, ...CATEGORY_ORDER.map((k) => ({ category: k, title: KINDS[k].plural, type: 'category', count: browse(k).length, kindLabel: 'Topic' }))]);
-    }
+    renderList(CATEGORY_ORDER.map((k) => ({ category: k, title: PLURAL(k), count: browse(k).length })));
+    markView();
     return;
   }
   const hits = searchWiki(q, { limit: 30 }).map(hitItem);
   const items = hits.length ? [{ head: 'Rules and guides' }, ...hits] : [];
   renderList(items);
-  if (!hits.length) W.list.innerHTML = `<p class="wk-none">Nothing in the wiki for “${esc(q)}”.</p>`;
+  if (!hits.length) W.list.innerHTML = `<p class="wk-none">Nothing in the rules for “${esc(q)}”.</p>`;
   // cards come from the server, a moment later
   const seq = ++W.cardSeq;
   W.cardTimer = setTimeout(async () => {
@@ -346,61 +336,82 @@ function runSearch() {
   }, 180);
 }
 
-function listTutorials() {
-  const items = [];
-  for (const g of GROUPS) {
-    items.push({ head: g.title });
-    for (const t of TUTORIALS.filter((x) => x.group === g.id)) items.push({ key: `tutorial:${t.id}`, type: 'tutorial', id: t.id, kind: 'tutorial', title: t.title, summary: t.blurb, minutes: t.minutes });
-  }
-  renderList(items);
-  const at = W.view ? items.findIndex((x) => x.key === W.view) : -1;
-  if (at >= 0) { W.sel = at; markSel(); }
-}
-
 // ── The reader ──────────────────────────────────────────────────────────────────────────────
-function setRead(html, view, { push = false } = {}) {
-  if (push && W.view && W.view !== view) W.history.push(W.view);
+function setRead(html, view, { push = false, aside = '' } = {}) {
+  if (push && W.view !== view) W.history.push(W.view || 'home');
   W.view = view;
-  W.read.innerHTML = html;
+  W.el.classList.toggle('reading', !!view); W.el.classList.remove('finding'); // a phone shows the list or the page
+  const from = W.history.at(-1);
+  W.read.innerHTML = `${from && view ? `<button type="button" class="link-btn wk-back${/^(home|kind:)/.test(from) ? ' plain' : ''}" data-wk="back">${I.back}Back</button>` : ''}<div class="wk-main">${html}</div>${aside ? `<aside class="wk-aside">${aside}</aside>` : ''}`;
   W.read.scrollTop = 0;
+  markView();
   fillCards(W.read);
 }
-const backBtn = () => (W.history.length ? `<button type="button" class="wk-back" data-wk="back">${I.back}Back</button>` : '');
+const headHTML = (kind, title) => `${kind ? `<button type="button" class="wk-kind" data-open="kind:${kind}">${esc(PLURAL(kind))}</button>` : ''}<h1>${title}</h1>`;
 
 function back() {
   const prev = W.history.pop();
-  if (prev) show(prev, { push: false });
+  if (prev === 'home') welcome();
+  else if (prev) show(prev);
+}
+
+// Everything of one kind, A to Z; short lists say what each one is, and the guides go by group.
+function index(kind, { push }) {
+  const list = browse(kind), done = tutorialsDone();
+  const row = (e, sub = '') => `<li><button type="button" data-open="${esc(e.key)}"><span class="two"><b>${esc(e.title)}</b>${sub ? `<small>${symbolsHTML(sub)}</small>` : ''}</span></button></li>`;
+  let body;
+  if (kind === 'tutorial') {
+    body = GROUPS.map((g) => `<h2>${esc(g.title)}</h2><ul class="wk-index guides">${TUTORIALS.filter((t) => t.group === g.id).map((t) => `<li><button type="button" data-open="tutorial:${esc(t.id)}"><span class="two"><b>${esc(t.title)}</b><small>${esc(t.blurb)}</small></span><span class="wk-mins">${done.has(t.id) ? `<i class="wk-done">${I.check}</i>Read` : `${t.minutes} min`}</span></button></li>`).join('')}</ul>`).join('');
+  } else if (list.length <= 60) body = `<ul class="wk-index said">${list.map((e) => row(e, e.summary)).join('')}</ul>`;
+  else {
+    const by = new Map();
+    for (const e of list) { const l = /[a-z]/i.test(e.title[0]) ? e.title[0].toUpperCase() : '#'; by.set(l, [...(by.get(l) || []), e]); }
+    body = [...by].map(([l, es]) => `<section class="wk-az"><h2>${l}</h2><ul class="wk-index">${es.map((e) => row(e)).join('')}</ul></section>`).join('');
+  }
+  setRead(`<div class="wk-wide"><h1>${esc(PLURAL(kind))}</h1>${body}</div>`, `kind:${kind}`, { push });
+}
+
+// What happens in combat, drawn with real cards: each step is a card, damage on its way, or the player.
+const FIGS = {
+  trample: [['Colossal Dreadmaw'], [2, 'to the blocker'], ['Grizzly Bears'], [4, 'to the player', true], 0],
+  deathtouch: [['Typhoid Rats'], [1, 'is enough'], ['Colossal Dreadmaw']],
+  'first strike': [['White Knight'], [2, 'first'], ['Grizzly Bears']],
+};
+const figHTML = (term) => (FIGS[term] ? `<div class="wk-fig">${FIGS[term].map((x) => (!x ? `<span class="wk-player">${I.player}</span>` : x.length > 1 ? `<span class="wk-hit${x[2] ? ' hot' : ''}"><b>${x[0]}</b>${I.arrow}<small>${esc(x[1])}</small></span>` : `<button type="button" class="wk-cardslot" data-card="${esc(x[0])}" aria-label="${esc(x[0])}: read the card"><span class="wk-cardname">${esc(x[0])}</span></button>`)).join('')}</div>` : '');
+
+// Beside a page: the lesson that teaches it, and what it goes with.
+function asideHTML(e, key) {
+  const lesson = LESSONS.find((l) => l.wiki === key), links = (e.entry.related || []).map((r) => resolveLink(r)).filter((r) => r && r.key !== key);
+  const title = (r) => (r.type === 'term' ? cap(r.entry.term) : r.entry.title);
+  return `${lesson ? `<h2>Try it</h2><button type="button" class="wk-try" data-lesson="${esc(lesson.id)}"><span class="wk-tryart"></span><b>Play the lesson: ${esc(lesson.title)}</b></button>` : ''}
+    ${links.length ? `<h2>Goes with</h2><ul class="wk-with">${[...new Map(links.map((r) => [r.key, r])).values()].map((r) => `<li><button type="button" data-open="${esc(r.key)}"><span>${esc(title(r))}</span>${I.next}</button></li>`).join('')}</ul>` : ''}`.trim();
+}
+// the lesson's picture: the first card of yours in it
+async function tryArt(key) {
+  const l = LESSONS.find((x) => x.wiki === key), box = W?.read.querySelector('.wk-tryart');
+  const name = l && [...(l.you?.hand || []), ...(l.you?.battlefield || [])].map((c) => c.name || c).find((x) => !/^(Plains|Island|Swamp|Mountain|Forest)$/.test(x));
+  const c = box && name && await (await getPreview())?.getCardByName(name).catch(() => null);
+  if (c?.id && box.isConnected) box.style.backgroundImage = `url("/art/${c.artId || c.id}.jpg")`;
 }
 
 function show(key, { push = false } = {}) {
   if (!W) return;
+  if (key.startsWith('kind:')) { index(key.slice(5), { push }); return; }
+  if (key.startsWith('done:')) key = `tutorial:${key.slice(5)}`;
   if (key.startsWith('tutorial:')) {
     const t = TUTORIALS.find((x) => `tutorial:${x.id}` === key);
-    if (!t) return;
-    if (W.tab !== 'learn') setTab('learn');
-    const place = store.get(PLACE_KEY, {});
-    openTutorial(t, Math.min(place[t.id] || 0, t.pages.length - 1), { push });
+    if (t) openTutorial(t, Math.min(store.get(PLACE_KEY, {})[t.id] || 0, t.pages.length - 1), { push });
     return;
   }
   const e = entryByKey(key);
   if (!e) return;
   const g = e.entry;
-  const related = (e.type === 'term'
-    ? (g.related || []).map((r) => resolveLink(r)).filter(Boolean)
-    : (g.related || []).map((r) => resolveLink(r)).filter(Boolean))
-    .filter((r) => r.key !== key);
-  const relatedHTML = related.length ? `<div class="wk-related"><div class="wk-label">Related</div><div class="wk-chips">${related.map((r) => `<a href="#" class="wk-chip" data-open="${esc(r.key)}">${esc(r.type === 'term' ? cap(r.entry.term) : r.entry.title)}</a>`).join('')}</div></div>` : '';
-  const head = `<header class="wk-rhead">${backBtn()}<div class="wk-kind">${esc(KINDS[e.kind]?.label || '')}</div><h2>${esc(e.title)}</h2></header>`;
-  let body;
-  if (e.type === 'term') {
-    body = `<p class="wk-lede">${richHTML(linkGlossaryWords(g.text, g))}</p>
-      <figure class="wk-example"><figcaption>Example</figcaption><p>${richHTML(linkGlossaryWords(g.example, g))}</p></figure>
-      ${relatedHTML}
-      <footer class="wk-cr">Comprehensive Rules ${esc(g.rule)}${g.aliases.length ? ` · also: ${g.aliases.slice(0, 4).map(esc).join(', ')}` : ''}</footer>`;
-  } else {
-    body = `<p class="wk-lede">${richHTML(g.summary)}</p>${blocksHTML(g.body)}${relatedHTML}`;
-  }
-  setRead(head + body, key, { push });
+  const body = e.type === 'term'
+    ? `<p class="wk-lede">${richHTML(linkGlossaryWords(g.text, g))}</p>${figHTML(g.term)}<p>${richHTML(linkGlossaryWords(g.example, g))}</p>
+      <p class="wk-cr">${g.aliases.length ? `Also: ${g.aliases.slice(0, 4).map(esc).join(', ')}. ` : ''}Comprehensive Rules ${esc(g.rule)}.</p>`
+    : `<p class="wk-lede">${richHTML(g.summary)}</p>${blocksHTML(g.body)}`;
+  setRead(headHTML(e.kind, esc(e.title)) + body, key, { push, aside: asideHTML(e, key) });
+  tryArt(key);
 }
 
 // Glossary text is plain: link the other glossary terms in it (not the entry itself).
@@ -419,21 +430,9 @@ function linkGlossaryWords(text, self) {
 
 function welcome() {
   W.history = [];
-  setRead(`<header class="wk-rhead"><div class="wk-kind">Rules wiki</div><h2>What do you want to look up?</h2></header>
-    <p class="wk-lede">Search keywords, keyword actions, game terms, card types, common effects, game modes, how this table works, and every card.</p>
-    <div class="wk-chips wk-suggest">${['Trample', 'The stack', 'Commander', 'Board wipe', 'Ward', 'Give keywords', 'Equipment', 'Response window'].map((q) => `<button type="button" class="wk-chip" data-wk="query" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
-    <p>New to Magic? Play the Tutorial from the main screen, or read the guides in the Guides tab.</p>`, null);
-}
-
-function learnWelcome() {
-  const done = tutorialsDone();
-  const next = TUTORIALS.find((t) => !done.has(t.id));
-  W.history = [];
-  setRead(`<header class="wk-rhead"><div class="wk-kind">Guides</div><h2>Reading guides</h2></header>
-    <p class="wk-lede">Short, skippable reads. Start with the basics if you're new, or jump to whatever you need.</p>
-    <p class="wk-progress-line">${done.size} of ${TUTORIALS.length} finished.</p>
-    ${next ? `<p><a href="#" class="wk-link wk-big" data-open="tutorial:${esc(next.id)}">${done.size ? 'Next up' : 'Start'}: ${esc(next.title)} ${I.next}</a></p>` : '<p>You\'ve finished them all. Search the wiki any time for the details.</p>'}
-    <p>To learn by playing, start the Tutorial from the main screen: a whole game against a bot, one step at a time.</p>`, null);
+  setRead(`<h1 class="wk-ask">What do you want to look up?</h1>
+    <p class="wk-lede">Every keyword, rule and game term, how this table works, and every card.</p>
+    <div class="wk-chips">${['Trample', 'The stack', 'Commander', 'Board wipe', 'Ward', 'Equipment', 'Response window'].map((q) => `<button type="button" class="chip" data-wk="query" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`, null);
 }
 
 let curTut = null;
@@ -445,16 +444,13 @@ function openTutorial(t, page, { push = false } = {}) {
   const p = t.pages[page];
   const last = page === t.pages.length - 1;
   const dots = t.pages.map((pg, i) => `<button type="button" class="wk-dot${i === page ? ' on' : ''}${i < page ? ' past' : ''}" data-wk="page" data-page="${i}" aria-label="Page ${i + 1}: ${esc(pg.title)}" title="${esc(pg.title)}"></button>`).join('');
-  setRead(`<header class="wk-rhead">${backBtn()}<div class="wk-kind">${esc(GROUPS.find((g) => g.id === t.group)?.title || 'Tutorial')} · ${esc(t.title)}</div>
-      <h2>${esc(p.title)}</h2><div class="wk-dots" role="group" aria-label="Pages">${dots}<span class="wk-pageno">${page + 1} / ${t.pages.length}</span></div></header>
+  setRead(`<button type="button" class="wk-kind" data-open="kind:tutorial">${esc(t.title)}</button><h1>${esc(p.title)}</h1>
+    <div class="wk-dots" role="group" aria-label="Pages">${dots}<span class="wk-pageno">${page + 1} of ${t.pages.length}</span></div>
     <div class="wk-page">${blocksHTML(p.body)}</div>
     <footer class="wk-pager">
-      <button type="button" class="wk-btn" data-wk="prev" ${page ? '' : 'disabled'}>${I.back}Back</button>
-      <span class="wk-pagerhint"><kbd>←</kbd><kbd>→</kbd></span>
-      ${last ? `<button type="button" class="wk-btn primary" data-wk="finish">${I.check}Finish</button>` : `<button type="button" class="wk-btn primary" data-wk="next">Next ${I.next}</button>`}
+      <button type="button" class="btn" data-wk="prev" ${page ? '' : 'disabled'}>${I.back}Back</button>
+      ${last ? `<button type="button" class="btn primary" data-wk="finish">${I.check}Finish</button>` : `<button type="button" class="btn primary" data-wk="next">Next${I.next}</button>`}
     </footer>`, `tutorial:${t.id}`, { push });
-  const at = W.items.findIndex((x) => x.key === `tutorial:${t.id}`);
-  if (at >= 0) { W.sel = at; markSel(); }
 }
 function goPage(i) { if (curTut && W?.view === `tutorial:${curTut.t.id}`) openTutorial(curTut.t, Math.max(0, Math.min(i, curTut.t.pages.length - 1))); }
 function turnPage(d) {
@@ -470,12 +466,9 @@ function finishTutorial() {
   const place = store.get(PLACE_KEY, {}); delete place[t.id]; store.set(PLACE_KEY, place);
   const done = tutorialsDone();
   const next = TUTORIALS.find((x) => !done.has(x.id) && x.group === t.group) || TUTORIALS.find((x) => !done.has(x.id));
-  setRead(`<header class="wk-rhead"><div class="wk-kind">${esc(t.title)}</div><h2>Finished</h2></header>
-    <div class="wk-finish">${I.check}</div>
-    <p class="wk-lede">That's “${esc(t.title)}” done. ${done.size} of ${TUTORIALS.length} tutorials finished.</p>
-    ${next ? `<p><a href="#" class="wk-link wk-big" data-open="tutorial:${esc(next.id)}">Next: ${esc(next.title)} ${I.next}</a></p><p class="wk-rsum">${esc(next.blurb)}</p>` : '<p>That was the last one. Press <kbd>' + esc(WIKI_KEY) + '</kbd> whenever you want to look something up.</p>'}
-    <p><a href="#" class="wk-link" data-open="tutorial:${esc(t.id)}">Read it again</a></p>`, `done:${t.id}`);
-  listTutorials();
+  setRead(`<button type="button" class="wk-kind" data-open="kind:tutorial">Guides</button><h1>${esc(t.title)}</h1>
+    <p class="wk-lede">That’s the end of this guide. You’ve read ${done.size} of ${TUTORIALS.length}.</p>
+    <div class="wk-pager still"><button type="button" class="btn" data-open="tutorial:${esc(t.id)}">Read it again</button>${next ? `<button type="button" class="btn primary" data-open="tutorial:${esc(next.id)}">Next: ${esc(next.title)}${I.next}</button>` : ''}</div>`, `done:${t.id}`);
 }
 
 // ── Cards ───────────────────────────────────────────────────────────────────────────────────
@@ -504,6 +497,7 @@ export function installWiki() {
   }, true);
   // anything marked data-wiki opens it: data-wiki="search" | "learn" | a key like "tutorial:basics"
   document.addEventListener('click', (e) => {
+    if (W && e.target.closest?.('#topbar [data-nav]')) closeWiki(); // the top bar goes somewhere else
     const b = e.target.closest?.('[data-wiki]');
     if (!b || W?.el.contains(b)) return;
     e.preventDefault();
