@@ -382,7 +382,7 @@ function compute(game, o) {
   for (const k of (onField && o.temp?.loses) || []) keywords.delete(k); // "Target creature loses flying until end of turn"
   for (const s of statics) if (s.loseKeyword && matches(game, s.filter, o, s)) keywords.delete(s.loseKeyword); // "Equipped creature gets +10/+10 and loses flying." (Colossus Hammer)
   for (const e of (onField && o.untilTurn) || []) if (e.loseKeyword) keywords.delete(e.loseKeyword); // "until your next turn … loses flying" (Mu Yanling, Sky Dancer)
-  let [p, t] = o.temp?.pt ? o.temp.pt : anim?.landsPt ? landsPt(game, o) : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
+  let [p, t] = o.temp?.pt ? o.temp.pt : onField && o.baseNow ? o.baseNow : anim?.landsPt ? landsPt(game, o) : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
   // "Equipped creature has base power and toughness 7/7" (a static, layer 7b)
   if (!o.temp?.pt) for (const s of statics) if (s.basePt && matches(game, s.filter, o, s)) [p, t] = s.basePt;
   // Duplicant: "the power, toughness, and creature types of the last creature card exiled with it"
@@ -404,7 +404,7 @@ function compute(game, o) {
   for (const s of statics) if (s.grantAfter && matches(game, s.filter, o, s)) for (const k of [].concat(s.grantAfter)) keywords.add(k);
   // a characteristic-defining P/T ("~'s power and toughness are each equal to the number of artifacts
   // you control", layer 7a); while it's being counted, it reads as 0 (a count can include itself)
-  const cda = !o.temp?.pt && !anim?.pt && !copyOf(o) && scriptPart(game, o, 'cdaPt');
+  const cda = !o.temp?.pt && !(onField && o.baseNow) && !anim?.pt && !copyOf(o) && scriptPart(game, o, 'cdaPt');
   if (cda) {
     let n = 0;
     if (!cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { n = countOf(game, cda.count, { controller: o.controller, source: o.uid }) * (cda.times || 1); } finally { cdaReading.delete(o.uid); } }
@@ -573,6 +573,7 @@ export function explainEffects(game, o) {
   }
   const statics = allStatics(game);
   // set P/T and types
+  if (o.baseNow && !o.temp?.pt) push({ kind: 'pt', text: `Base power and toughness ${o.baseNow[0]}/${o.baseNow[1]}` });
   if (o.temp?.pt) push({ kind: 'pt', text: `Base power and toughness ${o.temp.pt[0]}/${o.temp.pt[1]}`, until: 'end of turn' });
   const anim = o.temp?.animate || o.animated || o.untilTurn?.find((e) => e.animate)?.animate;
   if (anim) push({ kind: 'type', text: `Is a${anim.pt ? ` ${anim.pt[0]}/${anim.pt[1]}` : ''} creature${anim.keywords?.length ? ` with ${[].concat(anim.keywords).map(keywordWords).join(', ')}` : ''}`, until: o.temp?.animate ? 'end of turn' : o.untilTurn?.find((e) => e.animate) ? next(o.untilTurn.find((e) => e.animate).pid) : null });

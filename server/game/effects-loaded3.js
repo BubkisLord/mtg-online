@@ -41,7 +41,7 @@ late.notes = function notes(game, ev) {
   if (!game.turn) return;
   if (ev.type === 'lifeLoss') turnLog(game, 'lifeLost')[ev.pid] = (turnLog(game, 'lifeLost')[ev.pid] || 0) + ev.n;
   if (ev.type === 'countersPut') turnLog(game, 'countersOnNow')[ev.uid] = true;
-  if (ev.type === 'move' && ev.from === 'graveyard' && !ev.token) turnLog(game, 'leftYard')[ev.owner ?? ev.controller] = true;
+  if (ev.type === 'move' && ev.from === 'graveyard' && !ev.token) { turnLog(game, 'leftYard')[ev.owner ?? ev.controller] = true; (turnLog(game, 'leftCards')[ev.owner ?? ev.controller] ||= []).push(ev.card); }
   if (ev.type === 'move' && ev.to === 'graveyard' && ev.from !== 'battlefield' && ev.newUid) turnLog(game, 'freshYard')[ev.newUid] = true;
   if (ev.type === 'move' && ev.from === 'battlefield' && ev.to === 'graveyard' && ev.newUid) turnLog(game, 'fieldToYard')[ev.newUid] = true;
   if (ev.type === 'combatDamagePlayer') { const o = game.objects.get(ev.uid); (game.turn.hitBy ||= []).push({ player: ev.player, by: ev.controller, uid: ev.uid, type: o ? characteristics(game, o).type : '' }); }

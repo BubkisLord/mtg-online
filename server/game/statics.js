@@ -72,7 +72,7 @@ export function landsAllowed(game, pid) {
 export function landsFromSource(game, pid, from, o = null) {
   const fits = (s) => !s.landType || !o || new RegExp(`\\b${s.landType}\\b`).test(String(game.card(o.card)?.type || ''));
   const used = game.playerById(pid)?.yardOnce; // `once`: one land each turn, for this permanent (Muldrotha); one that allows any number first
-  return staticsOf(game, pid).filter((s) => s.playLandsFrom === from && fits(s) && !(s.once && used?.turn === game.turn?.number && used.from.includes(`${s.source}:Land`))).sort((a, b) => !!a.once - !!b.once)[0]
+  return staticsOf(game, pid).filter((s) => s.playLandsFrom === from && fits(s) && !(s.once && used?.turn === game.turn?.number && used.from.includes(s.either ? s.source : `${s.source}:Land`))).sort((a, b) => !!a.once - !!b.once)[0]
     || (from === 'graveyard' && (game.playerById(pid)?.emblems || []).flatMap((e) => (e.static || []).map((s) => ({ ...s, source: null, name: e.from }))).find((s) => s.playLandsFrom === from)) // an emblem (Wrenn and Realmbreaker)
     || null;
 }

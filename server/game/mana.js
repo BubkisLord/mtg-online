@@ -407,7 +407,7 @@ export function manaAbilitiesOf(game, o) {
   // Granted by a static ("Each creature you control with a counter on it has '{T}: Add {G}.'").
   if (o.zone === 'battlefield') {
     for (const st of allStatics(game)) {
-      if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: st.grantMana === 'any' ? WUBRG.map((c) => [c]) : [[...st.grantMana]], extra: '' });
+      if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: st.grantMana === 'any' ? WUBRG.map((c) => [c]) : [[...st.grantMana]], extra: '', ...(st.manaFor && { only: { alts: st.manaFor.map((t) => [t]), chosen: false } }) });
       if (st.grantManaPer && o.counters?.[st.grantManaPer] > 0 && matches(game, st.filter, o, { controller: st.controller, source: st.source })) abilities.unshift({ choices: WUBRG.map((c) => Array(o.counters[st.grantManaPer]).fill(c)), extra: '', most: true }); // The Eternity Elevator
       if (st.grantManaSac && matches(game, st.filter, o, { controller: st.controller, source: st.source })) abilities.push({ choices: WUBRG.map((x) => [x]), extra: '', sacrifice: true, tap: true }); // "{T}, Sacrifice this artifact: Add one mana of any color" (Minimus Containment)
     }
@@ -1071,7 +1071,7 @@ export function altCostsFor(game, pid, card, o = null) {
   if (o?.zone === 'graveyard' && o.owner === pid && (game.turn?.active === pid || staticsOf(game, pid).some((x) => x.castFromYardOnce && x.anyTurn))) {
     const used = game.playerById(pid)?.yardOnce;
     const s = staticsOf(game, pid).find((x) => x.castFromYardOnce && (x.anyTurn || game.turn?.active === pid) && !(used?.turn === game.turn?.number && used.from.includes(x.source)) && (!x.castFromYardOnce.fresh || game.turn?.freshYard?.[o.uid]) && handCardFits(game, o, x.castFromYardOnce)); // fresh: put there from anywhere but the battlefield this turn (Banon)
-    if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: true, yardOnce: s.source, ...(s.castFromYardOnce.exileAfter && { yardOnceExile: true }), ...(s.castFromYardOnce.tapped && { entersTapped: true }) });
+    if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: true, yardOnce: s.source, ...(s.castFromYardOnce.exileAfter && { yardOnceExile: true }), ...(s.castFromYardOnce.tapped && { entersTapped: true }), ...(s.yardGift && { yardGift: s.yardGift }) });
     // "cast a permanent spell of each permanent type from your graveyard" (Muldrotha)
     else if (game.turn?.active === pid) { const slot = card.cost && tideSlot(game, pid, castFaces(card)[0].type); if (slot) out.push({ alt: 'graveyard', cost: castFaces(card)[0].cost, from: 'graveyard', ok: true, yardOnce: slot }); }
   }

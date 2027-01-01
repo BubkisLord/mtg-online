@@ -358,6 +358,7 @@ function collectNow(game, ev, memo) {
     // "When ~ leaves the battlefield" (its own trigger, read from what it was)
     if (ev.from === 'battlefield' && ev.to !== 'battlefield') {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'leaves' && own(t)) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
+      for (const t of ev.snap?.gainedTriggers || []) if (t.on === 'leaves' || (t.on === 'dies' && ev.to === 'graveyard')) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid }); // given to it for as long as it stays (Serra Paragon, Hofri Ghostforge)
       // "Whenever a creature token (you control) leaves the battlefield" (Twilight Drover, Zurgo Stormrender): read from how it was
       if (ev.snap) watchers('leaves', ev.snap, ev.attached);
       if (ev.snap && ev.to === 'exile') watchers('exiledFromBattlefield', ev.snap); // "Whenever a creature is exiled from the battlefield" (Soulherder)

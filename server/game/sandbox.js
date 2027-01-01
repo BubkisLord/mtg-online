@@ -193,7 +193,8 @@ export const SANDBOX = {
     if (landPlay && obj) {
       if (o.zone !== 'hand' && game.turn) (game.turn.elsewhere ||= {})[p.id] = true; // Spider-Man 2099
       notePlay(game, p.id, obj, { land: true });
-      if (tide?.once) p.yardOnce = { turn: game.turn?.number, from: [...(p.yardOnce?.turn === game.turn?.number ? p.yardOnce.from : []), `${tide.source}:Land`] };
+      if (tide?.once) p.yardOnce = { turn: game.turn?.number, from: [...(p.yardOnce?.turn === game.turn?.number ? p.yardOnce.from : []), tide.either ? tide.source : `${tide.source}:Land`] };
+      if (tide?.yardGift) obj.gainedTriggers = [...(obj.gainedTriggers || []), ...structuredClone(tide.yardGift)]; // Serra Paragon
       if (o.zone === 'exile') notePlayedFromExile(game, p.id, obj, o);
       if (o.playableBy?.landTapped) obj.tapped = true; // Lightstall Inquisitor
       game.playerById(obj.controller).landsPlayed += 1;
@@ -246,6 +247,7 @@ export const SANDBOX = {
     // Jaya Ballard's emblem: "You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be put into your graveyard, exile it instead."
     const jaya = o.zone === 'graveyard' && o.owner === p.id && (p.emblems || []).some((e) => (e.static || []).some((st) => st.castInstantSorceryFromYard)) && /\b(Instant|Sorcery)\b/.test(castFaces(game.card(o.card))[a.face ?? 0]?.type || '');
     const openYard = !yardOk && yardOpen(game, o, p.id); // The Great Work, Forgotten Cellar: at its own cost
+    const bottomAfterFree = o.zone === 'exile' && !!o.playableBy?.bottomAfter; // Quintorius, Loremaster
     const exileAfterFree = (yardOk && !!o.playableBy.exileAfter) || (openYard?.exileAfter && a.alt == null) || jaya || (o.zone === 'exile' && !!o.playableBy?.exileAfter && playableFromExile(game, o, p.id)); // … or from exile: Dire Fleet Daredevil
     const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
       || ((o.zone === 'hand' || o.zone === 'command') && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
@@ -637,6 +639,8 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'warp') obj.warped = true;
     if (obj && alt?.alt === 'impending') obj.impending = alt.impending; // zones.js
     if (obj && alt?.alt === 'dash') obj.dashed = true; // haste, and back to hand at the next end step (zones.js)
+    if (obj && alt?.yardGift) obj.onEnter = { ...obj.onEnter, triggers: structuredClone(alt.yardGift) }; // Serra Paragon
+    if (obj && bottomAfterFree) obj.toBottomAfter = true;
     if (obj && (exileAfterFree || alt?.yardOnceExile)) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
     if (obj && to === 'stack' && o.suspendCast) obj.suspendCast = true; // a creature cast with suspend has haste (zones.js)

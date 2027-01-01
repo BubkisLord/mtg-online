@@ -42,6 +42,7 @@ export function enterWith(game, o, x) {
   for (const [kind, n] of Object.entries(x.counters || {})) putCounters(game, o, kind, n, o.controller);
   if (x.haste) o.temp = { ...o.temp, keywords: [...(o.temp?.keywords || []), 'haste'] };
   if (x.tapped) o.tapped = true;
+  if (x.triggers) o.gainedTriggers = [...(o.gainedTriggers || []), ...x.triggers]; // Serra Paragon
   if (x.sacAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: o.controller, card: null, do: [{ sacrificeUid: o.uid }], text: `Sacrifice ${game.cardName(o)}` });
 }
 export const giveSpell = (sp, x) => { const had = sp.onEnter || {}; sp.onEnter = { ...had, ...x, counters: { ...(had.counters || {}), ...Object.fromEntries(Object.entries(x.counters || {}).map(([k, n]) => [k, n + (had.counters?.[k] || 0)])) } }; };

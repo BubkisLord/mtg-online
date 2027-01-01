@@ -102,6 +102,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (from === 'battlefield' && to === 'graveyard' && game.turn?.cosmic?.[old.controller] === game.turn.number) { to = 'exile'; cosmic = true; }
   // Madness: "If you discard this card, discard it into exile" (castable from there this turn: mana.js, sandbox.js)
   let madness = false;
+  if (from === 'stack' && to === 'graveyard' && old.timeAfter && !old.token) to = 'exile'; // "Exile ~ with three time counters on it" (Rousing Refrain)
   if (from === 'stack' && to === 'graveyard' && old.toBottomAfter && !old.token) { to = 'library'; index = -1; } // "Put ~ on the bottom of its owner's library" as it resolves (Ultimate Nullification)
   if (from === 'hand' && to === 'graveyard' && !old.token && /^Madness\b/m.test(game.card(old.card)?.text || '')) { to = 'exile'; madness = true; }
   // "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead." (Darksteel Colossus)
@@ -167,6 +168,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     }
     if (to === 'battlefield' && from === 'stack' && old.warped) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: obj.controller, card: obj.card, do: [{ warpOut: obj.uid }], text: `Exile ${game.cardName(obj)} (warp); its owner may cast it on a later turn` });
     if (to === 'battlefield' && from === 'stack' && old.impending && !old.token) { obj.impending = true; putCounters(game, obj, 'time', old.impending, obj.controller); } // impending: no creature until the last comes off (layers.js)
+    if (from === 'stack' && to === 'exile' && old.timeAfter) { obj.suspended = true; obj.counters = { ...(obj.counters || {}), time: old.timeAfter }; }
     if (from === 'hand' && to === 'graveyard') obj.discardedTurn = game.turn?.number; // mayhem
     if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x;
     if (to === 'battlefield' && from === 'stack' && old.sacAtCleanup) obj.sacAtCleanup = true; // Necromancy

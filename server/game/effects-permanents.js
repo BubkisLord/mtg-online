@@ -268,6 +268,7 @@ export function permanentEffects() { return {
     for (const t of who(game, ctx, eff.to)) {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
+      if (eff.forever) { o.baseNow = [...pt]; out.push(`${game.cardName(o)} has base power and toughness ${pt[0]}/${pt[1]}`); continue; } // The Bears of Littjara
       o.temp = { ...o.temp, pt: [...pt] };
       out.push(`${game.cardName(o)} has base power and toughness ${pt[0]}/${pt[1]} until end of turn`);
     }
