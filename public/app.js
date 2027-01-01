@@ -2,8 +2,10 @@
 // mounting the game table (table/table.js) when a game starts. Decks live in decks.js, player
 // settings and the small shared UI helpers in settings.js.
 import { esc, icon, avatar, pips, dialog, openSettings, setHost, getSettings, onSettingsChange } from './settings.js';
-import { forgetCustom, initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
-import { initOfficial, openOfficial } from './official.js';
+import { forgetCustom, initDecks, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
+import { initLibrary, openLibrary, drawLibrary, redrawCollection } from './library.js';
+import { initDeckPage, openDeck, drawDeckPage } from './deck-page.js';
+import { initBuilder, openBuilder, collectionChanged } from './builder.js';
 import { initStats, openStats } from './stats.js';
 import { initReviews, openReviews, reviewsChanged, approvalTag } from './reviews.js';
 import { initEditor, openEditor } from './editor.js';
@@ -53,13 +55,13 @@ function banner(text) {
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
-  if (r.status === 401) { window.Session?.set(null); location.replace('/login.html'); throw new Error('Logged out'); }
+  if (r.status === 401) { window.Session?.set(null); location.replace(`/login.html${location.search}`); throw new Error('Logged out'); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { data, status: r.status });
   return data;
 }
 
-const TITLES = { lobby: 'MTG Online', learn: 'Learn to play', waiting: 'Waiting room', table: 'In game', decks: 'Decks', builder: 'Deckbuilder', official: 'Official decks', stats: 'Player stats', editor: 'Card editor', reviews: 'Reviews', replay: 'Replay' };
+const TITLES = { lobby: 'MTG Online', learn: 'Learn to play', waiting: 'Waiting room', table: 'In game', decks: 'Decks', deck: 'Deck', builder: 'Deckbuilder', stats: 'Player stats', editor: 'Card editor', reviews: 'Reviews', replay: 'Replay' };
 function show(name) {
   if (screen === name) return;
   $('boot')?.remove();
@@ -123,6 +125,7 @@ function connect() {
     } else if (msg.type === 'state') {
       state = msg.state;
       render(msg.events || []);
+      bringDeck();
     } else if (msg.type === 'kicked' || msg.type === 'closed') {
       forgetSeat(msg.code); leaveLocal();
       toast(msg.type === 'kicked' ? 'The host removed you from that table' : 'That table has closed');
@@ -299,6 +302,30 @@ let inviteNext = null;
 function inviteTo(id) {
   if (state?.phase === 'lobby' && !state.spectator) { send({ type: 'invite', player: id }); wantRoom = true; render([]); return; }
   inviteNext = id; createTable();
+}
+
+// "Play it" on a deck: at the table I'm waiting at, or a new one set up for it.
+let bring = null; // the deck to bring to the table that is opening
+function playDeck(id) {
+  const d = deckById(id), lobby = state?.phase === 'lobby' && !state.spectator;
+  if (!d) return toast('That deck isn’t in your list any more', 'error');
+  if (state && !lobby && !state.spectator && state.phase !== 'ended' && !state.practice) return toast('Finish or leave your game first', 'error');
+  if (lobby) {
+    const no = d.legal?.[state.options.mode] ? '' : d.why?.[state.options.mode] || `It isn’t legal for ${state.mode.name}`;
+    if (no) return toast(`You’re waiting at a ${state.mode.name} table. ${no}`, 'error');
+    send({ type: 'deck', id }); wantRoom = true; return render([]);
+  }
+  const mode = d.format === 'commander' && d.legal?.commander ? 'commander' : Object.keys(STATIC.modes).find((m) => d.legal?.[m]);
+  if (!mode) return toast(Object.values(d.why || {})[0] || 'This deck isn’t legal for any mode yet', 'error');
+  bring = { id, mode, byHand: !!d.scripted && d.scripted.full < d.scripted.total };
+  createTable();
+}
+function bringDeck() {
+  if (!bring || state?.phase !== 'lobby' || !isHost()) return;
+  const b = bring; bring = null;
+  if (state.options.mode !== b.mode) send({ type: 'option', key: 'mode', value: b.mode });
+  if (b.byHand && !state.options.sandbox) send({ type: 'option', key: 'sandbox', value: true }); // or it couldn't be brought at all
+  send({ type: 'deck', id: b.id });
 }
 
 // ---------------------------------------------------------------- waiting room
@@ -718,7 +745,7 @@ async function renderDeckPreview(id) {
   }
   const auto = d.scripted || { full: 0, total: d.cards }, hand = auto.total - auto.full;
   const facts = [`${d.cards} cards`, !auto.full ? 'played by hand' : hand ? `${hand} played by hand` : 'plays fully by itself'];
-  const draw = (lead) => { box.innerHTML = `<div class="two"><b>${esc(d.name)}</b><span>${esc([lead, ...facts].filter(Boolean).join(' · '))}</span></div><button type="button" class="link-btn" id="dpOpen">See all cards</button>`; $('dpOpen').onclick = () => openBuilder(d.id); };
+  const draw = (lead) => { box.innerHTML = `<div class="two"><b>${esc(d.name)}</b><span>${esc([lead, ...facts].filter(Boolean).join(' · '))}</span></div><button type="button" class="link-btn" id="dpOpen">See all cards</button>`; $('dpOpen').onclick = () => openDeck(d.id); };
   draw('');
   if (d.format === 'commander' && d.keyCard) { const c = await cardData(d.keyCard); if (previewFor === id && c) draw(`Commander: ${c.name}`); }
 }
@@ -793,11 +820,16 @@ async function loadPreviewHandlers() {
     openLibrary, openEditor, openStats: () => openStats(), refreshDecks: () => refreshDecks().catch(() => {}) });
   setupWaiting();
   initPeople({ api, toast, askConfirm, send, join: sit, ME, getDecks, loadDecks: () => refreshDecks().catch(() => {}), modes: () => STATIC.modes, state: () => state, openStats, openLibrary, inviteTo, tables, onPeople: drawHero });
-  initDecks({ openReviews, ai: !!STATIC.ai, api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
-  initOfficial({ api, toast, show, ME, openLibrary, openBuilder, refreshDecks, cardData, hoverCard, hideHover });
+  initDecks({ api, toast, askConfirm, ME, getPreview: () => preview,
+    onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); drawLibrary(); },
+    onCollectionChanged: async (c) => { if (!c?.counts) redrawCollection(); collectionChanged(); await refreshDecks().catch(() => {}); } });
+  const backToTavern = () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby');
+  initLibrary({ api, toast, show, ME, backToTavern, playDeck });
+  initDeckPage({ api, toast, show, ME, playDeck, openReviews, copyText, backToTavern });
+  initBuilder({ api, toast, askConfirm, show, ME, ai: !!STATIC.ai, playDeck, openReviews, openEditor, copyText, backToTavern });
   initStats({ api, show, ME, modeName, getPreview: () => preview, watch: watchReplay });
-  initReviews({ api, toast, askConfirm, show, ME, openBuilder, refreshDecks });
-  initEditor({ api, toast, askConfirm, show, ME, tryCard: (card) => practise({ card }), onSetsChanged: () => { forgetCustom(); preview?.forgetCustom(); loadSetKeywords(); } });
+  initReviews({ api, toast, askConfirm, show, ME, openBuilder, openEditor, refreshDecks });
+  initEditor({ api, toast, askConfirm, show, ME, openReviews, openBuilder, getDecks, tryCard: (card) => practise({ card }), onSetsChanged: () => { forgetCustom(); preview?.forgetCustom(); loadSetKeywords(); } });
   initReplay({ api, toast, loadPreview, close: endReplay, me: () => ME.player?.id, settings: { getSettings, onSettingsChange, openSettings } });
   pruneSeats();
   show('lobby');
@@ -808,8 +840,9 @@ async function loadPreviewHandlers() {
   installLongPress();
   installWiki();
   connect();
-  const replay = new URLSearchParams(location.search).get('replay');
+  const asked = new URLSearchParams(location.search), replay = asked.get('replay'), deck = asked.get('deck');
   if (replay && ME.player) watchReplay(replay);
+  else if (deck) { history.replaceState(null, '', '/'); openDeck(deck); } // a shared link (deck-page.js)
   if (ME.tempPassword) openSettings({ tab: 'account' }); // the host reset it: choose your own
 })();
 

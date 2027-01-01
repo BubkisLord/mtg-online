@@ -1,13 +1,13 @@
-// The play styles and ready-made themes of the deck generator (server/decks/generate.js); the form lists them too.
+// The play styles and ready-made themes of the deck generator (server/decks/generate.js); the form lists them too, by their plain names.
 // A theme is one or more tests on a card's rules text or type. It only raises a card's score: it never rules one out.
 
 // slots are for 60 cards (lands included); generate.js scales them for Commander. creatures: how many at each mana value.
 export const STYLES = {
-  aggro: { name: 'Aggro', hint: 'Cheap creatures, attack from turn one', lands: 22, cmdLands: 35, creatures: { 1: 8, 2: 9, 3: 6, 4: 3 }, roles: { removal: 8 } },
-  tempo: { name: 'Tempo', hint: 'Cheap threats, then keep them off balance', lands: 22, cmdLands: 35, creatures: { 1: 6, 2: 8, 3: 5, 4: 1 }, roles: { counter: 5, bounce: 3, removal: 4, draw: 3 } },
-  midrange: { name: 'Midrange', hint: 'Solid creatures and removal', lands: 24, cmdLands: 37, creatures: { 1: 2, 2: 7, 3: 6, 4: 4, 5: 3 }, roles: { removal: 7, draw: 3 } },
-  control: { name: 'Control', hint: 'Answer everything, win late', lands: 26, cmdLands: 38, creatures: { 2: 2, 3: 2, 4: 2, 5: 3 }, roles: { counter: 6, removal: 7, wipe: 3, draw: 6 } },
-  ramp: { name: 'Ramp', hint: 'Extra mana, then huge things', lands: 24, cmdLands: 38, creatures: { 2: 3, 3: 3, 4: 4, 5: 4, 6: 4 }, roles: { ramp: 8, removal: 4, draw: 3 } },
+  aggro: { name: 'Aggro', plain: 'Fast', hint: 'Cheap creatures, attack from turn one', lands: 22, cmdLands: 35, creatures: { 1: 8, 2: 9, 3: 6, 4: 3 }, roles: { removal: 8 } },
+  tempo: { name: 'Tempo', plain: 'Fast and tricky', hint: 'Cheap threats, then keep them off balance', lands: 22, cmdLands: 35, creatures: { 1: 6, 2: 8, 3: 5, 4: 1 }, roles: { counter: 5, bounce: 3, removal: 4, draw: 3 } },
+  midrange: { name: 'Midrange', plain: 'Balanced', hint: 'Solid creatures and removal', lands: 24, cmdLands: 37, creatures: { 1: 2, 2: 7, 3: 6, 4: 4, 5: 3 }, roles: { removal: 7, draw: 3 } },
+  control: { name: 'Control', plain: 'Slow and steady', hint: 'Answer everything, win late', lands: 26, cmdLands: 38, creatures: { 2: 2, 3: 2, 4: 2, 5: 3 }, roles: { counter: 6, removal: 7, wipe: 3, draw: 6 } },
+  ramp: { name: 'Ramp', plain: 'Big finishers', hint: 'Extra mana, then huge things', lands: 24, cmdLands: 38, creatures: { 2: 3, 3: 3, 4: 4, 5: 4, 6: 4 }, roles: { ramp: 8, removal: 4, draw: 3 } },
 };
 
 // text: rules text (reminder text removed, lower case); type: the type line; few: wants fewer creatures

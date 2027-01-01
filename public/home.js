@@ -7,6 +7,7 @@ import { esc, icon, SIGIL, avatar, openSettings } from './settings.js';
 import { rose, fanCards } from './kit.js';
 import { openMenu } from './deck-menu.js';
 import { WIKI_KEY } from './wiki.js';
+import { reviewsWaiting } from './reviews.js';
 import { LESSONS, lessonsDone } from './lesson-data.js';
 import { tutorialGameDone } from './guide-data.js';
 import { refreshPeople, friendsOnline } from './people.js';
@@ -21,7 +22,7 @@ const stored = (k) => { try { return localStorage.getItem(k); } catch { return n
 const store = (k) => { try { localStorage.setItem(k, '1'); } catch { /* blocked */ } };
 
 // ---------------------------------------------------------------- the top bar
-const BAR = { lobby: 'lobby', decks: 'decks', official: 'decks', deck: 'decks', editor: 'workshop', reviews: 'workshop', learn: 'learn', stats: 'stats' };
+const BAR = { lobby: 'lobby', decks: 'decks', deck: 'decks', editor: 'workshop', reviews: 'workshop', learn: 'learn', stats: 'stats' };
 export function barFor(name) {
   const at = BAR[name];
   $('topbar').classList.toggle('hidden', !at);
@@ -74,7 +75,7 @@ export function initHome(c) {
   $('wikiBtn').setAttribute('aria-label', 'Rules wiki');
   $('playBtn').onclick = () => ctx.show('lobby');
   $('decksBtn').onclick = () => ctx.openLibrary();
-  $('editorBtn').onclick = () => ctx.openEditor();
+  $('editorBtn').onclick = () => (reviewsWaiting() && $('editor').classList.contains('hidden') ? ctx.openReviews() : ctx.openEditor()); // the count on it is for the reviews
   $('learnBtn').onclick = () => ctx.show('learn');
   $('statsBtn').onclick = () => ctx.openStats();
   $('backToTable').onclick = () => ctx.render();

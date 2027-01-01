@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="home.css">
 <link rel="stylesheet" href="card-frame.css">
+<link rel="stylesheet" href="decks.css">
 <link rel="stylesheet" href="table.css">
 <link rel="stylesheet" href="replay.css">
 <link rel="stylesheet" href="preview.css">
@@ -145,11 +146,10 @@
     <div id="tableRoot"></div>
   </section>
 
-  <!-- Deck library and deckbuilder (decks.js) -->
-  <section id="decks" class="screen library hidden" aria-label="Deck library"></section>
+  <!-- Decks (library.js), one deck (deck-page.js) and the deckbuilder (builder.js) -->
+  <section id="decks" class="screen hidden" aria-label="Decks"></section>
+  <section id="deck" class="screen hidden" aria-label="Deck"></section>
   <section id="builder" class="screen builder hidden" aria-label="Deckbuilder"></section>
-  <!-- Official deck browser (official.js) -->
-  <section id="official" class="screen library official hidden" aria-label="Official decks"></section>
   <!-- Player stats (stats.js) -->
   <section id="stats" class="screen stats hidden" aria-label="Player stats"></section>
 
