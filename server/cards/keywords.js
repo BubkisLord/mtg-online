@@ -328,6 +328,8 @@ function cycle(text, word, effect, what) {
 }
 
 function altCost(text, word) {
+  const six = new RegExp(`^${word}—Pay six \\{C\\}`, 'm').test(text || ''); // Emrakul, the World Anew
+  if (six) return { cost: '{C}'.repeat(6) };
   const m = new RegExp(`^${word}[ —]*((?:\\{[^}]+\\})+)(?:, [Pp]ay (\\d+) life)?`, 'm').exec(text || '');
   return m ? { cost: m[1], ...(m[2] && { life: Number(m[2]) }) } : null;
 }

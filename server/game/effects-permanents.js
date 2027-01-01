@@ -453,9 +453,8 @@ export function permanentEffects() { return {
   station(game, ctx) {
     const st = ctx.stackUid && game.objects.get(ctx.stackUid);
     const o = game.objects.get(ctx.source);
-    const n = st?.stationPower || 0;
     if (!o || o.zone !== 'battlefield') return null;
-    if (n > 0) o.counters.charge = (o.counters.charge || 0) + n;
+    const n = st?.stationPower > 0 ? putCounters(game, o, 'charge', st.stationPower, ctx.controller) : 0; // Loading Zone doubles them
     return `${game.cardName(o)} got ${n} charge counter${n === 1 ? '' : 's'} (${o.counters.charge || 0} in all)`;
   },
   // "Target artifact becomes an artifact creature. If it isn't a Vehicle, it has base power and toughness

@@ -337,7 +337,7 @@ test('Ancient Gold Dragon: as many Faerie Dragons as the d20 says', () => {
   const x = start(['Ancient Gold Dragon']), { a, b } = x, d = x.on(a, 'Ancient Gold Dragon'); x.fight(a, [d], b); const n = toks(x, 'Faerie Dragon').length; assert.equal(n, x.g.lastRoll.result); assert.ok(n >= 1); assert.ok(has(x, toks(x, 'Faerie Dragon')[0].uid, 'flying'));
 });
 test('Lightning, Army of One: double damage to whoever was hit, and to what they control, until your next turn', () => {
-  const x = start(['Lightning, Army of One'], { n: 3 }), { a, b } = x, c = x.g.players[2], l = x.on(a, 'Lightning, Army of One'), w = x.on(b, 'Wall'); x.fight(a, [l], b); step(x, 'main2'); let n = life(x, b); x.play(a, 'Ping', { targets: [b.id] }); assert.equal(life(x, b), n - 4); x.play(a, 'Zap', { targets: [w] }); assert.equal(x.o(w).damage, 6); n = life(x, c); x.play(a, 'Ping', { targets: [c.id] }); assert.equal(life(x, c), n - 2);
+  const x = start(['Lightning, Army of One'], { n: 3, copies: 8 }), { a, b } = x, c = x.g.players[2], l = x.on(a, 'Lightning, Army of One'), w = x.on(b, 'Wall'); x.fight(a, [l], b); step(x, 'main2'); let n = life(x, b); x.play(a, 'Ping', { targets: [b.id] }); assert.equal(life(x, b), n - 4); x.play(a, 'Zap', { targets: [w] }); assert.equal(x.o(w).damage, 6); n = life(x, c); x.play(a, 'Ping', { targets: [c.id] }); assert.equal(life(x, c), n - 2);
   nextTurn(x); n = life(x, b); x.play(a, 'Ping', { targets: [b.id] }); assert.equal(life(x, b), n - 4); myTurn(x, a); n = life(x, b); x.play(a, 'Ping', { targets: [b.id] }); assert.equal(life(x, b), n - 2);
 });
 test('Mina and Denn: a second land each turn, and trample for returning one', () => {

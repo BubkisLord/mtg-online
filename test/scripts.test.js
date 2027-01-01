@@ -78,7 +78,7 @@ test('every card in the three baseline decks runs on the engine alone (status fu
     const parts = [...(s.spell || []), ...(s.triggers || []), ...(s.activated || [])];
     for (const p of parts) for (const e of p.do || []) assert.ok(EFFECT_KINDS.includes(Object.keys(e).find((k) => k !== 'to')), `${name}: ${JSON.stringify(e)}`);
   }
-  assert.equal(scriptStatus(db.named('Lim-Dûl\'s Vault')), 'manual');
+  assert.equal(scriptStatus(db.named('Relentless Rats')), 'manual');
   assert.equal(scriptStatus(db.named('Grizzly Bears')), 'full', 'a vanilla creature');
   assert.equal(scriptStatus(db.named('Waterfall Aerialist')), 'full', 'flying and ward: keywords only');
 });

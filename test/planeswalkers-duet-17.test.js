@@ -124,7 +124,7 @@ test('Kaito, Dancing Shadow: a hit returns the creature and allows two loyalty a
   assert.equal(loyalty(g, k), 4);
   assert.ok(obj(g, giant).untilTurn?.some((e) => e.cantAttack), "can't attack");
   assert.ok(kw(g, giant, 'cantBlock'), "can't block");
-  assert.throws(() => g.act(a.id, { type: 'activate', uid: k, index: ab(g, a.id, k, -2).index }), /only one loyalty ability/);
+  assert.throws(() => g.act(a.id, { type: 'activate', uid: k, index: ab(g, a.id, k, -2).index }), /only 2 loyalty abilities/);
   // −2: a 2/2 deathtouch Drone; when it leaves, b loses 2 and a gains 2
   use(g, a.id, k, -2);
   const d = tokens(g, 'Drone');

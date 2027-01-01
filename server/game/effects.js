@@ -62,6 +62,7 @@ import './effects-loaded9.js';
 import './effects-loaded10.js';
 import './effects-loaded11.js';
 import './effects-batch-a.js';
+import './effects-batch-b.js';
 import './effects-batch-c.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { FX, late } from './loaded-kit.js';

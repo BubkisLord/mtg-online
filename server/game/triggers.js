@@ -34,6 +34,7 @@ import { twinCopies, widen9Triggers } from './effects-widen9.js';
 import { widen10Triggers, fitsSlots, slotFill, withinSum } from './effects-widen10.js';
 import { widen11Triggers, unlockDoor } from './effects-widen11.js';
 import { widen12Triggers, printedPower } from './effects-widen12.js';
+import { batchBNotes, loyaltyLimit } from './effects-batch-b.js';
 import { colorsLess } from './effects-widen13.js';
 import { loadedIf, loadedTriggers, zoneAbilities, foreignAbilities, loadedLess } from './effects-loaded.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
@@ -699,6 +700,7 @@ function collectNow(game, ev, memo) {
   widen10Triggers(game, ev, { each, add, field, triggersOf });
   widen11Triggers(game, ev, { each });
   widen12Triggers(game, ev, { each });
+  batchBNotes(game, ev);
   
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
   laneCTriggers(game, ev, { each }); // one-off deck cards (effects-lanec.js)
@@ -1318,7 +1320,8 @@ export function activationProblem(game, p, o, def) {
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
   if (def.loyalty != null && allStatics(game).some((s) => s.loyaltyOff)) return "players can't activate planeswalkers' loyalty abilities"; // The Immortal Sun
   if (def.loyalty != null) {
-    if (o.loyaltyTurn === game.turn?.number && !(o.loyaltyTwice === game.turn?.number && (o.loyaltyUses || 0) < 2)) return 'only one loyalty ability each turn'; // Kaito, Dancing Shadow: twice
+    const most = loyaltyLimit(game, p.id, o); // Kaito, Dancing Shadow and Oath of Teferi: twice; The Chain Veil: one more
+    if (o.loyaltyTurn === game.turn?.number && (o.loyaltyUses || 1) >= most) return most === 1 ? 'only one loyalty ability each turn' : `only ${most} loyalty abilities each turn`;
     if (def.loyalty < 0 && (o.counters?.loyalty || 0) < -def.loyalty) return 'not enough loyalty';
   }
   if (def.lifeCost != null && p.life < lifeCostOf(game, p, def)) return `you need ${lifeCostOf(game, p, def)} life to pay`;

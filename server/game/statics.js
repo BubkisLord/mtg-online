@@ -15,6 +15,7 @@ import { characteristics, allStatics } from './layers.js';
 import { noncombatPlus, redAtLeast } from './effects-widen8.js';
 import { damageTimes } from './effects-widen3.js';
 import { goldnight } from './effects-widen5.js';
+import { allDamage } from './effects-batch-b.js';
 
 // "If you would gain life, you gain that much life plus 1 instead" (Bilbo): the gain after replacements.
 // "you gain that much life plus 1" (Bilbo), then "you gain twice that much life instead" (Boon Reflection), once per such permanent
@@ -34,7 +35,7 @@ export const redPlus = (game, src, pid, n, to = null, combat = false) => {
   // Ojer Axonil: at least his power, from a red source to an opponent (last: the opponent would have it so)
   const least = (k) => (!combat && game.playerById(to) && hit !== pid && redSource() ? redAtLeast(game, pid, k) : k);
   const redSource = () => ((src.zone === 'battlefield' || src.zone === 'stack' ? characteristics(game, src).colors : game.card(src.card)?.colors) || []).includes('R');
-  const times = (k) => least(goldnight(game, damageTimes(staticsOf(game, pid), k, hit != null && hit !== pid, combat), hit)); // Gisela, Twinflame Tyrant, Fiery Emancipation
+  const times = (k) => least(allDamage(game, goldnight(game, damageTimes(staticsOf(game, pid), k, hit != null && hit !== pid, combat), hit))); // Dictate of the Twin Gods, Gisela, Twinflame Tyrant, Fiery Emancipation
   if (!st.length) return times(n);
   const colors = src.zone === 'battlefield' || src.zone === 'stack' ? characteristics(game, src).colors : game.card(src.card)?.colors;
   return times((colors || []).includes('R') ? n + st.reduce((k, s) => k + (s.redSourcePlus || s.redFoesPlus), 0) : n);
