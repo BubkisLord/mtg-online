@@ -676,7 +676,7 @@ export const SANDBOX = {
       game.emit('storm', { uid: obj.uid, text: `Replicate: ${kicked} ${kicked === 1 ? 'copy' : 'copies'} of ${name}.` }, { by: null, manual: false });
     }
     // Demonstrate: the caster may copy it, and an opponent they choose copies it too (demonstrate.js)
-    if (obj && to === 'stack' && !obj.token && !faceDownCast && hasDemonstrate(card)) startDemonstrate(game, p, obj);
+    if (obj && to === 'stack' && !obj.token && !faceDownCast && (hasDemonstrate(card) || staticsOf(game, p.id).some((s) => s.grantDemonstrate && new RegExp(`\\b${s.grantDemonstrate}\\b`).test(f?.type || '')))) startDemonstrate(game, p, obj);
     if (obj && to === 'stack' && kicked && kicker?.word === 'Gift') startGift(game, p, obj);
     if (obj) notePlay(game, p.id, obj, { face: f, script: scriptFor(game, obj) });
     if (obj && to === 'stack' && from === 'exile') notePlayedFromExile(game, p.id, obj, o);
@@ -687,6 +687,7 @@ export const SANDBOX = {
       if (from !== 'hand' && game.turn) (game.turn.elsewhere ||= {})[p.id] = true;
       if (game.turn) ((game.turn.castLog ||= {})[p.id] ||= []).push({ uid: obj.uid, type: f?.type || '', mv: manaValueOf(game, obj) + (x || 0) * (String(f?.cost || '').match(/\{X\}/g) || []).length }); // "your first … spell each turn" (Lady Loki); mv: Call Forth the Tempest
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: obj.bestowed || !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
+      if (targets?.length || obj.modeTargets?.flat().some(Boolean)) record(game, { type: 'targetsChosen', pid: p.id, spell: obj.uid }); // Psychic Battle
       for (const t of targets || []) if (game.playerById(t)) record(game, { type: 'playerTargeted', pid: t, by: p.id, spell: obj.uid });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
       noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime

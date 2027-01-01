@@ -904,7 +904,7 @@ export function castHelpOf(card) {
 export function helpAvailable(game, pid, o, { kicked = false } = {}) {
   const h = castHelpOf(game.card(o.card));
   if (!h.improvise && !/\bArtifact\b/.test(game.card(o.card)?.type || '') && staticsOf(game, pid).some((s) => s.improviseNonartifact)) h.improvise = true; // Inspiring Statuary
-  const convokeGiven = !h.convoke && o.zone === 'exile' && staticsOf(game, pid).some((s) => s.exileConvoke); // "Spells you cast from exile have convoke." (Hoarding Broodlord)
+  const convokeGiven = !h.convoke && staticsOf(game, pid).some((s) => (s.exileConvoke && o.zone === 'exile') || (s.grantConvoke && new RegExp(`\\b${s.grantConvoke}\\b`).test(game.card(o.card)?.type || ''))); // "Spells you cast from exile have convoke." (Hoarding Broodlord)
   if (convokeGiven) h.convoke = true;
   if (!h.improvise && game.turn && game.playerById(pid)?.nextImprovise === game.turn.number) h.improvise = true; // Archway of Innovation
   { const mist = handHelp(game, pid, o); if (mist) return { creatures: [], graveyard: mist.cards, handHelp: { each: mist.each, label: mist.label } }; } // March of Swirling Mist: cards of the hand, {2} each

@@ -459,8 +459,13 @@ function stepOnce(game, p) {
   const extra = extraPhaseNext(game);
   if (extra) { enterStep(game, extra); return; }
   if (i >= STEPS.length - 1) passTurn(game);
-  else enterStep(game, STEPS[i + 1]);
+  else {
+    let to = i + 1;
+    while (to < STEPS.length - 1 && SKIPPED[game.turn.skipPart]?.includes(STEPS[to])) to++; // Fatespinner
+    enterStep(game, STEPS[to]);
+  }
 }
+const SKIPPED = { draw: ['draw'], main: ['main1', 'main2'], combat: ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat'] };
 
 // Keep moving through steps where nobody stops. `target`: a step of this turn to go to (passing the
 // active player's own stops on the way). A step with other players' stops opens a response window
@@ -532,6 +537,15 @@ export function afterBlocks(game) {
 export function goToStep(game, step) { enterStep(game, step); }
 // After Merciful Mandate has resolved: the rest of the stack is exiled and combat is over
 export function finishCombatEnd(game) {
+  if (game.endingTurn) { // "End the turn." (Time Stop): the stack is exiled, combat is over, and only the cleanup step is left
+    delete game.endingTurn;
+    for (const u of [...game.zones.stack]) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+    for (const o of game.zones.battlefield.map((u) => game.objects.get(u))) { delete o.attacking; delete o.attackPerm; delete o.blocking; }
+    game.combat = null; game.pendingTriggers = []; game.trig = []; delete game.endingCombat;
+    Object.assign(game.turn, { ending: true, extraPhases: [], queue: [], resumeTo: null });
+    goToStep(game, 'cleanup');
+    return true;
+  }
   if (!game.endingCombat) return false;
   delete game.endingCombat;
   for (const u of [...game.zones.stack]) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
@@ -611,7 +625,7 @@ function passTurn(game) {
   const n = game.players.length;
   const at = game.players.findIndex((x) => x.id === game.turn.active);
   for (let k = 1; k <= n; k++) {
-    const next = game.players[(at + k) % n];
+    const next = game.players[(at + (game.reversed ? n - k : k)) % n]; // reversed: Aeon Engine
     if (next.lost) continue;
     // "Target opponent skips their next X turns" (Ral Zarek, Guest Lecturer −7)
     if (next.skipTurns > 0 && k < n) { next.skipTurns -= 1; if (!next.skipTurns) delete next.skipTurns; game.emit('turn', { pid: next.id, text: `${game.playerName(next.id)} skips a turn.` }, { by: null, manual: false }); continue; }

@@ -7,6 +7,7 @@ import { staticsOf } from './statics.js';
 import { record } from './triggers.js';
 import { putCounters } from './counters.js';
 import { rand } from './util.js';
+import { phaseBack } from './phasing.js';
 import { cardToken } from './effects-lanec.js';
 import { EFFECTS } from './effects.js';
 import { goneCard, giveSpell } from './effects-loaded.js';
@@ -45,6 +46,7 @@ late.notes = function notes(game, ev) {
   if (ev.type === 'move' && ev.from === 'battlefield' && ev.to === 'graveyard' && ev.newUid) turnLog(game, 'fieldToYard')[ev.newUid] = true;
   if (ev.type === 'combatDamagePlayer') { const o = game.objects.get(ev.uid); (game.turn.hitBy ||= []).push({ player: ev.player, by: ev.controller, uid: ev.uid, type: o ? characteristics(game, o).type : '' }); }
   if (ev.type === 'targeted') { const sp = game.objects.get(ev.spell), o = at(game, ev.uid); if (sp?.ability?.kind === 'activated' && o && isCreature(game, o) && o.controller === ev.by) turnLog(game, 'aimedAtYours')[ev.by] = true; }
+  if (ev.type === 'move' && ev.from === 'battlefield' && game.zones.phased?.length) phaseBack(game, ev.oldUid); // Oubliette
   if (ev.type === 'step' && ev.step === 'upkeep') late.turnBegan?.(game, ev.active);
   if (ev.type === 'cast') {
     const sp = game.objects.get(ev.uid);

@@ -125,6 +125,7 @@ export function cantBlock(game, o, attacker) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
+  if (attacker && game.turn?.sectorLock === game.turn?.number && o.sector !== attacker.sector) return 'it is in another sector'; // Space Beleren
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
   { const why = arbiterHolds(game, o, 'blocking'); if (why) return why; }
   if (hasKeyword(game, o, 'decayed')) return "it can't block (decayed)";

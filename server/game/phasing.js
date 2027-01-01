@@ -31,6 +31,7 @@ export function phaseIn(game, pid) {
   for (const u of [...list]) {
     const o = game.objects.get(u);
     if (o && o.phasedFor !== pid) continue;
+    if (o?.phaseHold?.until) continue; // until a permanent leaves the battlefield (Oubliette: phaseBack)
     if (o?.phaseHold && !(o.phaseHold.seen && (game.turn?.number ?? 0) > o.phaseHold.seen)) continue; // held until the end of that player's next turn
     if (o) delete o.phaseHold;
     list.splice(list.indexOf(u), 1);
@@ -41,4 +42,16 @@ export function phaseIn(game, pid) {
   }
   if (back.length) game.emit('phase', { pid, text: `${back.map((o) => game.cardName(o)).join(', ')} phased in.` }, { by: null, manual: false });
   return back;
+}
+
+// "… phases out until this enchantment leaves the battlefield. Tap that creature as it phases in this way." (Oubliette)
+export function phaseBack(game, source) {
+  const list = game.zones.phased || [], back = list.map((u) => game.objects.get(u)).filter((o) => o?.phaseHold?.until === source);
+  for (const host of back) for (const o of [host, ...list.map((u) => game.objects.get(u)).filter((x) => x?.attachedTo === host.uid)]) {
+    list.splice(list.indexOf(o.uid), 1);
+    o.zone = 'battlefield'; delete o.phasedFor; delete o.phaseHold;
+    if (o === host) o.tapped = true;
+    game.zones.battlefield.push(o.uid);
+  }
+  if (back.length) game.emit('phase', { text: `${back.map((o) => game.cardName(o)).join(', ')} phased in tapped.` }, { by: null, manual: false });
 }

@@ -13,7 +13,7 @@
 // resolution carries on from that effect.
 import { altisaurCap, umbraMystic } from './replacements.js';
 import { noteDamage, noteHurt, during } from './tally.js';
-import { moveObject, zoneList, shuffleLibrary, removeObject, releaseControl } from './zones.js';
+import { moveObject, zoneList, shuffleLibrary, removeObject, releaseControl, drawCards } from './zones.js';
 import { afterSpell, castFaces, maxX, paymentFor, altCostsFor, costText, parseCost, taxFor, timingProblem } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { protectedFrom, playerProtectedFrom } from './protection.js';
@@ -53,6 +53,7 @@ import { loadedEffects, noteExcess } from './effects-loaded.js';
 import './effects-loaded3.js';
 import './effects-loaded4.js';
 import './effects-loaded5.js';
+import './effects-loaded6.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
@@ -667,6 +668,7 @@ export function orHand(game, p, spec) {
   const o = game.objects.get(uid);
   if (o?.zone !== 'exile') return null;
   delete o.playableBy;
+  if (spec?.draw) { moveObject(game, o, 'library', { index: 0, by: p.id, quiet: true }); drawCards(game, p.id, 1, { by: p.id }); return `${p.name} didn't cast it and drew a card`; } // Yennett, Cryptic Sovereign
   // { uid, bottom: true }: "If you don't cast it, put it on the bottom of your library" (Descendants' Path)
   if (spec?.bottom) { const { obj } = moveObject(game, o, 'library', { by: p.id, quiet: true }); const lib = zoneList(game, 'library', o.owner); if (obj && lib[0] === obj.uid) { lib.shift(); lib.push(obj.uid); } return `${game.cardName(o)} went to the bottom of ${p.name}'s library`; }
   moveObject(game, o, 'hand', { by: p.id, quiet: true });

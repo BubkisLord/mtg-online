@@ -44,6 +44,7 @@ export function loaded2Effects() { return {
           const o = won.tops[k] && game.objects.get(won.tops[k]);
           if (o?.zone === 'library' && ask(`keep${i}${k}`, q, `put ${game.cardName(o)} on the bottom of your library?`, [{ value: 'top', label: 'Leave it on top', primary: true }, { value: 'bottom', label: 'Put it on the bottom' }])[0] === 'bottom') once(`put${i}${k}`, () => { moveObject(game, o, 'library', { by: null, quiet: true, index: -1 }); return true; });
         }
+        if (won.won) once(`told${i}`, () => { record(game, { type: 'clashWon', pid }); return true; }); // Marvo
         out.push(won.won ? 'won the clash' : "didn't win the clash");
         if (!won.won || game.playerById(pid).lost) break;
       }

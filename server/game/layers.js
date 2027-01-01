@@ -60,6 +60,7 @@ function withAddedTypes(type, add) {
 }
 export function faceOf(game, o) {
   if (copyOf(o)) return copiedFace(game, o);
+  { const w = wordsOf(game, o); if (w) { const other = faceOf(game, { card: w.card, token: w.token, face: w.face }); return { ...faceOf(game, { ...o, words: null }), keywords: other.keywords, text: other.text }; } }
   const card = game.card(o.card);
   const f = card?.faces?.[o.face || 0];
   const split = card?.layout === 'split';
@@ -142,6 +143,8 @@ function lostHere(game, o, lost) {
   return known ? known.has(o.uid) : abilitiesLost(game, o);
 }
 // the script before abilities are lost
+// "Exchange the text boxes of those creatures" (Exchange of Words), while the enchantment is there: { card, token, face } of the other
+const wordsOf = (game, o) => (o?.words && o.zone === 'battlefield' && game.objects.get(o.words.by)?.zone === 'battlefield' ? o.words : null);
 function baseScript(game, o) {
   if (!o || o.faceDown) return null;
   const cp = copyOf(o);
@@ -149,6 +152,7 @@ function baseScript(game, o) {
   if (o.token && !o.token.spellCopy) return o.token.script || null;
   const card = game.card(o.card);
   if (!card) return null;
+  { const w = wordsOf(game, o); if (w) return baseScript(game, w); }
   const name = faceName(card, o);
   return swapScript(o, scriptByName(name, card) || scriptByName(card.name, card));
 }

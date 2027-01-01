@@ -538,6 +538,15 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
     if (game.turn?.step === 'draw' && game.turn.active === pid) (game.turn.drawStepDrew ||= {})[pid] = true;
     if (extra > 0) extra--; else if (twice && !firstInDrawStep) { extra = twice; n += twice; }
     if (thief && !firstInDrawStep && !game.playerById(thief.controller)?.lost) { drawCards(game, thief.controller, 1, { by, quiet, source: { source: thief.source } }); continue; }
+    // "If a player would draw a card, that player exiles the top card of one of their opponents' libraries face down instead" (Shared Fate):
+    // the opponent with the most cards left, without asking in the middle of a draw
+    const fate = allStatics(game).find((s) => s.sharedFate);
+    if (fate) {
+      const foe = game.players.filter((q) => q.id !== pid && !q.lost && zoneList(game, 'library', q.id).length).sort((a, b) => zoneList(game, 'library', b.id).length - zoneList(game, 'library', a.id).length)[0];
+      const { obj: x } = foe ? moveObject(game, game.objects.get(zoneList(game, 'library', foe.id)[0]), 'exile', { by, quiet: true, faceDown: true }) : {};
+      if (x) { Object.assign(x, { faceDown: true, revealedTo: [pid], exiledWith: fate.source, playableBy: { pid, turn: game.turn?.number, whileExiled: true, whileSource: fate.source } }); game.emit?.('note', { text: `${game.playerName(pid)} exiled the top card of ${game.playerName(foe.id)}'s library face down instead of drawing.` }, { by: null, manual: false }); }
+      continue;
+    }
     // "If you would draw a card, exile the top card of your library face down instead." (Asmodeus the Archfiend)
     const contract = allStatics(game).find((s) => s.drawsExiled && s.controller === pid);
     if (contract) { const { obj: x } = moveObject(game, game.objects.get(lib[0]), 'exile', { by, quiet: true, faceDown: true }); if (x) x.exiledWith = contract.source; continue; }
