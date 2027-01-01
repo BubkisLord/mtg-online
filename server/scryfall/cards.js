@@ -31,6 +31,7 @@ export class CardDB {
     this.byName = new Map();   // full card names
     this.byFace = new Map();   // face and half names ("Fire", "Insectile Aberration"): only when no card has that full name
     for (const c of this.cards) {
+      if (/^This land is every nonbasic land type\./m.test(c.text || '') && !/—/.test(c.type)) c.type = `${c.type} — Cave Desert Gate Lair Locus Mine Power-Plant Sphere Tower Urza's`; // Planar Nexus
       this.byId.set(c.id, c);
       add(this.byName, c.name, c);
       const parts = new Set([...(c.name.includes(' // ') ? c.name.split(' // ') : []), ...(c.faces || []).map((f) => f.name)]);

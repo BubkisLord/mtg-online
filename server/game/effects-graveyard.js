@@ -113,7 +113,7 @@ export function graveyardEffects() { return {
   ninjutsu(game, ctx) {
     const ninja = game.objects.get(ctx.source);
     const t = objOf(game, ctx.targets?.[0]);
-    if (!ninja || ninja.zone !== 'hand' || !t || t.zone !== 'battlefield' || !t.attacking || t.blocked) return null;
+    if (!ninja || (ninja.zone !== 'hand' && !(ninja.zone === 'command' && ninja.isCommander)) || !t || t.zone !== 'battlefield' || !t.attacking || t.blocked) return null;
     const defender = t.attacking, perm = t.attackPerm ?? null;
     const was = game.cardName(t);
     moveObject(game, t, 'hand', { by: null, quiet: true });

@@ -61,9 +61,12 @@ export const weldOk = (game, a, c) => { const x = game.objects.get(a), y = game.
 // "Your opponents can't cast spells with even mana values. (Zero is even.)" (Void Winnower). `x`: what X is, or null while it isn't chosen
 // yet (then only a spell no X makes odd is stopped). -> why not, or null
 export function evenBarred(game, pid, face, x = null) {
-  if (!allStatics(game).some((s) => s.noEvenSpells && s.controller !== pid)) return null;
+  const low = Math.max(-1, ...allStatics(game).filter((s) => s.noLowSpells != null && s.controller !== pid).map((s) => s.noLowSpells)), even = allStatics(game).some((s) => s.noEvenSpells && s.controller !== pid);
+  if (!even && low < 0) return null;
   let n = 0, xs = 0;
   for (const [, s] of String(face?.cost || '').matchAll(/\{([^}]+)\}/g)) { if (/^[XYZ]$/.test(s)) xs++; else n += /^\d+$/.test(s) ? Number(s) : s.startsWith('2/') ? 2 : 1; }
+  if (low >= 0 && !(x == null && xs) && n + xs * (x || 0) <= low) return `only with mana value ${low + 1} or greater`; // Brisela, Voice of Nightmares
+  if (!even) return null;
   if (x == null && xs % 2) return null;
   return (n + xs * (x || 0)) % 2 ? null : 'only with an odd mana value (Void Winnower)';
 }

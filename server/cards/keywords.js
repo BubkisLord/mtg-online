@@ -154,6 +154,13 @@ export const KEYWORDS = {
       return m ? { cost: m[1], from: 'hand', target: 'creature.you.unblocked', text: `Ninjutsu ${m[1]}: return an unblocked attacker you control to your hand; this enters tapped and attacking.`, do: [{ ninjutsu: true }] } : null;
     },
   },
+  'commander ninjutsu': {
+    glossary: 'ninjutsu', rules: 'activated',
+    fromHand: (text) => {
+      const m = /^Commander ninjutsu ((?:\{[^}]+\})+)/im.exec(text || '');
+      return m ? { cost: m[1], from: 'hand', orCommand: true, target: 'creature.you.unblocked', text: `Commander ninjutsu ${m[1]}: return an unblocked attacker you control to your hand; this enters from your hand or the command zone tapped and attacking.`, do: [{ ninjutsu: true }] } : null;
+    },
+  },
   // Suspend N—{cost}: from your hand, any time you could cast it, exile it with N time counters (a special
   // action, triggers.js). Each of your upkeeps takes one off; with the last gone you cast it free (turns.js,
   // as rebound does), and a creature cast this way has haste.
