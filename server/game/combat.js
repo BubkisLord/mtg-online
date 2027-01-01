@@ -324,6 +324,7 @@ export function leaveDamageStep(game) {
 }
 
 export function endCombat(game) {
+  if (game.turn?.planThisCombat) { delete game.turn.planThisCombat; delete game.turn.blockPlan; } // "how creatures block this combat" (Odric, Master Tactician)
   // the Ring's third ability: blockers of a Ring-bearer are sacrificed at end of combat
   for (const uid of [...game.zones.battlefield]) {
     const o = game.objects.get(uid);

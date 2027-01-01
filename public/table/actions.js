@@ -279,6 +279,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     action.x = s.length;
   }
   if (alt === 'bestow' && chosen?.bestow) chosen = { ...chosen, targets: chosen.bestow }; // an Aura: the creature it enchants
+  if (action.kicked && chosen?.kickedTargets) chosen = { ...chosen, targets: chosen.kickedTargets }; // what it targets instead once it's kicked
   if (alt === 'mutate' && chosen?.mutate) chosen = { ...chosen, targets: chosen.mutate }; // the creature it goes onto
   // Fuse: both halves are cast, so each half's targets in turn
   if (alt === 'fuse' && chosen?.fuse) {
@@ -591,7 +592,8 @@ async function entersChoices(ctx, obj, face = 0) {
     out.chapter = ch;
   }
   if (enters.copyLand) { // Vesuva
-    const lands = Object.values(ctx.state.objects).filter((o) => o.zone === 'battlefield' && /\bLand\b/.test(o.live?.type || cardOf(ctx.state, o)?.type || ''));
+    const lands = Object.values(ctx.state.objects).filter((o) => o.zone === (enters.copyLand === 'graveyard' ? 'graveyard' : 'battlefield') && // Echoing Deeps: one in a graveyard
+       /\bLand\b/.test(o.live?.type || cardOf(ctx.state, o)?.type || ''));
     const c = lands.length ? await ctx.ui.pickOnTable(`${name}: click the land it enters tapped as a copy of`, lands.map((o) => ({ value: o.uid, label: targetLabel(ctx.state, o.uid, ctx.me) })), { extras: [{ value: 'none', label: `Enter as ${name}` }] }) : ['none'];
     if (!c) return null;
     out.copy = c[0];
@@ -753,7 +755,7 @@ export function objectActions(ctx, uid) {
       mv('Exile', 'exile');
     }
   } else if (['graveyard', 'exile', 'command', 'library'].includes(zone) && owned) {
-    if (zone === 'graveyard') A.push(...abilityItems(ctx, uid)); // encore
+    if (zone === 'graveyard' || zone === 'command') A.push(...abilityItems(ctx, uid)); // encore; commander ninjutsu
     // a land here: played if a card lets me (Crucible of Worlds, Oracle of Mul Daya), else by hand
     if (card && isLand(card) && zone !== 'command') {
       const l = state.mana?.landsElsewhere?.[uid];

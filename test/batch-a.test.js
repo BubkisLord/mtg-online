@@ -72,7 +72,7 @@ const { db, start: begin, use, life, toks, field, kill, names, step, nextTurn, p
   ['Shooter', '{R}', 'Creature — Goblin', '{T}: This creature deals 1 damage to target creature.', '1/1'], ['Boost', '{W}', 'Instant', 'Target creature gets +1/+1 until end of turn.'], ['Dig', '{G}', 'Sorcery', 'Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'],
   ['Shake', '{R}', 'Instant', 'Destroy target artifact.'], ['Walker', '{2}{W}', 'Planeswalker — Test', '+1: You gain 1 life.', '3'],
 ]);
-const start = (cards, opts) => begin([...cards, 'Giant', 'Study', 'Golem', 'Isle', 'Wood', 'Plains', 'Hero', 'Zap', 'Ping', 'Peek', 'Blade', 'Elf Mite', 'Nope', 'Leech', 'Boost', 'Titan', 'Drake', 'Sage', 'Husk', 'Big Zap', 'Dig', 'Shake', 'Walker', 'Heroine'], { copies: 2, ...opts });
+const start = (cards, opts) => begin([...cards, 'Giant', 'Study', 'Golem', 'Isle', 'Wood', 'Plains', 'Hero', 'Zap', 'Ping', 'Peek', 'Blade', 'Elf Mite', 'Nope', 'Leech', 'Boost', 'Titan', 'Drake', 'Sage', 'Husk', 'Big Zap', 'Dig', 'Shake', 'Walker', 'Heroine'], { copies: 4, ...opts });
 const hand = (x, p) => x.mine(p, 'hand').length;
 const act = (x, p, a) => { x.g.act(p.id, a); x.s(); };
 const q = (x) => x.g.choices[0];

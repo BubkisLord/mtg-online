@@ -56,13 +56,14 @@ const int = (v, what, min = -999, max = 999) => {
 // Ceilings that keep a runaway client (or a stuck key) from growing a game without bound.
 // Cascade a permanent gives: "Enchantment spells you cast from your hand have cascade" (Wildsear) and "The
 // first spell you cast each turn that mana from a Treasure was spent to cast has cascade" (Rain of Riches).
-function grantedCascade(game, p, spell, from, face) {
+function grantedCascade(game, p, spell, from, face, x = 0) {
   let n = 0;
   const type = castFaces(game.card(spell.card))[face || 0]?.type || game.card(spell.card)?.type || '';
   for (const st of staticsOf(game, p.id)) {
     if (st.cascadeSpells && (!st.fromHand || from === 'hand') && new RegExp(`\\b(?:${st.cascadeSpells})\\b`).test(type)) n++;
     if (st.cascadeColorless && (!st.fromHand || from === 'hand') && !(game.card(spell.card)?.colors || []).length && manaValueOf(game, spell) >= (st.minMv || 0)) n += st.cascadeColorless; // Zhulodok, Void Gorger
     if (st.cascadeFirstExile && from === 'exile' && !game.turn?.exileCast?.[p.id]) n++; // Wild-Magic Sorcerer
+    if (st.cascadeMv && manaValueOf(game, spell) + (x || 0) * (String(castFaces(game.card(spell.card))[face || 0]?.cost || '').match(/\{X\}/g) || []).length >= st.cascadeMv) n++; // Imoti, Celebrant of Bounty
     if (st.cascadeTreasureFirst && spell.treasureMana && !(game.turn?.treasureCascade || {})[p.id]) n++;
   }
   if (from === 'exile' && game.turn) (game.turn.exileCast ||= {})[p.id] = true;
@@ -74,6 +75,18 @@ export const LIMITS = { objects: 2000, counterKinds: 30, counter: 9999, life: 99
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
+
+// The mana from creatures in the pool that a payment took: what my creatures were tapped for this step, as far as its colors were spent
+function creaturePool(game, p, used) {
+  const stamp = `${game.turn?.number}:${game.turn?.step}`, left = { ...used };
+  let n = 0;
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (o.controller !== p.id || o.madeMana?.at !== stamp || !characteristics(game, o).creature) continue;
+    for (const c of o.madeMana.colors) if (left[c] > 0) { left[c]--; n++; }
+  }
+  return n;
+}
 
 // Does a creature spell with this type line share a creature type with one of the player's commanders?
 function sharesCommanderType(game, pid, typeLine) {
@@ -292,6 +305,7 @@ export const SANDBOX = {
     if (alt?.alt === 'mutate') script = { ...script, aura: MUTATES_ONTO };
     if (alt?.alt === 'fuse') { script = fusedScript(card); if (!script) throw new GameError(`${name}: one of its halves is played by hand, so cast them one at a time`); }
     if (script?.overload && alt?.alt === 'overload') script = { ...script, spell: script.overload }; // "each", no targets
+    if (script?.kickedSpell && a.kicked) script = { ...script, spell: script.kickedSpell }; // Wear Down with its gift promised: two targets
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
     let modes = null;
     if (script?.modes) {
@@ -464,7 +478,7 @@ export const SANDBOX = {
     const notSorceryTime = to === 'stack' && !!script?.flashThenSacrifice && !!sorceryProblem(game, p.id);
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, artifactMana = 0, attendantSpent = 0, phyLife = 0;
+    let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, artifactMana = 0, creatureMana = 0, attendantSpent = 0, phyLife = 0;
     let reminders = [];
     if (card) {
       // "If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost." (Bolas's Citadel)
@@ -548,8 +562,9 @@ export const SANDBOX = {
       snowSpent = payment.tap.filter((t) => /\bSnow\b/.test(characteristics(game, game.objects.get(t.uid) || {}).type || '')).reduce((n, t) => n + (t.made?.length || 1), 0); // "If {S} was spent to cast this spell" (Berg Strider)
       treasureSpent = payment.tap.some((t) => t.sacrifice) || (Object.keys(payment.fromPool).length > 0 && p.treasureManaAt === `${game.turn?.number}:${game.turn?.step}`);
       artifactMana = payment.tap.filter((t) => t.sacrifice || /\bArtifact\b/.test(characteristics(game, game.objects.get(t.uid) || {}).type || '')).reduce((n, t) => n + (t.made?.length || 1), 0); // Coin of Mastery
+      creatureMana = payment.tap.filter((t) => characteristics(game, game.objects.get(t.uid) || {}).creature).reduce((n, t) => n + (t.made?.length || 1), 0) + creaturePool(game, p, payment.fromPool); // "if three or more mana from creatures was spent" (Inga and Esika)
       treasureCount = payment.tap.filter((t) => t.sacrifice).reduce((n, t) => n + (t.made?.length || 1), 0) || (treasureSpent ? 1 : 0); // how much (Kalain, Reclusive Painter)
-      manaSpent = Math.max(0, (cost.generic || 0) + (tax || 0) + (cost.x || 0) * x + (cost.pips?.length || 0) - Math.round((payment.life || 0) / 2));
+      manaSpent = Math.max(0, Math.max(0, (cost.generic || 0) + (tax || 0) + (cost.x || 0) * x - (cost.less || 0)) + (cost.pips?.length || 0) - Math.round((payment.life || 0) / 2)); // less: what cost reductions took off
       if (Object.keys(payment.fromPool).length) {
         const stamp = `${game.turn?.number}:${game.turn?.step}`;
         for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (x.controller === p.id && x.madeMana?.at === stamp && x.madeMana.colors.some((c) => payment.fromPool[c])) spentFrom.push(u); }
@@ -633,6 +648,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'its other cost') obj.altPaid = true; // "If the {1}{B} cost was paid" (Baleful Mastery)
     if (obj && discarded) obj.discardedLand = /\bLand\b/.test(game.card(discarded.card)?.type || ''); // Grab the Prize
     if (obj && artifactMana) obj.artifactMana = artifactMana;
+    if (obj && creatureMana) obj.creatureMana = creatureMana;
     if (obj && treasureSpent) { obj.treasureMana = true; obj.treasureCount = treasureCount; }
     if (obj && to === 'stack') obj.castFrom = from; // "if this spell was cast from exile"
     if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
@@ -715,7 +731,7 @@ export const SANDBOX = {
         game.turn.manaSpent[p.id] = was + manaSpent;
         for (const n of [4, 6, 8]) if (was < n && was + manaSpent >= n) record(game, { type: 'expend', pid: p.id, n });
       }
-      if (!obj.token && !faceDownCast) startCascade(game, p, obj, cascadeCount(card) + grantedCascade(game, p, obj, from, face)); // Cascade (cascade.js): a choice that holds the stack
+      if (!obj.token && !faceDownCast) startCascade(game, p, obj, cascadeCount(card) + grantedCascade(game, p, obj, from, face, x)); // Cascade (cascade.js): a choice that holds the stack
     }
     if (fromCommand) {
       countCommanderCast(game, obj, p.id);

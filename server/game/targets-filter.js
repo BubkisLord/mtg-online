@@ -34,7 +34,7 @@ import { landsAreDeserts } from './zones.js';
 import { blocksOf } from './util.js';
 import { castsOf } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
-import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs, oncePerView, scriptOf, hasStatic, holds } from './layers.js';
+import { animatedLine, copyOf, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs, oncePerView, scriptOf, hasStatic, holds } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TYPE_WORDS = ['creature', 'land', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery', 'battle'];
@@ -69,9 +69,12 @@ function madeLand(game, o, line) {
 const hasType = (line, word) => new RegExp(`\\b${word}\\b`, 'i').test(line);
 // Mana value from the face's cost ({X} counts 0, a hybrid one, {2/W} two)
 export const manaValueOf = (game, o) => {
-  if (o.faceDown || o.token && !o.card) return 0;
-  const card = game.card(o.card);
-  const cost = o.doors ? o.doors.map((i) => card?.faces?.[i]?.cost || '').join('') : String(card?.faces?.[o.face || 0]?.cost ?? card?.cost ?? ''); // doors: a Room's unlocked halves
+  if (o.faceDown) return 0;
+  const cp = o.zone === 'battlefield' && !o.mutate?.top ? copyOf(o) : null; // a copy has the mana value of what it copies
+  if (cp ? cp.token && !cp.card : o.token && !o.card) return 0;
+  const card = game.card(cp ? cp.card : o.card);
+  if (card?.layout === 'meld' && !card.cost) return card.mv || 0; // a melded permanent: its two cards' together
+  const cost = o.doors ? o.doors.map((i) => card?.faces?.[i]?.cost || '').join('') : String(card?.faces?.[(cp || o).face || 0]?.cost ?? card?.cost ?? ''); // doors: a Room's unlocked halves
   let n = 0;
   for (const m of cost.matchAll(/\{([^}]+)\}/g)) { const s = m[1]; n += /^\d+$/.test(s) ? Number(s) : s === 'X' ? 0 : s.startsWith('2/') ? 2 : 1; }
   return n;

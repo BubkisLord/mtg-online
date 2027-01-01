@@ -49,6 +49,7 @@ import { WIDEN11_SCRIPTS } from './scripts-widen11.js';
 import { WIDEN12_SCRIPTS } from './scripts-widen12.js';
 import { WIDEN13_SCRIPTS } from './scripts-widen13.js';
 import { BATCH_A_SCRIPTS } from './scripts-batch-a.js';
+import { BATCH_C_SCRIPTS } from './scripts-batch-c.js';
 import { LOADED_SCRIPTS } from './scripts-loaded.js';
 import { PLAYED_SCRIPTS } from './scripts-played.js';
 import { ASSASSIN_SCRIPTS } from './scripts-assassins.js';
@@ -224,7 +225,9 @@ export const SCRIPTS = {
   ...WIDEN10_SCRIPTS,
   ...WIDEN11_SCRIPTS,
   ...WIDEN12_SCRIPTS,
-  ...BATCH_A_SCRIPTS, ...WIDEN13_SCRIPTS,
+  ...WIDEN13_SCRIPTS,
+  ...BATCH_A_SCRIPTS,
+  ...BATCH_C_SCRIPTS,
   ...LOADED_SCRIPTS, // the newest precons and the last library cards (scripts-loaded*.js)
   ...SIX_SCRIPTS,
   ...WIDEN_SCRIPTS, // cards that finish library decks, and more staples (scripts-widen.js)
