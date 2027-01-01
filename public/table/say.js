@@ -171,10 +171,10 @@ export function stackWords(st, o, me) {
 const BE = { is: 'are', was: 'were', has: 'have', does: 'do', "isn't": "aren't", "isn’t": 'aren’t', "doesn't": "don't", "doesn’t": 'don’t', loses: 'lose', gains: 'gain', takes: 'take', skips: 'skip', wins: 'win', draws: 'draw', gets: 'get', goes: 'go', chooses: 'choose', keeps: 'keep', becomes: 'become' };
 const plain = (w) => BE[w] || w.replace(/([^aeious])ies$/, '$1y').replace(/(ch|sh|ss|x|o)es$/, '$1').replace(/([^s'’])s$/, '$1');
 export function logWords(st, e, me) {
-  const text = String(e.text || e.type || '');
+  const text = (st.players || []).reduce((t, { name }) => t.replaceAll(`${name}: ${name} `, `${name}: `), String(e.text || e.type || '')).replace(/(^|\s)-(?=\d)/g, '$1−'); // "Ann: Ann -1 life" is about her own
   const p = [...(st.players || [])].sort((a, b) => b.name.length - a.name.length).find((x) => text.startsWith(x.name) && /^(\s|['’]s\b)/.test(text.slice(x.name.length)));
   const my = st.players?.find((x) => x.id === me)?.name;
-  const mineAt = (s) => (my ? s.replace(new RegExp(`(^|[\\s(])${my.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(['’]s)?(?=[\\s.,:;)]|$)`, 'g'), (m, a, poss) => `${a}${poss ? 'your' : 'you'}`) : s);
+  const mineAt = (s) => (my ? s.replace(new RegExp(`(^|[\\s(“])${my.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(['’]s)?(?=[\\s.,:;)]|$)`, 'g'), (m, a, poss) => `${a}${poss ? 'your' : 'you'}`).replace(/\byou (?:plays|pays|[\w’']+)(?=[\s.,;)])/g, (m) => (/ (plays|pays)$/.test(m) ? m.slice(0, -1) : BE[m.slice(4)] ? `you ${BE[m.slice(4)]}` : m)) : s);
   if (!p) return { who: '', pid: null, mine: false, rest: capital(mineAt(text)) };
   const mine = p.id === me;
   let rest = text.slice(p.name.length);

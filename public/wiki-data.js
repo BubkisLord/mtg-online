@@ -505,7 +505,7 @@ export const ARTICLES = [
     ],
     related: ['player stats', 'winning'] },
   { id: 'player stats', title: 'Your stats and achievements', kind: 'app', aliases: ['stats', 'statistics', 'record', 'achievements', 'win rate', 'streak', 'most played cards', 'rivals'],
-    summary: '**Stats** at the top: your decks, cards, counterspells, rivals, streaks and achievements.',
+    summary: 'Stats at the top: your decks, cards, counterspells, rivals, streaks and achievements.',
     body: [
       'Every finished game counts, except practice games. Pick another player at the top to see theirs.',
       'Achievements come in three kinds: ones that add up over time, ones you earn in a single game by doing something unusual, and secrets that show only a hint. The single-game ones and the secrets count from 22 December 2026.',
@@ -580,7 +580,7 @@ export const ARTICLES = [
     body: ['Settings are saved in your browser and only change your own screen. If cards or text look too small, raise the card size.'],
     related: ['keyboard shortcuts'] },
   { id: 'decks in the app', title: 'Decks, the deckbuilder and precons', kind: 'app', aliases: ['deck library', 'deckbuilder', 'deck builder', 'precon', 'precons', 'official decks', 'import deck', 'collection', 'owned cards', 'generate a deck', 'deck generator'],
-    summary: '**Decks** at the top has your decks, ones ready to play, every official precon, your friends\' decks and your collection.',
+    summary: 'Decks at the top has your decks, ones ready to play, every official precon, your friends\' decks and your collection.',
     body: [
       { list: ['**Yours**, **Ready to play** and **Friends\'**: press a deck to see its cards, its curve and how it has done.', '**Deckbuilder**: search every card, build, and paste or export lists like "4 Lightning Bolt".', '**Official**: browse preconstructed decks by set and colour and import one in a click.', '**Generate**: pick a format, colours, a play style and a theme and get a legal deck to edit. A theme makes fitting cards score higher; it never forces every card to fit. Lock the cards you like and press Reroll for new ones around them.', '**Collection**: import the cards you own (a CSV from your collection app, or a list). The library then says how much of each deck you own, and the deckbuilder shows owned counts, lists what a deck is missing and can search only cards you own.'] },
       'In the waiting room the deck list only shows decks legal for the chosen mode.',

@@ -86,6 +86,11 @@ test('the log in the reader’s words', () => {
   assert.equal(say('Goblin Guide deals 2 damage to Mitchell.'), 'Goblin Guide deals 2 damage to you.');
   assert.equal(say('Mitchell plays Island.'), 'You play Island.');
   assert.equal(say('Mitchell passes the turn.'), 'You pass the turn.');
+  assert.equal(say('Mitchell chose to play: Mitchell plays first.'), 'You chose to play: you play first.');
+  assert.equal(say('Mitchell chose to draw: Rowan plays first.'), 'You chose to draw: Rowan plays first.');
+  assert.equal(say('Mitchell: Mitchell -1 life (19).'), 'You: −1 life (19).');
+  assert.equal(say('Mitchell: Rowan -1 life (19).'), 'You: Rowan −1 life (19).');
+  assert.equal(say('Mitchell took that back: “Mitchell: Mitchell -1 life (19)”'), 'You took that back: “you: −1 life (19)”');
   assert.equal(say('Mitchell drew a card.', null), 'Mitchell drew a card.');
 });
 
