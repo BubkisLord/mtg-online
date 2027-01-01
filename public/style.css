@@ -1211,7 +1211,7 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .acct-note { padding: 10px 12px; border: 1px solid var(--brass-hi); border-radius: 8px; }
 .acct-temp { font-size: 15px; padding: 2px 6px; border-radius: 5px; background: rgba(0, 0, 0, .35); color: var(--brass-hi); user-select: all; }
 
-@media (max-width: 1240px) { #decks .appbar .lbl { display: none; } #decks .appbar-title { white-space: nowrap; } }
+@media (max-width: 1300px) { #decks .appbar .lbl { display: none; } #decks .appbar-title { white-space: nowrap; } }
 
 /* ---------- phones: the menus and lists in one column, nothing wider than the screen ---------- */
 @media (max-width: 1100px) {

@@ -28,7 +28,7 @@ export async function openCollection() {
   await loadCollection();
   let changed = false, file = null; // file: { name, text } once one is chosen
   const d = dialog({
-    title: 'Your collection', cls: 'wide col-dlg',
+    title: 'My Collection', cls: 'wide col-dlg',
     body: `<div class="seg" role="tablist"><button type="button" role="tab" data-tab="cards"></button><button type="button" role="tab" data-tab="import">Import</button></div>
       <div data-pane="cards">
         <div class="search">${icon('search')}<input class="input" id="colFind" placeholder="Find a card you own" spellcheck="false" autocomplete="off" aria-label="Find a card you own"></div>

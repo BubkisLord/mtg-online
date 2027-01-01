@@ -159,7 +159,7 @@ function buildLibrary() {
       <div class="appbar-title"><h1>Deck library</h1><span class="muted small ui" id="libCount"></span></div>
       <span class="spacer"></span>
       <button class="btn" id="libOfficial" title="Browse every official precon and import one in a click">${icon('library')}<span class="lbl">Official decks</span></button>
-      <button class="btn" id="libCollection" title="The cards you own">${icon('cards')}<span class="lbl">Collection</span></button>
+      <button class="btn" id="libCollection" title="The cards you own">${icon('cards')}<span class="lbl">My Collection</span></button>
       <button class="btn" id="libImport" title="Import a list">${icon('upload')}<span class="lbl">Import a list</span></button>
       <button class="btn" id="libGenerate" title="Pick colours and a style, and get a legal deck to edit">${icon('wand')}Generate</button>
       <button class="btn primary" id="libNew">${icon('plus')}New deck</button>
@@ -1017,7 +1017,7 @@ function collectionSection() {
   if (!hasCollection()) return '';
   const o = ownedOf(B.deck, ownedMap(), (r) => known.get(r));
   const n = o.missing.reduce((s, m) => s + m.qty, 0);
-  return `<div class="stats-sec"><h3>Collection</h3><div class="auto-meter">
+  return `<div class="stats-sec"><h3>My Collection</h3><div class="auto-meter">
       <span class="bar"><i style="width:${o.total ? (o.have / o.total) * 100 : 0}%"></i></span>
       <p>You own <b>${o.have} of ${o.total}</b> cards${o.sideTotal ? `, and ${o.sideHave} of ${o.sideTotal} in the sideboard` : ''}.</p>
     </div>${n ? `<details class="by-hand missing"${B.missingOpen ? ' open' : ''}><summary>${n} missing</summary><ul class="by-hand-list">${o.missing.map((m) => `<li><span class="q num">${m.qty}</span><span class="nm">${esc(m.name)}</span></li>`).join('')}</ul><button class="btn sm" data-copy-missing="${esc(o.missing.map((m) => `${m.qty} ${m.name}`).join('\n'))}">${icon('copy')}Copy this list</button></details>` : ''}</div>`;

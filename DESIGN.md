@@ -502,7 +502,7 @@ Decks are built in a workshop grown from Clank's deck editor. There are three wa
 5. The result opens unsaved in the editor. **Reroll** keeps the cards you've locked, or added yourself, and picks the rest again.
 6. Optional: with a small language model on the host's PC (Ollama, `docs/ai.md`), a description fills in the form, including fine-tuning (more or fewer of each role, phrases to look for or avoid, cards it wants). The model never picks the deck.
 
-**Collection mode.** Import what you own (**Collection** in the library), either a CSV from a collection app or a text list. Search can then be limited to cards you own, the generator can be limited to them, and owned counts show on every card.
+**Collection mode.** Import what you own (**My Collection** in the library), either a CSV from a collection app or a text list. Search can then be limited to cards you own, the generator can be limited to them, and owned counts show on every card.
 
 **Commander decks** get a commander slot in the editor, and the stats panel checks the 100-card count, singleton and colour identity as you build.
 

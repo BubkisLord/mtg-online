@@ -71,7 +71,7 @@ people play them, which needs card data from 22 December 2026 on: the server fet
 
 ## Collections
 
-**Collection** in the deck library imports the cards a player owns, from a CSV or a list. Each player has their own, in
+**My Collection** in the deck library imports the cards a player owns, from a CSV or a list. Each player has their own, in
 `data/collections/`, and it is part of the nightly backup.
 
 ## Problem reports
