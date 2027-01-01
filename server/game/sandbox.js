@@ -689,7 +689,7 @@ export const SANDBOX = {
       { const lich = game.objects.get(game.turn?.lich?.[o.uid]); if (lich?.zone === 'battlefield') lich.temp = { ...lich.temp, borrowCards: [...(lich.temp?.borrowCards || []), o.card] }; } // Havengul Lich: that card's activated abilities until end of turn
       if (spentFrom?.some((u) => { const s = game.objects.get(u), only = s && manaAbilitiesOf(game, s).find((m) => m.only?.safe)?.only; return only && spendOk(only, spellOf(game, obj, face), s.chosenType); })) obj.cantCounter = true; // Cavern of Souls
       if (from !== 'hand' && game.turn) (game.turn.elsewhere ||= {})[p.id] = true;
-      if (game.turn) ((game.turn.castLog ||= {})[p.id] ||= []).push({ uid: obj.uid, type: f?.type || '', mv: manaValueOf(game, obj) + (x || 0) * (String(f?.cost || '').match(/\{X\}/g) || []).length }); // "your first … spell each turn" (Lady Loki); mv: Call Forth the Tempest
+      if (game.turn) ((game.turn.castLog ||= {})[p.id] ||= []).push({ uid: obj.uid, type: f?.type || '', hasX: /\{X\}/.test(f?.cost || ''), mv: manaValueOf(game, obj) + (x || 0) * (String(f?.cost || '').match(/\{X\}/g) || []).length }); // "your first … spell each turn" (Lady Loki); mv: Call Forth the Tempest
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: obj.bestowed || !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       if (targets?.length || obj.modeTargets?.flat().some(Boolean)) record(game, { type: 'targetsChosen', pid: p.id, spell: obj.uid }); // Psychic Battle
       for (const t of targets || []) if (game.playerById(t)) record(game, { type: 'playerTargeted', pid: t, by: p.id, spell: obj.uid });

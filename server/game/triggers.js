@@ -1073,6 +1073,11 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
         !(c.resume.zones ? c.resume.zones.includes(o.zone) : o.zone === (yard ? 'graveyard' : 'hand'))) return;
     const prev = o.playableBy, turn = game.turn?.number;
     o.playableBy = o.zone === 'graveyard' ? { pid: p.id, turn, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : o.zone === 'exile' ? { pid: p.id, turn, free: true, ...(c.resume.exileAfter && { exileAfter: true }) } : { pid: p.id, turn, free: true, fromHand: true };
+    if (target === 'later') { // modes or several targets: free this turn, and where it goes if it isn't cast by the end step
+      if (c.resume.orHand) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ fx: 'notCast', arg: c.resume.orHand }], text: `${game.cardName(o)}: what happens if it wasn't cast` });
+      game.emit('cast', { text: `${p.name} may cast ${game.cardName(o)} this turn without paying its mana cost.` }, { by: p.id });
+      return;
+    }
     let ok = true;
     try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { ok = false; if (prev) o.playableBy = prev; else delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
     if (!ok && c.resume.orHand) orHand(game, p, c.resume.orHand);

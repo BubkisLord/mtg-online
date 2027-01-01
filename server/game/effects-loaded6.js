@@ -4,7 +4,7 @@ import { zoneList, moveObject, shuffleLibrary, becomeCopy } from './zones.js';
 import { characteristics, isCreature } from './layers.js';
 import { manaValueOf } from './targets-filter.js';
 import { legalTargets, targetName } from './targets.js';
-import { targetedParts, scriptFor } from './effects.js';
+import { targetedParts, scriptFor, orHand } from './effects.js';
 import { record } from './triggers.js';
 import { putCounters } from './counters.js';
 import { phaseOut } from './phasing.js';
@@ -53,6 +53,7 @@ Object.assign(WORDS, {
 });
 
 Object.assign(FX, {
+  notCast(g, c, ask, once, spec) { return g.objects.get(typeof spec === 'object' ? spec.uid : spec)?.zone === 'exile' ? orHand(g, g.playerById(c.controller), spec) : null; }, // a free spell with choices that was never cast
   // ---- Hatsune Miku ----
   cornucopia(g, c, ask) { const n = NUM.eventColors(g, c); return n && yes(ask, 'gain', c.controller, `gain ${n} life? (only once each turn)`, `Gain ${n} life`) ? said([FX.spend(g, c, null, null, 'cornucopia'), run(g, c, 'gainLife', n)]) : null; },
   bramble(g, c) { const o = at(g, c.event?.newUid ?? c.event?.uid); return o && run(g, c, 'copyToken', 1, { to: 'target', forPid: o.controller }, [o.uid]); }, // Bramble Sovereign

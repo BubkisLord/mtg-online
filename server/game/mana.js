@@ -230,6 +230,7 @@ export function spendOk(only, spell, chosenType = null) {
   if (only.freerunning && spell.hasFreerunning) return true;
   const has = (w) => new RegExp(`\\b${w}\\b`).test(spell.type) || spell.given?.(w) || (spell.changeling && /\bCreature\b/.test(spell.type) && !/^(Creature|Artifact|Enchantment|Instant|Sorcery|Planeswalker|Legendary|Land)$/.test(w));
   if (only.colorless && !spell.colorless) return false;
+  if (only.big && !(spell.mv >= 5 || spell.hasX)) return false; // Troyan, Gutsy Explorer
   if (only.mono && !(spell.colors?.length === 1 && spell.colors[0] === only.mono)) return false; // "monocolored spells of that color"
   if (only.chosen && !(chosenType && has(chosenType))) return false;
   return only.alts.some((ws) => ws.every(has));
@@ -248,7 +249,7 @@ export function sourcesFor(game, sources, spell) {
   });
 }
 // What a spell is, for restricted mana: its face's type line and whether it has changeling.
-export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', given: (w) => /\bCreature\b/.test(f?.type || '') && typeWord(game, o, w), hasFreerunning: (game.card(o.card)?.keywords || []).some((k) => /^freerunning$/i.test(k)), hasForetell: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^foretell$/i.test(k)), colors: f?.colors || game.card(o.card)?.colors || [], colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
+export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', mv: manaValueOf(game, o), hasX: /\{X\}/.test(f?.cost || ''), given: (w) => /\bCreature\b/.test(f?.type || '') && typeWord(game, o, w), hasFreerunning: (game.card(o.card)?.keywords || []).some((k) => /^freerunning$/i.test(k)), hasForetell: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^foretell$/i.test(k)), colors: f?.colors || game.card(o.card)?.colors || [], colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
 
 const NUMS = { two: 2, three: 3, four: 4, five: 5 };
 // Every way to make n mana in any combination of colours (unordered): [['W','W'], ['W','U'], …]
@@ -383,6 +384,8 @@ export function manaAbilitiesOf(game, o) {
   const type = alsoLand.length ? `${type0} Land ${alsoLand.map((s) => s.addSubtype).join(' ')}` : type0;
   // Powerstone, Vibranium: {C} that only casts artifact spells
   if (scriptOf(game, o)?.manaOnlyArtifact) return [{ choices: [['C']], extra: '', only: { alts: [['Artifact']], chosen: false }, type }];
+  // "{T}: Add {G}{U}. Spend this mana only to cast spells with mana value 5 or greater or spells with {X} in their mana costs." (Troyan): { manaTap: [{ choices, only }] }
+  if (scriptOf(game, o)?.manaTap && !lostAbilities(game).has(o.uid)) return scriptOf(game, o).manaTap.map((x) => ({ extra: '', type, ...structuredClone(x) }));
   // Gemstone Caverns: "{T}: Add {C}. If this land has a luck counter on it, instead add one mana of any color."
   { const k = scriptOf(game, o)?.anyManaWith; if (k && !lostAbilities(game).has(o.uid)) return [{ choices: o.counters?.[k] > 0 ? WUBRG.map((c) => [c]) : [['C']], extra: '', type }]; }
   // Treasure and Gold: sacrifice it for one mana of any colour (cards/tokens.js)
@@ -794,6 +797,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   const emblemStatics = (game.playerById(me)?.lost ? [] : game.playerById(me)?.emblems || []).flatMap((e) => e.static || []);
   for (const st of [...staticsOf(game, o.controller ?? o.owner), ...emblemStatics, ...eminenceOf(game, me, o)]) {
     if (!st.costLess || (!st.spells && !st.color && !st.notFromHand && !st.anySpell && !st.fromYard)) continue;
+    if (st.firstX && (!/\{X\}/.test(castFaces(game.card(o.card))[face]?.cost || '') || (game.turn?.castLog?.[me] || []).some((x) => x.hasX))) continue; // "The first spell you cast with {X} in its mana cost each turn" (Zimone, Infinite Analyst)
     if (st.fromYard && o.zone !== 'graveyard') continue; // "Spells you cast from your graveyard cost {2} less to cast." (Green Goblin) // anySpell: "The next spell you cast" (Saheeli, the Gifted)
     if (st.if && !checkIf(game, st.if, { controller: st.controller ?? me, source: st.source })) continue;
     if (st.notFromHand && o.zone === 'hand') continue; // Sage of the Beyond: "Spells you cast from anywhere other than your hand"
@@ -823,6 +827,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
   if (lt && (targets ? targets.map((u) => game.objects.get(u) || u) : [...game.zones.battlefield, ...game.zones.stack].map((u) => game.objects.get(u))).some((x) => x && matches(game, lt.filter, x, { controller: me, source: o.uid }))) n += lt.n;
   // Strong Back: "Aura spells you cast that target enchanted creature cost {3} less to cast." (before the target is known: if they could)
   if (/\bAura\b/.test(type)) for (const st of staticsOf(game, me)) if (st.auraLessOnHost) { const host = game.objects.get(st.source)?.attachedTo; if (host && (!targets?.length || targets.includes(host))) n += st.auraLessOnHost; }
+  // "Spells you cast that target a creature cost {2} less to cast." (Killian, Ink Duelist); before the target is known: if they could
+  for (const st of staticsOf(game, me)) if (st.creatureTargetLess && (targets ? targets.some((u) => game.objects.get(u)?.zone === 'battlefield' && characteristics(game, game.objects.get(u)).creature) : /\bAura\b/.test(type) ? scriptOf(game, o)?.aura === 'creature' : /"target2?":"[^"]*(creature|any|permanent)/.test(JSON.stringify([scriptOf(game, o)?.spell, scriptOf(game, o)?.modes])))) n += st.creatureTargetLess;
   if (tappedOk) n += lessTapped;
   if (damagedOk) n += lessDamaged;
   // "Flashback … This spell costs {X} less to cast this way, where X is the greatest mana value of a commander you own on the battlefield or in the command zone." (Visions of Glory)
@@ -1106,7 +1112,7 @@ export function altCostsFor(game, pid, card, o = null) {
   const fromYard = o ? scriptOf(game, o)?.castFromGraveyard : null;
   if (fromYard && o.zone === 'graveyard' && o.owner === pid) {
     const ok = !fromYard.ifControl || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, fromYard.ifControl, x, { controller: pid, source: o.uid }); });
-    out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok, ...(fromYard.discard && { discardAny: true }) }); // discard: "by discarding a card in addition to paying its other costs" (Dragon Man)
+    out.push({ alt: 'graveyard', cost: fromYard.cost || card.cost, from: 'graveyard', ok, ...(fromYard.discard && { discardAny: true }) }); // discard: "by discarding a card in addition to paying its other costs" (Dragon Man)
   }
   if (o?.zone === 'graveyard' && o.flashbackGiven != null && o.flashbackGiven === game.turn?.number && o.owner === pid && !out.some((a) => a.alt === 'flashback')) out.push({ alt: 'flashback', cost: card.cost, from: 'graveyard', ok: true }); // Snapcaster Mage
   // "You may pay {1}{B} rather than pay this spell's mana cost." (Baleful Mastery, the Bringers): { payInstead }
@@ -1306,6 +1312,8 @@ export function restrictedFits(game, o, face, only) {
   // '%foretell': "Spend this mana only to foretell cards or cast spells that have foretell" (Niko Defies Destiny)
   const mono = only.find((w) => w.startsWith('%mono')); // '%monoR': "only to cast monocolored spells of that color" (Throne of Eldraine)
   if (mono) { const cs = (card?.faces?.length > 1 ? card.faces[face || 0]?.colors : null) || card?.colors || []; return cs.length === 1 && cs[0] === mono.at(-1); }
+  if (only.includes('%x')) return /\{X\}/.test(castFaces(card)[face || 0]?.cost || ''); // "only on costs that contain {X}" (Elementalist's Palette)
+  if (only.includes('%yard')) return o.zone === 'graveyard'; // "only to cast a spell from your graveyard" (Lord of the Forsaken)
   if (only.includes('%foretell')) return (card?.keywords || []).some((k) => /^foretell$/i.test(k));
   const pos = only.filter((w) => !/^[!@%]/.test(w)), neg = only.filter((w) => w.startsWith('!'));
   return (!pos.length || pos.some(has)) && neg.every((w) => !has(w.slice(1)));

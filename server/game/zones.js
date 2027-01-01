@@ -134,6 +134,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   const was = (from === 'battlefield' || to === 'battlefield') && !old.ability ? characteristics(game, old) : null;
   if (old.ability) { removeObject(game, old); return { obj: null, old }; } // an ability leaving the stack just ends
   const visibleBefore = { public: canSee(game, old, null), seers: seersOf(game, old) };
+  const wearing = from === 'battlefield' ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x?.attachedTo === old.uid).map((x) => ({ by: x.controller, type: characteristics(game, x).type })) : []; // what was attached, and whose
   const attachedBefore = from === 'battlefield' ? game.zones.battlefield.filter((u) => game.objects.get(u)?.attachedTo === old.uid) : [];
   removeObject(game, old);
   if (from === 'stack' && old.cascadeHits) cascadeEnds(game, old); // a cascade hit nobody cast: to the bottom
@@ -259,7 +260,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     (game.trig ||= []).push({ type: 'move', from, to, oldUid: old.uid, newUid: obj?.uid ?? null, card: old.card, face: old.face || 0, controller: obj && to === 'battlefield' ? obj.controller : old.controller, owner: old.owner,
       token: !!old.token, tokenScript: old.token?.script || null, creature, ...(sacrifice && from === 'battlefield' && { sacrificed: true }), land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters },
       // what left the battlefield, as it was (a "whenever a Zombie you control dies" filter reads it), and what was attached to it
-      ...(from === 'battlefield' && { snap: { ...old, zone: 'battlefield', counters: { ...old.counters } }, attached: attachedBefore }) });
+      ...(from === 'battlefield' && { snap: { ...old, zone: 'battlefield', counters: { ...old.counters } }, attached: attachedBefore, ...(wearing.length && { wearing }) }) });
   }
   // a card put into exile from a library or graveyard (Laelia, the Blade Reforged reads it), or a hand (Hero of Bretagard, Ranar)
   else if (to === 'exile' && (from === 'library' || from === 'graveyard' || from === 'hand') && !old.token && obj) {

@@ -355,6 +355,7 @@ function compute(game, o) {
   const statics = onField ? allStatics(game) : [];
   // Abilities first (grants), so anthems can ask about them.
   for (const s of statics) if (s.protectOutsideIdentity && matches(game, s.filter, o, s)) for (const k of outsideIdentity(game, s.controller)) keywords.add(k); // Commander's Plate
+  for (const s of statics) if (s.protectChosenColor && matches(game, s.filter, o, s)) { const c = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[game.objects.get(s.source)?.chosenColor]; if (c) keywords.add(`protection from ${c}`); } // Flickering Ward
   for (const s of statics) if (s.protectChosenType && matches(game, s.filter, o, s)) { const t = game.objects.get(s.source)?.chosenCardType; if (t) keywords.add(`protection from ${t === 'Sorcery' ? 'sorceries' : `${t.toLowerCase()}s`}`); } // Serra's Emissary
   for (const s of statics) if (s.grant && matches(game, s.filter || 'creature.you', o, s)) for (const k of [].concat(s.grant)) keywords.add(k);
   // "… and is an Angel in addition to its other types" (Angelic Destiny); "… and is goaded" (an Aura):

@@ -692,10 +692,11 @@ export function attackTax(game, p) {
   for (const pid of new Set(atk.map((o) => o.attacking))) {
     if (!game.playerById(pid)) continue;
     const each = staticsOf(game, pid).reduce((n, st) => n + (typeof st.attackTax === 'object' ? countOf(game, st.attackTax.forEach, { controller: pid, source: st.source }) : st.attackTax || 0), 0); // forEach: Sphere of Safety
-    if (!each) continue;
-    const k = atk.filter((o) => o.attacking === pid).length;
-    tax += each * k;
-    taxed.push(`{${each * k}} to attack ${game.playerName(pid)}`);
+    // "Each creature with one or more counters on it can't attack you … unless its controller pays {X}, where X is the number of counters on that creature." (Nils)
+    const mine = atk.filter((o) => o.attacking === pid), k = mine.length, per = staticsOf(game, pid).filter((st) => st.attackTaxCounters).length * mine.reduce((n, o) => n + Object.values(o.counters || {}).reduce((a, b) => a + b, 0), 0);
+    if (!each && !per) continue;
+    tax += each * k + per;
+    taxed.push(`{${each * k + per}} to attack ${game.playerName(pid)}`);
   }
   for (const pid of new Set(all.map((o) => o.attacking))) { const own = game.playerById(pid) ? attackPips(game, pid, all) : ''; if (own) { pips += own; taxed.push(`${own} to attack ${game.playerName(pid)}`); } } // Norn's Annex
   const pay = tax || pips ? solve(parseCost(`${tax ? `{${tax}}` : ''}${pips}`), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 }) : null;
@@ -773,7 +774,7 @@ export function goadProblem(game, pid) {
   const opps = opponentsOf(game, pid).map((x) => x.id);
   // An attack that costs something, or that the player gave up the right to make (Champions of Minas Tirith), isn't required.
   const barred = (t) => !!game.turn?.cantAttackThisCombat?.includes(t);
-  const taxed = (t) => barred(t) || staticsOf(game, t).some((st) => st.attackTax || st.attackTaxPips);
+  const taxed = (t) => barred(t) || staticsOf(game, t).some((st) => st.attackTax || st.attackTaxPips || st.attackTaxCounters);
   // "During target opponent's next turn, creatures that player controls attack Gideon Jura if able"
   const lure = activeLure(game, pid);
   if (lure && !barred(game.objects.get(lure.uid).controller)) for (const uid of game.zones.battlefield) {

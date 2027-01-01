@@ -165,13 +165,14 @@ export function libraryEffects() { return {
       if (!f || evenBarred(game, p.id, f, 0)) continue; // Void Winnower: a free spell's X is 0
       faces[uid] = f.face;
       const script = scriptFor(game, o, f.face);
-      if (script?.modes) continue; // modes: cast by hand
       const parts = targetedParts(script);
-      if (parts.length > 1 || parts[0]?.target2) continue;
+      if (!parts.length && script?.aura) parts.push({ target: script.aura, do: [] }); // an Aura spell targets what it will enchant
       const where = spec.zones && o.zone !== 'hand' ? ` from ${o.zone === 'graveyard' ? 'your graveyard' : 'exile'}` : '';
+      // modes, or several kinds of target: castable free this turn instead, chosen as it's cast
+      if (script?.modes || parts.length > 1 || parts[0]?.target2) { options.push({ value: `${uid}|later`, label: `Cast ${f.name}${where} free (its choices come as you cast it)`, card: o.card }); continue; }
       if (!parts.length) { options.push({ value: uid, label: `Cast ${f.name}${where} free`, card: o.card }); continue; }
       const [min, max] = targetCount(parts[0]);
-      if (min !== 1 || max !== 1) continue;
+      if (min !== 1 || max !== 1) { options.push({ value: `${uid}|later`, label: `Cast ${f.name}${where} free (its targets come as you cast it)`, card: o.card }); continue; }
       for (const t of legalTargets(game, { ...o, zone: 'stack', face: f.face, controller: p.id }, parts[0], p.id)) options.push({ value: `${uid}|${t}`, label: `Cast ${f.name}${where} at ${targetName(game, t)}`, card: o.card });
     }
     if (!options.length && spec.orHand) return orHand(game, p, spec.orHand); // discover: "If you don't cast it, put that card into your hand"

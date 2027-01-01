@@ -76,7 +76,7 @@ export function precon2Triggers(game, ev, { each, out, add, field: board, trigge
     const hit = new Set(ev.uids.map((u) => game.objects.get(u)).filter((o) => o && !o.attackPerm && o.attacking).map((o) => o.attacking));
     for (const x of board) for (const t of triggersOf(game, x)) for (const pid of hit) {
       if (t.on === 'youAttackPlayer' && x.controller === ev.controller) add(x.uid, x.card, x.controller, t, { ...ev, player: pid });
-      if (t.on === 'opponentAttacksOpponent' && x.controller !== ev.controller && x.controller !== pid) add(x.uid, x.card, x.controller, t, { ...ev, player: ev.controller });
+      if (t.on === 'opponentAttacksOpponent' && x.controller !== ev.controller && x.controller !== pid) add(x.uid, x.card, x.controller, t, { ...ev, player: ev.controller, extra: { victim: pid } });
     }
   }
   if (ev.type === 'cardDrawn') each('youDrawNth', (x, t) => x.controller === ev.pid && ev.nth === t.nth);

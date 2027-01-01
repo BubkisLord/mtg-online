@@ -46,6 +46,8 @@ late.notes = function notes(game, ev) {
   if (ev.type === 'move' && ev.from === 'battlefield' && ev.to === 'graveyard' && ev.newUid) turnLog(game, 'fieldToYard')[ev.newUid] = true;
   if (ev.type === 'combatDamagePlayer') { const o = game.objects.get(ev.uid); (game.turn.hitBy ||= []).push({ player: ev.player, by: ev.controller, uid: ev.uid, type: o ? characteristics(game, o).type : '' }); }
   if (ev.type === 'targeted') { const sp = game.objects.get(ev.spell), o = at(game, ev.uid); if (sp?.ability?.kind === 'activated' && o && isCreature(game, o) && o.controller === ev.by) turnLog(game, 'aimedAtYours')[ev.by] = true; }
+  // a modified creature died (Intermediate Chirography)
+  if (ev.type === 'move' && ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature && (Object.values(ev.snap?.counters || {}).some((n) => n > 0) || (ev.wearing || []).some((w) => /\bEquipment\b/.test(w.type) || (/\bAura\b/.test(w.type) && w.by === ev.controller)))) turnLog(game, 'modifiedDied')[ev.controller] = true;
   if (ev.type === 'move' && ev.from === 'battlefield' && game.zones.phased?.length) phaseBack(game, ev.oldUid); // Oubliette
   if (ev.type === 'step' && ev.step === 'upkeep') late.turnBegan?.(game, ev.active);
   if (ev.type === 'cast') {
