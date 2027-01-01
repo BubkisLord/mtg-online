@@ -20,14 +20,15 @@ export function saveHandOrder(ctx, uids) { store.set(handOrderKey(ctx), uids); }
 export function layoutHand(uids, { left, right, bottom, cw, show = 0.64, hover, gapAt, dragging, small = null }) {
   const ch = cw * 88 / 63;
   const n = uids.length + (gapAt != null ? 1 : 0);
-  const maxAng = Math.min(small ? 5 : 12, 1.6 * (n - 1)); // a phone has no room for a wide arc
+  const maxAng = Math.min(small ? 6 : 8, 1.3 * (n - 1)); // a phone has no room for a wide arc
   // the end cards lean outwards: keep their top corners inside the area too
   const lean = Math.sin(maxAng * Math.PI / 180) * ch * 0.92; // rotation pivots on the bottom edge, below the screen
   left += lean; right -= lean;
   const avail = right - left;
-  const step = n > 1 ? Math.min(cw * 1.02, (avail - cw) / (n - 1)) : 0;
+  const side = small && small.W > small.H; // a phone held sideways: a tight fan that starts at the left, under the thumb
+  const step = n > 1 ? Math.min(cw * (side ? 0.66 : 1.127), (avail - cw) / (n - 1)) : 0;
   const total = cw + step * (n - 1);
-  const x0 = left + (avail - total) / 2;
+  const x0 = side ? left : left + (avail - total) / 2;
   const restTop = bottom - ch * show;
   // on a phone the raised card is big enough to read: most of the screen's height sideways, half its width upright (small: { W, H })
   const lift = small ? Math.max(1.36, Math.min((small.H - 64) * 63 / 88, small.W * 0.56, 300) / cw) : 1.36;
@@ -38,7 +39,7 @@ export function layoutHand(uids, { left, right, bottom, cw, show = 0.64, hover, 
     if (gapAt != null && slot === gapAt) slot++;
     const t = n > 1 ? (slot / (n - 1)) * 2 - 1 : 0;
     let x = x0 + step * slot;
-    let y = restTop + t * t * ch * 0.06;
+    let y = restTop + t * t * ch * 0.1;
     let rot = t * maxAng;
     let scale = 1, z = 10 + slot;
     if (hi >= 0 && !dragging) {

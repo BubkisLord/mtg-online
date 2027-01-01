@@ -107,8 +107,14 @@ export function mountCoach(root) {
   function glow(target) {
     for (const n of root.querySelectorAll('.tb-guide-glow')) n.classList.remove('tb-guide-glow');
     if (!target || folded) return;
-    const nodes = target.sel ? [root.querySelector(target.sel)] : (target.uids || []).map((u) => root.querySelector(`.tb-obj[data-uid="${CSS.escape(u)}"]`));
+    const nodes = target.sel ? [button(target.sel)] : (target.uids || []).map((u) => root.querySelector(`.tb-obj[data-uid="${CSS.escape(u)}"]`));
     for (const n of nodes) if (n && !n.hidden && !n.disabled) n.classList.add('tb-guide-glow');
+  }
+
+  // The button a tip means by the big one: Pass while an answer is asked for, and the quiet one beside it while it can't be pressed.
+  function button(sel) {
+    const big = root.querySelector(sel), shown = (n) => (n && !n.disabled && n.offsetParent ? n : null);
+    return shown(big) || (/primary/.test(sel) ? shown(root.querySelector('.tb-wpass')) || shown(root.querySelector('.tb-second')) : null);
   }
 
   function setFolded(v) {

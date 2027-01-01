@@ -74,9 +74,13 @@ test('a seat sees its own hand, never the other’s, and no seat tokens', () => 
   play(entry);
   const meta = readReplay(finishReplay(entry)), [a, b] = meta.players;
   for (const [me, other] of [[a, b], [b, a]]) {
-    const { frames } = replayPart(meta, 3, me.id);
+    const { frames, cards } = replayPart(meta, 3, me.id);
     assert.ok(frames.every((f) => f.state.zones.byPlayer[me.id].hand && f.state.zones.byPlayer[other.id].hand === null));
     assert.ok(!JSON.stringify(frames).includes('"token":"removed"'));
+    // in a duel the hand across the table comes beside the state, for showing both hands
+    const theirs = replayPart(meta, 3, other.id), sees = (f) => f.state.zones.byPlayer[other.id].hand.map((u) => f.state.objects[u].card);
+    assert.deepEqual(frames.map((f) => f.hand), theirs.frames.map(sees));
+    assert.ok(frames.every((f) => f.hand.every((c) => cards[c])), 'and its cards');
   }
   assert.equal(replayPart(meta, 3, 'nobody'), null);
   assert.equal(replayPart(meta, 999, a.id), null);
@@ -104,7 +108,8 @@ test('a rematch at the same table starts its own replay; a removed or practice g
   const fresh = begin('SAME');
   fresh.game.startedAt = '2026-12-22T00:00:00.000Z';
   play(fresh);
-  assert.deepEqual(replayInfo(readReplay(finishReplay(fresh))).parts[0], { turn: 0, active: null });
+  const [hands] = replayInfo(readReplay(finishReplay(fresh))).parts;
+  assert.deepEqual([hands.turn, hands.active, hands.size > 0], [0, null, true]);
   const gone = begin('GONE');
   play(gone, 4);
   dropReplay('GONE');

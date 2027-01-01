@@ -1,9 +1,9 @@
 // Right-click previews and the keyword glossary chain (DESIGN.md "Previews and the keyword glossary").
 //
-//   openPreview(card | ref, { anchor, face, actions, from })  pinned 488×680 card preview, board dims
-//   openGlossary(term, { from, anchor })                        glossary panel, chained right of `from`
+//   openPreview(card | ref, { anchor, face, actions, from })  the card large, the board dimmed
+//   openGlossary(term, { from, anchor })                        a keyword's popup, stacked beside the card `from` is on
 //   attachHoverPreview(element, () => card | ref | Promise)     300 ms hover: quick, unpinned; returns detach()
-//   closePreviews()                                             close the whole chain (and the hover)
+//   closePreviews()                                             close everything (and the hover)
 //   installPreviewHandlers(root = document)                     delegated right-click for [data-card-ref],
 //                                                               .mtg-card[data-card] and .kw[data-term]; returns uninstall()
 //   getCardData(ref) / getCardByName(name) / primeCards(map)    cached card lookups (/api/cards)
@@ -13,11 +13,11 @@
 //   setArtChoices(fn)                                          fn(card) -> my chosen printing id, shown in the preview
 //   isPreviewOpen()
 //
-// The chain is a row of panels, oldest on the left. Opening something *from* a panel (`from` = an element
-// inside it) drops any panels to its right and appends the new one; opening without `from` starts a new
-// chain. A term or card already in the chain flashes instead of opening twice, so loops can't happen.
-// When the row is wider than the screen, the oldest panels fold into thin tabs; clicking a tab jumps
-// back to it (closing the panels after it). Esc closes the newest panel; clicking the dimmed board closes all.
+// The first panel is what was opened from the board: usually a card. Everything opened from it stands in one stack
+// beside it: the newest on top, the ones before it showing their titles above. Opening something *from* a panel
+// (`from` = an element inside it) drops what was opened from that panel before; opening without `from` starts again.
+// A term or card already in the stack flashes instead of opening twice, so loops can't happen. A title goes back to
+// its popup, a cross closes a popup and what was opened from it, Esc closes the newest, a click on the dimmed board all.
 
 import { raise } from './top-layer.js';
 import { renderCard, symbolsHTML, faceOf, rulesHTML } from './card-frame.js';
@@ -25,8 +25,7 @@ import { byTouch } from './touch.js';
 import { findTerm, TERM_PATTERN } from './glossary-data.js';
 import { wikiLinksForCard } from './wiki-data.js';
 
-const MARGIN = 16, GAP = 14, TAB_W = 40, TERM_W = 384, HOVER_W = 300, HOVER_DELAY = 300;
-const KIND_LABEL = { keyword: 'Keyword ability', action: 'Keyword action', game: 'Game term', custom: 'Custom keyword' };
+const MARGIN = 16, GAP = 14, STACK_GAP = 34, TITLE_H = 50, TERM_W = 330, HOVER_W = 300, HOVER_DELAY = 300;
 const RELATED_LABEL = { token: 'Token', meld_part: 'Melds with', meld_result: 'Melds into' };
 // Game words too common to underline inside card text (they are still linked inside glossary panels).
 const CARD_TEXT_SKIP = new Set(['spell', 'permanent', 'target', 'library', 'graveyard', 'battlefield', 'hand', 'life', 'draw', 'cast',
@@ -130,7 +129,7 @@ function enhanceCardText(cardEl) {
   }
 }
 
-// ── The pinned chain ──────────────────────────────────────────────────────────────────────────
+// ── The pinned panels ──────────────────────────────────────────────────────────────────────────
 let layer = null; // { el, backdrop, chain, live, panels: [{ key, kind, el, width, title, actions }], anchor, restore }
 
 export const isPreviewOpen = () => !!layer?.panels.length;
@@ -178,7 +177,7 @@ function flash(i) {
   void el.offsetWidth; // restart the animation
   el.classList.add('pv-flash');
   setTimeout(() => el.classList.remove('pv-flash'), 1000);
-  if (!el.classList.contains('pv-folded')) el.focus({ preventScroll: true });
+  if (!el.classList.contains('pv-covered')) el.focus({ preventScroll: true });
 }
 
 function anchorRect(anchor) {
@@ -226,7 +225,7 @@ function panelShell(kind, title, label) {
   el.tabIndex = -1;
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', label);
-  // shown only when the panel is folded into a tab
+  // shown only while another popup lies over this one: its title, and its own cross
   const tab = document.createElement('button');
   tab.type = 'button';
   tab.className = 'pv-tab';
@@ -234,24 +233,25 @@ function panelShell(kind, title, label) {
   tab.setAttribute('aria-label', `Back to ${title}`);
   tab.innerHTML = `<span>${symbolsHTML(title)}</span>`;
   el.append(tab);
+  el.insertAdjacentHTML('beforeend', closeButton(`Close ${title}`).replace('pv-close', 'pv-close pv-tabclose'));
   return el;
 }
 
+const CROSS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 function closeButton(label) {
-  return `<button type="button" class="pv-close" aria-label="${esc(label)}" title="Close (Esc)">×</button>`;
+  return `<button type="button" class="pv-close" aria-label="${esc(label)}" title="Close (Esc)">${CROSS}</button>`;
 }
 
 // ── Card panel ────────────────────────────────────────────────────────────────────────────────
 const hasFaces = (card) => card.faces?.length > 1 && !['split', 'flip', 'adventure'].includes(card.layout);
 
 const SCRIPTING = {
-  full: ['Runs by itself', 'The table plays this card for you: its abilities, triggers and targets.'],
   partial: ['Partly automatic', 'Some of this card runs by itself; the rest you do by hand.'],
   manual: ['By hand', 'The table doesn’t run this card: carry out what it says yourself.'],
 };
 function scriptingNote(card) {
   const info = card.scripting || (card.status && { status: card.status });
-  if (!info?.status || card.isEmblem || card.isToken && info.status === 'full') return null;
+  if (!info?.status || card.isEmblem || info.status === 'full') return null; // one that runs by itself needs no note
   const [label, sub] = SCRIPTING[info.status] || SCRIPTING.manual;
   const el = document.createElement('div');
   el.className = `pv-scripting pv-sc-${info.status}`;
@@ -292,9 +292,9 @@ function effectsBlock(effects, now, { still = false } = {}) {
   const el = document.createElement('div');
   el.className = 'pv-effects';
   const kws = (now?.keywords || []).map((k) => `${linkTerms(k)}${gained.includes(String(k).toLowerCase()) ? '<i class="pv-fx-gained" title="Gained on the battlefield">gained</i>' : ''}`);
-  const head = [ptNow && `<b class="pv-fx-pt${ptWas && ptNow !== ptWas ? (now.power + now.toughness >= now.printed[0] + now.printed[1] ? ' up' : ' down') : ''}"${ptWas && ptNow !== ptWas ? ` title="Printed ${esc(ptWas)}"` : ''}>${esc(ptNow)}</b>`, kws.join(', ')].filter(Boolean).join(' · ');
+  const head = [ptNow && `<b class="pv-fx-pt${ptWas && ptNow !== ptWas ? (now.power + now.toughness >= now.printed[0] + now.printed[1] ? ' up' : ' down') : ''}"${ptWas && ptNow !== ptWas ? ` title="Printed ${esc(ptWas)}"` : ''}>${esc(ptNow)}</b>`, kws.length && `<span>${kws.join(', ')}</span>`].filter(Boolean).join(' ');
   el.innerHTML = `<div class="pv-fx-head"><span>Now</span>${head || '<i>as printed</i>'}</div>`
-    + (list.length ? `<ul class="pv-fx-list">${list.map((e, i) => `<li class="pv-fx ${effectTone(e) || 'flat'}"${e.src ? ` data-fx-src="${esc(e.src)}"` : ''}><span class="pv-fx-kind">${esc(FX_KIND[e.kind] || 'Effect')}</span><span class="pv-fx-text">${e.kind === 'keyword' ? linkTerms(e.text[0].toUpperCase() + e.text.slice(1)) : symbolsHTML(e.text)}${e.times > 1 ? ` <b>×${e.times}</b>` : ''}</span>${e.from || e.until ? `<span class="pv-fx-meta">${e.from ? `from ${still || /emblem|counter$/.test(e.from) ? esc(e.from) : `<button type="button" class="pv-fx-src" data-i="${i}" title="Preview ${esc(e.from)}">${esc(e.from)}</button>`}` : ''}${e.from && e.until ? ' · ' : ''}${e.until ? `until ${esc(e.until)}` : ''}</span>` : ''}</li>`).join('')}</ul>` : '');
+    + (list.length ? `<ul class="pv-fx-list">${list.map((e, i) => `<li class="pv-fx ${effectTone(e) || 'flat'}"${e.src ? ` data-fx-src="${esc(e.src)}"` : ''}><span class="pv-fx-kind">${esc(FX_KIND[e.kind] || 'Effect')}</span><span class="pv-fx-text">${e.kind === 'keyword' ? linkTerms(e.text[0].toUpperCase() + e.text.slice(1)) : symbolsHTML(e.text)}${e.times > 1 ? ` <b>×${e.times}</b>` : ''}</span>${e.from || e.until ? `<span class="pv-fx-meta">${e.from ? `from ${still || /emblem|counter$/.test(e.from) ? esc(e.from) : `<button type="button" class="pv-fx-src" data-i="${i}" title="Preview ${esc(e.from)}">${esc(e.from)}</button>`}` : ''}${e.from && e.until ? ', ' : ''}${e.until ? `until ${esc(e.until)}` : ''}</span>` : ''}</li>`).join('')}</ul>` : '');
   for (const b of el.querySelectorAll('.pv-fx-src')) {
     b.addEventListener('click', async () => {
       const name = list[Number(b.dataset.i)]?.from?.replace(/ \(.*\)$/, '').replace(/ token$/, '');
@@ -317,7 +317,6 @@ export function setCustomiser(fn) { customiser = fn || null; }
 // My art choice for a card (customise.js), drawn in previews that don't already carry one.
 let artFor = null;
 export function setArtChoices(fn) { artFor = fn || null; }
-const PALETTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10" cy="7" r="1.2" fill="currentColor"/><circle cx="14.5" cy="7" r="1.2" fill="currentColor"/><circle cx="17" cy="11" r="1.2" fill="currentColor"/></svg>';
 
 export async function openPreview(card, { anchor, face = 0, actions = [], from, effects = null, now = null } = {}) {
   if (typeof card === 'string') card = await getCardData(card);
@@ -363,32 +362,11 @@ export async function openPreview(card, { anchor, face = 0, actions = [], from, 
     });
     tools.append(a);
   }
-  // one small button into the rules wiki, which then lists this card's pages (types, keywords, effects);
-  // the keywords in its text already open their own glossary panels
-  const custom = !card.isEmblem && customiser?.(card);
-  if (custom) {
-    const cz = document.createElement('button');
-    cz.type = 'button'; cz.className = 'pv-wikibtn pv-custombtn';
-    cz.title = `Choose ${title}'s art and your sleeve`;
-    cz.setAttribute('aria-label', cz.title);
-    cz.innerHTML = `${PALETTE}<span>Customise</span>`;
-    cz.addEventListener('click', () => { closePreviews(); custom(); });
-    tools.append(cz);
-  }
-  const links = wikiLinksForCard(card);
-  if (links.length) {
-    const w = document.createElement('button');
-    w.type = 'button'; w.className = 'pv-wikibtn';
-    w.title = `Look up ${title}'s rules in the wiki`;
-    w.setAttribute('aria-label', w.title);
-    w.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5Z"/></svg><span>Rules</span>';
-    w.addEventListener('click', async () => {
-      closePreviews();
-      const wiki = await import('./wiki.js');
-      wiki.openWiki({ topics: { title, items: links } });
-    });
-    tools.append(w);
-  }
+  // the card's look and its rules pages are a line each in the More menu at the table, not buttons on the card
+  const custom = !card.isEmblem && customiser?.(card), links = wikiLinksForCard(card);
+  if (p.actions.length) p.actions = [...p.actions,
+    ...(custom ? [{ label: 'Choose its art and sleeve', group: 'about', run: custom }] : []),
+    ...(links.length ? [{ label: 'Its rules in the wiki', group: 'about', run: () => { import('./wiki.js').then((w) => w.openWiki({ topics: { title, items: links } })); } }] : [])];
   if (tools.childElementCount) under.append(tools);
 
   // how much of it the table runs (kept off the cards themselves, so the board stays clean)
@@ -421,7 +399,7 @@ function runAction(act) {
 // Bottom"); anything else ('counters', 'tools', 'other', …) -> the "More…" popover, under a heading per
 // group. Keyboard shortcuts (`key`) work wherever the action is shown, and are hinted with <kbd>.
 const PRIMARY_MAX = 4;
-const GROUP_LABEL = { primary: 'Actions', card: 'From the card', counters: 'Counters', tools: 'Tools', other: 'Other', move: 'Move', create: 'Create more', amass: 'Amass' };
+const GROUP_LABEL = { primary: 'Actions', card: 'From the card', counters: 'Counters', tools: 'Tools', other: 'Other', move: 'Move', create: 'Create more', amass: 'Amass', about: 'This card' };
 // 'card' (what the card's own text says: "Scry 2 (from Opt)") rides on the first row after the primary actions
 const isPrimary = (a) => !a.group || a.group === 'primary' || a.group === 'card';
 
@@ -511,7 +489,7 @@ function actionStrip(p, title) {
     seg.className = 'pv-move';
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', 'Move to');
-    seg.innerHTML = '<span class="pv-move-label" aria-hidden="true">Move to</span><div class="pv-segs"></div>';
+    seg.innerHTML = '<span class="pv-move-label" aria-hidden="true">Move it to</span><div class="pv-segs"></div>';
     const segs = seg.lastElementChild;
     const cols = moves.length <= 3 ? moves.length : moves.length === 4 ? 2 : 3; // more would cut the names off
     segs.style.setProperty('--cols', cols);
@@ -585,7 +563,7 @@ function drawCard(p) {
   wireLoyaltyRows(p, cardEl);
   const read = p.el.querySelector('.pv-read'), f = faceOf(p.card, p.face);
   if (read) {
-    read.innerHTML = `<h3>${esc(f.name || '')}${f.cost ? ` <span class="pv-read-cost">${symbolsHTML(f.cost)}</span>` : ''}</h3><div class="pv-read-type">${esc(f.type || '')}${f.pt ? ` · ${esc(f.pt)}` : ''}</div><div class="pv-read-text">${rulesHTML(f.text || '')}</div>`;
+    read.innerHTML = `<h3>${esc(f.name || '')}${f.cost ? ` <span class="pv-read-cost">${symbolsHTML(f.cost)}</span>` : ''}</h3><div class="pv-read-type">${esc(f.type || '')}${f.pt ? `, ${esc([].concat(f.pt).join('/'))}` : ''}</div><div class="pv-read-text">${rulesHTML(f.text || '')}</div>`;
     enhanceCardText(read);
   }
   if (p.flipBtn) {
@@ -598,11 +576,12 @@ function drawCard(p) {
   }
 }
 
-// The card is 488 px wide unless the screen is too short (or narrow) for it plus its tool rows.
+// The card stands two thirds of the screen high (488 px wide at most), less if its tool rows need the room.
 // The tool rows are as wide as the card, so a narrower card can make them wrap taller: settle in a few passes.
 // When the tools under it would squeeze the card below a readable size, they move beside it instead
 // (a scrolling column the card's height), so the card keeps the screen's full height.
-const SIDE_W = 300, READABLE = 430;
+const SIDE_W = 300, READABLE = 330;
+const wantW = () => Math.round(Math.min(488, Math.max(innerHeight * 0.65, Math.min(525, innerHeight - 2 * MARGIN)) * 63 / 88));
 // A phone: the preview takes the screen. Upright the card fills the width and the panel scrolls; sideways the whole card
 // stands beside its words and tools, which scroll. (The table's own idea of a phone: table-layout.js.)
 const PHONE_M = 10;
@@ -622,18 +601,19 @@ function sizeCardPanel(p) {
     return setCardWidth(p, w, wide ? w + side + 10 : w);
   }
   p.el.style.removeProperty('--pv-side-w');
-  let w = 488;
+  const want = wantW();
+  let w = want;
   for (let i = 0; i < 3; i++) {
     p.el.style.setProperty('--pv-card-w', `${w}px`);
     const extra = p.tools ? under.offsetHeight + 10 : 0;
     const byH = Math.floor((innerHeight - 2 * MARGIN - extra) * 63 / 88);
-    const next = Math.max(240, Math.min(488, byH, innerWidth - 2 * MARGIN));
+    const next = Math.max(240, Math.min(want, byH, innerWidth - 2 * MARGIN));
     if (next === w) break;
     w = next;
   }
   let total = w;
   if (p.tools && w < READABLE) {
-    const tall = Math.max(240, Math.min(488, Math.floor((innerHeight - 2 * MARGIN) * 63 / 88), innerWidth - 2 * MARGIN - SIDE_W - 10));
+    const tall = Math.max(240, Math.min(want, Math.floor((innerHeight - 2 * MARGIN) * 63 / 88), innerWidth - 2 * MARGIN - SIDE_W - 10));
     if (tall > w + 24) {
       w = tall; total = w + SIDE_W + 10;
       p.el.classList.add('pv-side');
@@ -663,96 +643,62 @@ export function openGlossary(term, { from, anchor } = {}) {
   el.setAttribute('aria-labelledby', headId);
   const body = document.createElement('div');
   body.className = 'pv-body';
-  if (entry) {
-    const related = [...new Set([...(entry.related || []), ...[...`${entry.text} ${entry.example}`.matchAll(TERM_PATTERN)].map((m) => findTerm(m[1])?.term)])]
-      .filter((t) => t && t !== entry.term && (entry.set || !findTerm(t)?.set)).slice(0, 8);
-    body.innerHTML = `
-      <header class="pv-head">
-        <div class="pv-kind">${esc(KIND_LABEL[entry.kind] || 'Term')}</div>
-        <h2 id="${headId}" class="pv-title">${esc(title)}${entry.param ? ` ${symbolsHTML(entry.param)}` : ''}</h2>
-        ${closeButton(`Close ${title}`)}
-      </header>
-      <div class="pv-rule-hair" aria-hidden="true"></div>
-      <p class="pv-text">${linkTerms(entry.text, entry)}</p>
-      ${entry.example ? `<figure class="pv-example"><figcaption>Example</figcaption><p>${linkTerms(entry.example, entry)}</p></figure>` : ''}
-      ${related.length ? `<div class="pv-relterms"><div class="pv-label">Related terms</div><div class="pv-chips">${related.map((t) => `<button type="button" class="kw pv-chip" data-term="${esc(t)}">${esc(cap(t))}</button>`).join('')}</div></div>` : ''}
-      ${entry.set ? `<footer class="pv-cr">From the custom set ${esc(entry.setName)}</footer>` : `<footer class="pv-cr">Comprehensive Rules <span>${esc(entry.rule)}</span>${entry.aliases.length ? `<span class="pv-aka">also: ${entry.aliases.slice(0, 3).map(esc).join(', ')}</span>` : ''}</footer>
-      <a href="#" class="pv-wikilink" data-wiki="term:${esc(entry.term)}">Open in the rules wiki</a>`}`;
-  } else {
-    body.innerHTML = `
-      <header class="pv-head"><div class="pv-kind">Term</div><h2 id="${headId}" class="pv-title">${esc(title)}</h2>${closeButton(`Close ${title}`)}</header>
-      <div class="pv-rule-hair" aria-hidden="true"></div>
-      <p class="pv-text pv-none">There is no glossary entry for this term yet.</p>`;
-  }
+  body.innerHTML = `<h2 id="${headId}" class="pv-title">${esc(title)}${entry?.param ? ` ${symbolsHTML(entry.param)}` : ''}</h2>${closeButton(`Close ${title}`)}
+    ${entry ? `<p class="pv-text">${linkTerms(entry.text, entry)}</p>
+    ${entry.example ? `<p class="pv-example">${linkTerms(entry.example, entry)}</p>` : ''}
+    ${entry.set ? `<span class="pv-from">From the set ${esc(entry.setName)}</span>` : `<a href="#" class="pv-wikilink" data-wiki="term:${esc(entry.term)}">Open in the rules wiki</a>`}`
+    : '<p class="pv-text pv-none">There is no glossary entry for this term yet.</p>'}`;
   el.append(body);
   return addPanel({ key, kind: 'term', el, title, width: TERM_W });
 }
 
-// On a phone one panel shows at a time, in the middle, with the one before it as a tab on its left to go back by.
-function layoutPhone(panels, vw, vh) {
-  const last = panels.length - 1, room = vh - 2 * PHONE_M;
-  panels.forEach((p, i) => {
-    const tab = i === last - 1;
-    p.el.classList.toggle('pv-folded', i < last);
-    p.el.classList.toggle('pv-gone', i < last - 1);
-    const left = last ? PHONE_M + TAB_W + 6 : PHONE_M, free = vw - left - PHONE_M;
-    const w = tab ? TAB_W : Math.min(p.width || TERM_W, free);
-    p.el.style.width = `${w}px`;
-    p.el.style.maxHeight = `${room}px`;
-    p.el.style.setProperty('--pv-row-h', `${room}px`);
-    p.el.style.left = `${tab ? PHONE_M : Math.round(left + (free - w) / 2)}px`;
-    const high = tab ? Math.min(room, 300) : Math.min(room, p.el.querySelector('.pv-body').scrollHeight || room);
-    p.el.style.top = `${Math.round((vh - high) / 2)}px`;
-  });
-  layer.el.classList.toggle('pv-has-folds', last > 0);
+// Where a stack of `n` popups stands, the newest `h` tall: { top, peeks (how many earlier titles show), max (the newest's height at most) }.
+// Every title that shows is TITLE_H tall; a stack too tall for the screen moves up, then hides its oldest titles.
+export function stackAt({ n, h, top, vh, margin = MARGIN, keep = 200 }) {
+  const room = vh - 2 * margin, peeks = Math.max(0, Math.min(n - 1, Math.floor((room - Math.min(h, keep)) / TITLE_H)));
+  const max = room - peeks * TITLE_H;
+  return { peeks, max, top: Math.round(Math.max(margin, Math.min(top, vh - margin - peeks * TITLE_H - Math.min(h, max)))) };
 }
 
-// ── Layout: left to right, folding the oldest panels into tabs when the row is too wide ─────────
+// ── Layout: what was opened from the board, and one stack beside it ─────────────────────────────
 function layout() {
-  if (!layer) return;
-  const { panels } = layer;
-  if (!panels.length) return;
-  const vw = innerWidth, vh = innerHeight, avail = vw - 2 * MARGIN;
-  layer.el.classList.toggle('pv-phone', onPhone());
-  if (onPhone()) return layoutPhone(panels, vw, vh);
-  for (const p of panels) p.el.classList.remove('pv-gone');
-  const widths = panels.map((p) => Math.min(p.width || TERM_W, avail));
-  const rowWidth = (k) => k * (TAB_W + GAP) + widths.slice(k).reduce((a, b) => a + b, 0) + GAP * (panels.length - k - 1);
-  let folded = 0;
-  while (folded < panels.length - 1 && rowWidth(folded) > avail) folded++;
-  const total = rowWidth(folded);
-
-  // the root's height decides the row's vertical position
-  // (measured while unfolded and remembered, since a folded panel has no body to measure)
-  const root = panels[0];
-  const body = root.el.querySelector('.pv-body');
-  if (!root.el.classList.contains('pv-folded') && body.offsetHeight) root.height = body.offsetHeight;
-  const rootH = Math.min(root.height || 560, vh - 2 * MARGIN);
-  const a = layer.anchor;
-  let top, x0;
-  const firstW = folded ? TAB_W : widths[0];
-  if (a) {
-    top = (a.top + a.bottom) / 2 - rootH / 2;
-    if (a.right + GAP + firstW <= vw - MARGIN) x0 = a.right + GAP;
-    else if (a.left - GAP - firstW >= MARGIN) x0 = a.left - GAP - firstW;
-    else x0 = (vw - total) / 2;
-  } else { top = (vh - rootH) / 2; x0 = (vw - total) / 2; }
-  top = Math.round(Math.max(MARGIN, Math.min(top, vh - MARGIN - rootH)));
-  x0 = Math.round(Math.max(MARGIN, Math.min(x0, vw - MARGIN - total)));
-
-  let x = x0;
-  panels.forEach((p, i) => {
-    const isFolded = i < folded;
-    p.el.classList.toggle('pv-folded', isFolded);
-    const w = isFolded ? TAB_W : widths[i];
-    p.el.style.left = `${x}px`;
-    p.el.style.top = `${top}px`;
-    p.el.style.width = `${w}px`;
-    p.el.style.setProperty('--pv-row-h', `${rootH}px`);
-    p.el.style.maxHeight = `${vh - top - MARGIN}px`;
-    x += w + GAP;
+  if (!layer?.panels.length) return;
+  const { panels } = layer, vw = innerWidth, vh = innerHeight, phone = onPhone(), edge = phone ? PHONE_M : MARGIN;
+  layer.el.classList.toggle('pv-phone', phone);
+  const card = panels[0].kind === 'card' ? panels[0] : null, stack = card ? panels.slice(1) : panels;
+  const put = (el, x, y, w, max) => Object.assign(el.style, { left: `${Math.round(x)}px`, top: `${Math.round(y)}px`, width: `${Math.round(w)}px`, maxHeight: `${Math.round(max)}px` });
+  const avail = vw - 2 * edge, wide = (p) => Math.min(p.kind === 'card' ? p.width : TERM_W, avail), stackW = Math.max(TERM_W, ...stack.map(wide));
+  const a = layer.anchor, mid = a ? (a.top + a.bottom) / 2 : vh / 2;
+  // room is kept for a stack from the start, so a card doesn't move when a keyword in it is opened
+  const baseW = card ? wide(card) : 0, whole = card ? baseW + STACK_GAP + stackW : Math.min(stackW, avail);
+  let x = (vw - (whole <= avail ? whole : baseW)) / 2, top = edge;
+  if (!phone && a) for (const w of card ? [whole, baseW] : [whole]) {
+    if (a.right + GAP + w <= vw - edge) { x = a.right + GAP; break; }
+    if (a.left - GAP - w >= edge) { x = a.left - GAP - w; break; }
+  }
+  if (card) {
+    card.el.classList.add('pv-base');
+    const h = Math.min(card.el.querySelector('.pv-body').scrollHeight || 560, vh - 2 * edge);
+    if (phone) x = (vw - baseW) / 2;
+    x = Math.max(edge, Math.min(x, vw - edge - baseW));
+    top = Math.max(edge, Math.min((phone ? vh / 2 : mid) - h / 2, vh - edge - h));
+    put(card.el, x, top, baseW, vh - top - edge);
+  }
+  if (!stack.length) return;
+  const last = stack.at(-1), sheet = phone && last.kind === 'card'; // on a phone a card takes the screen
+  stack.forEach((p) => { p.el.classList.toggle('pv-covered', p !== last); });
+  last.el.classList.remove('pv-gone');
+  last.el.style.width = `${wide(last)}px`;
+  const h = last.el.querySelector('.pv-body').scrollHeight + 2;
+  const at = stackAt({ n: sheet ? 1 : stack.length, h, top: phone ? (vw > vh ? edge : (vh - h - (stack.length - 1) * TITLE_H) / 2) : card ? top : mid - h / 2, vh, margin: edge });
+  const sx = phone ? (vw > vh && !sheet ? vw - edge - wide(last) : (vw - wide(last)) / 2) : card ? Math.min(x + baseW + STACK_GAP, vw - edge - Math.min(stackW, avail)) : Math.max(edge, Math.min(x, vw - edge - Math.min(stackW, avail)));
+  stack.forEach((p, i) => {
+    const up = stack.length - 1 - i; // how many lie over it
+    p.el.classList.toggle('pv-gone', up > at.peeks);
+    p.el.classList.toggle('pv-second', up === 1);
+    p.el.style.zIndex = i + 1;
+    put(p.el, sx, at.top + (at.peeks - Math.min(up, at.peeks)) * TITLE_H, up ? Math.min(stackW, wide(last)) : wide(last), up ? 80 : at.max);
   });
-  layer.el.classList.toggle('pv-has-folds', folded > 0);
 }
 
 // ── Events inside the layer ───────────────────────────────────────────────────────────────────

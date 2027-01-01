@@ -95,11 +95,11 @@ The engine runs the real turn structure, but players only see a step when they c
 
 - A player with no legal action passes instantly. "Legal action" means a castable instant or flash card, an activatable ability, or a mana ability that would enable one.
 - A player who can act gets a response window (see the next section) instead of a blocking prompt.
-- **Phase stops:** each player can tick the steps where they always want to stop, such as an opponent's end step. These are saved per player, like MTGA's phase ladder, and carry over to every game they play.
+- **Phase stops:** each player can tick the steps where they always want to stop, such as an opponent's end step. These are saved per player, like MTGA's phase list, and carry over to every game they play.
 - **Full control** (toggle, `F`): stop at every priority, for tricky turns.
 - **Auto-skip** (toggle beside Full control, on by default): steps and prompts that offer no choice go by on their own. Your main phase is skipped when you have nothing to play (no land, castable card with something to target, ready ability or unscripted permanent with an ability), also as soon as you have made your last play; once an upkeep, attack or other trigger has resolved, the step it held up goes on by itself; declare blockers is answered "no blocks" for a defender with no legal blocker and nothing to cast; and when the attacker also has nothing to do there, damage is dealt without a "Deal damage" click. Damage dealt that way opens one short window for every player, the attacker included, so anyone can still Adjust it (opening Adjust holds the window). A stop you set on a step still stops there. Turned off, play waits in every main phase and combat prompt as before. Play also waits for the rest of a step in which something was done by hand or an unscripted card resolved, and in the main phases of the Tutorial and the lessons.
 - **End turn** goes to the end step, past your own stops: its triggers happen and an opponent's stop there still opens a window. Then the turn passes by itself.
-- **Pass until…** (`Space` held): skip ahead to the next turn or the next time something goes on the stack. On your own turn it ends the turn first. Until your next turn begins, or a spell or ability goes on the stack where you'd get a window, you get no step windows (your stops and full control included) and no damage window; a prompt that needs you, such as declaring blockers, still waits. A pulsing **Passing · stop** button on the phase ladder, or a tap of Space, ends it. Only you can see that you're passing.
+- **Pass until…** (`Space` held): skip ahead to the next turn or the next time something goes on the stack. On your own turn it ends the turn first. Until your next turn begins, or a spell or ability goes on the stack where you'd get a window, you get no step windows (your stops and full control included) and no damage window; a prompt that needs you, such as declaring blockers, still waits. The button at the bottom right then says **Skipping ahead**; pressing it, or a tap of Space, ends it. Only you can see that you're passing.
 
 **The stack** is an ordered list of spell and ability objects. Each one holds its source, its controller, its chosen targets, X and modes, and the paid costs. When it resolves, the engine re-checks its targets. If every target is now illegal, it "fizzles," as the rules say.
 
@@ -260,7 +260,7 @@ Cards are plain data, as in Clank: a definition object plus a list of effects th
 
 A card the engine can't run still gets played: it goes on the stack and resolves like any other spell, but its text is carried out by hand with sandbox tools. Mana, timing and the response window still work for it, so only the card's effect is manual.
 
-**When a manual effect resolves,** the caster gets a banner reading "Do what this card says," with the card enlarged beside it. They use the tools below, then click **Done**. Everyone sees each action in the log, tagged as manual.
+**When a manual effect resolves,** the caster gets a panel over the table with the card, its words and a button for each tool it probably needs. They use those, or any of the tools below, then click **Finished**; **Take it back** undoes the last one. Everyone sees each action in the log, tagged as manual.
 
 **Sandbox tools** (right-click any object, or drag)
 
@@ -272,7 +272,7 @@ A card the engine can't run still gets played: it goes on the stack and resolves
 - Change life, poison or mana pool. Draw, mill, shuffle, scry X, reveal.
 - Set a temporary P/T or keyword change until end of turn, which goes through the layer system like a scripted effect.
 
-**Partial cards** run what they can. For example, a creature with a scripted flying ability and an unscripted triggered ability flies on its own, and when the trigger fires the banner appears just for that ability.
+**Partial cards** run what they can. For example, a creature with a scripted flying ability and an unscripted triggered ability flies on its own, and when the trigger fires the panel appears just for that ability.
 
 **Trust and undo.** Sandbox actions are trusted, because the three of you are friends. Any player can open **Request undo** on the last manual action. It rolls back if the acting player accepts, from the copy of the game kept before each action. Scripted actions can't be undone this way, so the engine stays the source of truth.
 
@@ -301,9 +301,11 @@ The host picks a mode in the waiting room. A mode is a small settings object, so
 
 ## Lobby and game flow
 
-A game goes tavern → waiting room → mulligans → play → results → rematch, all on screens Clank already has, restyled. The host's choices are saved on their profile, and their next table starts from them.
+A game goes from the Play screen → waiting room → mulligans → play → results → rematch, each a full screen (see "Look and layout"). The host's choices are saved on their profile, and their next table starts from them.
 
-**Tavern (main menu):** open games, Find a game, Friends, Create game, Deckbuilder, Card editor, Deck library, Reviews (decks waiting for your approval, with a count badge), and Your record.
+**Play (the first screen):** Create a table and Practise against a bot, or the way back into a game you're in; Find a game and Join with a code; one plain line offering the Tutorial until it's played or dismissed; then Friends and Public tables side by side, in two equal columns whose headings, rules, rows and buttons line up.
+
+**Waiting room** (decided 1 Jan 2027): your deck comes first. The decks fill the screen as pictures, with the chosen one's details under them; the seats, the invitation and the **house rules** in a line of words are on the right. **Change** slides the house rules in over the seats, and **Done** puts them away again. Once the table is full and you've chosen, everyone's decks take the picker's place, large. There is one gold button: I'm ready, and then Start for the host.
 
 **Who sees a table** (decided 31 Dec 2026; `server/tables.js`)
 
@@ -327,9 +329,9 @@ A game goes tavern → waiting room → mulligans → play → results → remat
 - **Mulligans** happen at the same time for everyone: you see your 7, then click Keep or Mulligan. After keeping, you put one card on the bottom per mulligan taken, by dragging. Commander's first mulligan is free.
 - Opening-hand actions (such as leylines) are offered before the first turn as a yes/no.
 
-**During the game:** **Concede** is in the menu with a confirm step. In free-for-all, a player who concedes leaves as if they'd lost. A disconnected player's turn plays out as passes after the timeout.
+**During the game:** **Concede** is in the table menu (⋮) with a confirm step. In free-for-all, a player who concedes leaves as if they'd lost. A disconnected player's turn plays out as passes after the timeout.
 
-**Results screen:** kept uncluttered (decided 22 Dec 2026): the winner, each player's life and life graph, and two buttons, **Back to lobby** and **Rematch** (same decks). Under them, small links: **View board**, **Swap decks** (not in practice, nor in the middle of a match) and **Details**, a dialog with the best cards (most damage, cards drawn, permanents removed, spells countered), each player's numbers and what the game earned you.
+**Results screen:** kept uncluttered (decided 22 Dec 2026): the winner over a fan of their cards, each player's life and life graph, and two buttons, **Back to lobby** and **Rematch** (same decks). Under them, small links: **View board**, **Swap decks** (not in practice, nor in the middle of a match) and **Details**, a dialog with the best cards (most damage, cards drawn, permanents removed, spells countered), each player's numbers and what the game earned you.
 
 **Spectators** can join from the share link with "Watch." They see the board and the stack but no hands, as in Clank.
 
@@ -343,14 +345,16 @@ The table copies MTGA's layout because it already solves "lots of cards, one scr
 
 | Region | Position | Contents |
 | --- | --- | --- |
-| Opponent bar | top edge | portrait, life, hand count (card backs), library and graveyard piles |
+| Opponent panel | top edge | portrait, life, name, hand count (card backs), library, graveyard and exile |
 | Opponent battlefield | upper middle | lands in a back row, creatures and other permanents in front |
 | Your battlefield | lower middle | creatures and other permanents in front, lands in a back row |
+| Your panel | bottom left | portrait, name, life and your mana: all six kinds, always, so none has to be looked for |
 | Hand | bottom edge, overlapping the board | fanned cards, about 30% of each card hidden below the screen |
-| Stack panel | right edge, middle | spells and abilities top-down, the response timer, Counter and Pass |
-| Phase ladder | left edge | the steps; the current one lit; click a step to set a stop |
-| Action button | bottom right | context-sensitive: Pass, Attack, Block, Next, End turn |
-| Log and chat | hidden; a button at the top right opens it (decided 23 Dec 2026) | the event log with card names you can hover, emotes and chat; a dot on the button says someone spoke |
+| Sidebar | right edge | what just happened, in a few lines; while something is on the stack, the spell waiting to resolve, large, with its targets; your library, graveyard and exile |
+| Turn buttons | bottom of the sidebar, always there | the gold one does the next thing (To combat, Attack with 2, Block, Deal damage), with End turn, No attack or No blocks over it |
+| Answer bar | over the hand, only while the game waits for your answer | a ring counting down, **Counter it** when you can, Hold and Pass |
+| Phases | left edge | whose turn it is, then Start, Main 1, Combat, Main 2 and End; the steps inside one open when the turn reaches it or you click it, and a click on a step sets a stop |
+| Log and chat | hidden; a button at the top of the sidebar opens it (decided 23 Dec 2026) | the event log with card names you can hover, emotes and chat; a dot on the button says someone spoke |
 
 **Free-for-all layout.** You stay at the bottom. Up to three opponents share the top half as side-by-side strips, each with its own mini bar and battlefield. Clicking a strip zooms it to full width; pressing `Esc` zooms back out.
 
@@ -359,7 +363,7 @@ The table copies MTGA's layout because it already solves "lots of cards, one scr
 - Cards sit on an arc, rotated up to ±12° at the ends, overlapping more as the hand grows. Up to 7 cards fit without overlap on a 1080p screen.
 - Hovering a card lifts it straight up to full size with no rotation, and its neighbours spread apart.
 - Playable cards glow blue. Cards you can't play are slightly dimmed, never hidden.
-- Drag a card onto the battlefield to cast it, or double-click it. Targets are chosen afterwards by clicking, with an arrow following the cursor.
+- Drag a card onto the battlefield to cast it, or double-click it. Targets are chosen afterwards by clicking, with a line following the cursor.
 - The hand can be re-ordered by dragging, and the order is remembered.
 
 **Battlefield rules**
@@ -367,10 +371,24 @@ The table copies MTGA's layout because it already solves "lots of cards, one scr
 - Identical permanents stack into one pile with a ×N badge (lands, tokens), as MTGA does. Hovering the pile fans it out.
 - Tapped cards rotate 90°. Attacking creatures slide forward. Counters show as badges on the card's bottom edge.
 - Auras and equipment tuck under the card they're attached to, with a corner showing.
+- Solid lines with a dark edge say what is aimed at what: red for an attack, blue for a block, gold for a spell or ability. A line to a player ends at the middle of their panel: its bottom edge for an opponent, its top edge for you. Against several opponents, the attackers headed for one of them gather into a single line on a level of its own, ordered so the lines cross as little as they can, and each attacker has a tag with the name of who it attacks. The life total that is about to change says what it will be.
 
-**Controls:** mouse first, with keyboard shortcuts (`Space` pass or confirm, `F` full control, `H` hold, `Z` undo your last action), and Clank's gamepad layer reused for controllers.
+**Controls:** mouse first, with keyboard shortcuts (`Space` pass or confirm, `C` counter, `E` end turn, `R` hold, `F` full control, `Z` take back your last action). Buttons show their key.
 
 **Feel:** short animations (150–250 ms) for draws, casts and damage, played from the event log. They can be skipped, and they never delay a response window. Sounds are made in the browser (`public/sound.js`) and picked from what changed between two states (`public/table/sounds.js`).
+
+## Look and layout
+
+Decided 1 January 2027, from mock-ups Mitchell went through one by one. The look is a **refined tavern**: dark walnut, warm light, thin brass lines, Cinzel for headings, Inter for everything else and EB Garamond on cards. No green felt and nothing of the casino. The colours, sizes and shared pieces are at the top of `public/style.css`; `public/kit.js` has the drawn emblem and the fan of cards.
+
+- **The top bar** is on every screen outside a game: Play, Decks, Workshop, Learn and Stats, the rules wiki and your account menu (Settings, your looks, Save a recovery code, Log out). On a phone its five words are along the bottom. The waiting room, the deckbuilder and the table have bars of their own, with a way back.
+- **One gold button** on a screen: the thing most people came to do.
+- **Card art is small** (about 626 × 457 pixels), so it is never shown wider than about 330 px. Large areas are walnut with the brass emblem, or a fan of real cards.
+- **Sizes:** nothing under 13.5 px to read and nothing under 44 px to press, on a phone at least.
+- **Side by side things line up:** columns share their heading height, dividers and row height, and buttons in a column are one width.
+- **Nothing floats over the game** unless it has to be answered. What can be looked up (house rules, the log, the wiki) slides in at the side and goes again.
+
+**The screens:** Play; Decks (yours, ready to play, official, friends', your collection) with a page for each deck, the deckbuilder, Import and Generate; Workshop (the card editor and Reviews); Learn; Stats (games, achievements, replays); Settings; the wiki.
 
 ## Card rendering
 
@@ -393,8 +411,8 @@ Every card, real or custom, is drawn by one frame component in HTML and CSS, so 
 | Hand, at rest | 180 × 251 | about 1.5× larger | full card, lower third under the edge of the screen |
 | Hand, hovered | 244 × 340 | — | full card, lifted |
 | Battlefield | 120 × 168 | about 1.3× larger | full frame; text replaced by P/T and counters when it's too small to read |
-| Stack panel | 100 × 140 | — | name, art, target arrows |
-| Right-click preview | 488 × 680 | — | full card, readable text |
+| The spell on the stack | 205 × 286 | — | the whole card |
+| Right-click preview | up to 488 × 680, less on a small window | — | full card, readable text |
 
 **Icons.** Mana and tap symbols are SVGs from Scryfall's symbology endpoint, cached locally on first use. Set icons come from the same place. For custom sets, the editor offers a small built-in icon set (a star, a sword, a skull, and so on) plus SVG upload.
 
@@ -404,7 +422,7 @@ Every card, real or custom, is drawn by one frame component in HTML and CSS, so 
 
 ## Previews and the keyword glossary
 
-Right-click opens a pinned preview of anything, and right-clicking a term inside a preview opens that term beside it. Previews chain as deep as you like, left to right, like browser tabs for rules.
+Right-click opens a pinned preview of anything, and right-clicking a term inside a preview explains that term beside it. Explanations stack up in one place beside the card (decided 1 Jan 2027: they used to spread out to the right).
 
 **What you can right-click**
 
@@ -412,45 +430,45 @@ Right-click opens a pinned preview of anything, and right-clicking a term inside
 - Any glossary term inside a preview: keywords (flying, ward), keyword actions (scry, mill, fight), and game words (counter, exile, token, sacrifice, mana value, summoning sickness).
 - Card names inside rules text, such as tokens ("create a 1/1 Soldier token") and named cards. Related parts from Scryfall (transform back faces, tokens a card makes) appear as links under the preview.
 
-**How the chain behaves**
+**How the stack behaves**
 
-1. Right-click a card: a 488 × 680 preview opens next to it, and the board dims slightly.
-2. Right-click "ward" in that preview: a glossary panel opens to its right. It has a plain-English explanation, a one-line example, and the rule number it comes from.
-3. Right-click "counter" inside the ward panel: another panel opens to the right. When the chain is wider than the screen, earlier panels fold into thin tabs on the left.
-4. Clicking a folded tab jumps back to it. `Esc` closes the newest panel, and clicking the dimmed board closes them all.
-5. A term already open in the chain doesn't open twice; its panel flashes instead, so loops (counter → spell → counter) can't happen.
+1. Right-click a card: its preview opens next to it with what you can do with it underneath, and the board dims slightly.
+2. Click "ward" in that preview: a popup opens beside the card. It has a plain-English explanation, a one-line example, and the rule number it comes from.
+3. Click "counter" inside the ward popup: another lands on top of it, a little lower, so the title of the one before stays in sight. A stack too tall for the screen moves up, then hides its oldest titles (`stackAt` in `public/preview.js`).
+4. Clicking a title brings that popup to the front. Each has a small cross; `Esc` closes the newest, and clicking the dimmed board closes them all. There is no other button on them.
+5. A term already open doesn't open twice; its popup comes forward instead, so loops (counter → spell → counter) can't happen.
 
 **Hover versus right-click.** Hovering a battlefield card for 300 ms shows a quick, unpinned preview that vanishes when the mouse moves off. Right-click pins it so you can read and chain. In the hand, the hover lift is already the quick preview.
 
-**Response windows still win.** If a response window opens while previews are up, the stack panel and its buttons stay on top and clickable, and the timer isn't paused. Use Hold for that.
+**Response windows still win.** If a response window opens while previews are up, the answer bar and its buttons stay on top and clickable, and the timer isn't paused. Use Hold for that.
 
 **Glossary source.** Every keyword in the scripting registry carries its glossary text, so scripted keywords and the glossary can never disagree. Game words that aren't keywords live in a separate `glossary.js` file. Custom keywords from custom sets get their entries from the card editor.
 
 ## Rules wiki and tutorials
 
-A rules wiki opens anywhere with `Ctrl+K` (`⌘K` on a Mac), the **Rules** button in the lobby's top bar, or the book button on the table's rail. One search box covers keywords, keyword actions, game terms, card types, common effects (removal, ramp, tutors…), the game modes, how this table works, the tutorials and every card in the index (cards come from `/api/cards` a moment after the wiki's own results). With an empty box it browses by topic. Articles link to each other, to glossary terms and to cards; clicking a card opens the usual preview chain, which sits above the wiki.
+A rules wiki opens anywhere with `Ctrl+K` (`⌘K` on a Mac), the question mark in the top bar, or the book button at the top of the table's sidebar. Outside a game it is a page of its own: what you can look up on the left, the article in the middle, and what goes with it on the right, with a short tutorial to try where there is one. One search box covers keywords, keyword actions, game terms, card types, common effects (removal, ramp, tutors…), the game modes, how this table works, the tutorials and every card in the index (cards come from `/api/cards` a moment after the wiki's own results). With an empty box it browses by topic. Articles link to each other, to glossary terms and to cards; clicking a card opens the usual preview chain, which sits above the wiki.
 
-**In a game** the wiki is a panel, not a modal: no dimming, it keeps clear of the right rail (stack, timer, Pass), and the game keeps running. Keys typed in it never reach the table's shortcuts. `Esc` clears the search, then closes; arrows and `Enter` move through results.
+**In a game** the wiki is a panel, not a modal: no dimming, it keeps clear of the sidebar and its buttons, and the game keeps running. Keys typed in it never reach the table's shortcuts. `Esc` clears the search, then closes; arrows and `Enter` move through results.
 
-**Tutorials** live on the wiki's Learn tab, and in the lobby's **Learn to play** tile. All text is our own words.
+**Guides** are the wiki's longer articles, in pages. All text is our own words.
 
-| Group | Tutorials |
+| Group | Guides |
 | --- | --- |
 | Start here | How to play Magic (10 pages), Using the table (8 pages: layout, casting and paying, the response window, combat, by-hand buttons, giving keywords, counters and tokens) |
 | Game modes | Free-for-all, Commander (what differs from 1v1, and why) |
 | Deeper dives (optional) | Combat, the stack, abilities, card types, keywords, mana, counters |
 
-Tutorials are pages with Back and Next (`←` `→`); where you got to and which ones you finished are kept in the browser. A new player sees a small "New to Magic?" nudge in the lobby until they finish one or dismiss it, and the waiting room links the guide for the chosen mode.
+Guides are pages with Back and Next (`←` `→`); where you got to and which ones you finished are kept in the browser. A new player sees one line, "New to Magic? Play the tutorial", on the Play screen until they play it or dismiss it, and the waiting room links the guide for the chosen mode.
 
-**Learn to play (main screen).** Mitchell's feedback on 15 Dec 2026: tutorials are games started from the main screen, and the wiki stays out of sight until opened. The main screen has a **Learn to play** panel: the **Tutorial** (a whole guided game) beside the **short tutorials** (the lessons below), ticked when won. The first-visit nudge offers the Tutorial. The wiki's old Learn tab is now **Guides**, reading only.
+**Learn** (in the top bar). Mitchell's feedback on 15 Dec 2026: tutorials are games, and the wiki stays out of sight until opened. The page has the **Tutorial** (a whole guided game) over the **short tutorials** (the lessons below), ticked when won, the next one marked.
 
 **Tutorial game.** `practice` with `tutorial: true` starts a practice game from a set start (`server/practice.js setupTutorial`, data in `public/guide-data.js TUTORIAL`): mulligans skipped, each side's opening hand and next draws fixed, the rest of its practice deck shuffled below, the learner first, an 8 s window. `state.tutorial` is set. The coach (`guideTip`) walks through the first five turns in order (`SPINE`: welcome, a land, End turn, the bot's turn, the draw, a land, cast Grizzly Bears, summoning sickness, the stack, a land, To combat, choose attackers, blocks and damage, cast after combat, End turn, then you're on your own), with Step n of 16 and a Got it button on the steps that only explain. A step is done when it has happened, or skipped once its turn has gone by. **Moments** come first whenever they arise, once each: being attacked, the bot's spell on the stack, Lightning Bolt (from turn 6), Giant Growth in a fight. After that the practice coach's tips carry on. Progress is kept in the browser per game code. Every tip can name a **target** (cards by uid, or a button by selector) and the table makes it glow (`.tb-guide-glow`); the practice coach and the short tutorials use the same glow. A rematch is a plain practice game; the results screen offers Play the tutorial again.
 
 **Practice game.** A plain practice game: one message (`practice`) makes a 1v1 table with the learner and a bot, fixed decks from `decks/practice/` (a red-green deck of plain creatures, Lightning Bolt, Giant Growth and Bonesplitter against white-blue creatures and Divination, no counterspells; every card runs on the engine), a 6 s response window, and the learner going first with no coin flip. The decks are built from the card index (`server/practice.js`) and never enter the library; a rematch keeps them. While `state.practice` is set the table shows a **coach** panel (`public/table/coach.js`, tips from `coach-data.js`, which reads only the learner's own state): one tip for the moment (count your lands at the mulligan, play a land, what you can cast, To combat, choose attackers, how to block, the bot's spell on the stack and the instants that could answer it, discard to seven, won or lost), each with a Read more link into the wiki. It folds to a Tips pill, remembered in the browser. Not offered during a game in play.
 
-**Lessons (short tutorials).** The main screen also lists **lessons** (`public/lesson-data.js`): one-turn puzzles against the bot, each on a board set up for one idea (your first attack, summoning sickness and haste, flying, menace, trample, blocking, first strike, deathtouch, the stack and a counterspell, burn to the player, equipment, an Aura, a combat trick after blocks). `practice` with `lesson: <id>` starts the same learner-and-bot table, but with no decks: the mulligans are skipped, `setupLesson` (`server/practice.js`) puts each side's permanents (untapped, not summoning sick) and hand in place, sets the life totals and gives both libraries ten basic lands, and the learner's turn 1 begins in the first main phase. A **defending** lesson (`defend`) starts on the bot's turn 1 instead, with its attackers already declared at the learner, or its spell already on the stack aimed at them (that first window waits ten minutes, time to read). Its goal can also ask for some of the bot's creatures destroyed (`destroy`) and some of the learner's kept (`keep`); at 0 life the lesson is lost even before the learner concedes. `state.lesson` is the lesson's id. It is won when the bot is out this turn (a defending lesson: when the learner reaches their own turn) and failed when the turn passes or the learner loses (`lessonResult`); the game itself goes on. The coach shows the brief, the goal, a hint on request and the usual tip for the moment under them, then **Next**, **Try again** (the same board) or **Main screen**; the results screen offers the same in place of Rematch. A won lesson is ticked on the main screen (in the browser). Starting a lesson or practice game from a practice game ends the old one for good instead of leaving it to be cleaned up. A rematch of a lesson is a whole practice game.
+**Lessons (short tutorials).** The Learn page also lists **lessons** (`public/lesson-data.js`): one-turn puzzles against the bot, each on a board set up for one idea (your first attack, summoning sickness and haste, flying, menace, trample, blocking, first strike, deathtouch, the stack and a counterspell, burn to the player, equipment, an Aura, a combat trick after blocks). `practice` with `lesson: <id>` starts the same learner-and-bot table, but with no decks: the mulligans are skipped, `setupLesson` (`server/practice.js`) puts each side's permanents (untapped, not summoning sick) and hand in place, sets the life totals and gives both libraries ten basic lands, and the learner's turn 1 begins in the first main phase. A **defending** lesson (`defend`) starts on the bot's turn 1 instead, with its attackers already declared at the learner, or its spell already on the stack aimed at them (that first window waits ten minutes, time to read). Its goal can also ask for some of the bot's creatures destroyed (`destroy`) and some of the learner's kept (`keep`); at 0 life the lesson is lost even before the learner concedes. `state.lesson` is the lesson's id. It is won when the bot is out this turn (a defending lesson: when the learner reaches their own turn) and failed when the turn passes or the learner loses (`lessonResult`); the game itself goes on. The coach shows the brief, the goal, a hint on request and the usual tip for the moment under them, then **Next**, **Try again** (the same board) or **Main screen**; the results screen offers the same in place of Rematch. A won lesson is ticked on the Learn page (in the browser). Starting a lesson or practice game from a practice game ends the old one for good instead of leaving it to be cleaned up. A rematch of a lesson is a whole practice game.
 
-**From a preview.** A card's preview has one small **Rules** button (no list of chips, by Mitchell's request): it opens the wiki listing that card's pages (`wikiLinksForCard`): its types, what kind of effect it is (burn, removal, ramp, card draw…), then its keywords and keyword actions, everyday words (target, spell) left out, eight at most. A glossary panel ends with **Open in the rules wiki**. Following either closes the previews.
+**From a preview.** At the table, a card's **More** menu has **Its rules in the wiki** (no button or list of chips on the card, by Mitchell's request): it opens the wiki listing that card's pages (`wikiLinksForCard`): its types, what kind of effect it is (burn, removal, ramp, card draw…), then its keywords and keyword actions, everyday words (target, spell) left out, eight at most. A glossary panel ends with **Open in the rules wiki**. Following either closes the previews.
 
 Data: `public/wiki-data.js` (articles, search, links), `public/tutorial-data.js`, glossary terms from `public/glossary-data.js`; UI in `public/wiki.js` and `public/wiki.css`; tests in `test/wiki.test.js` (every link resolves, search puts the obvious answer first).
 
@@ -460,7 +478,7 @@ Settings are per player and saved in the browser, like Clank's profile key. Noth
 
 | Setting | Options | Default |
 | --- | --- | --- |
-| Keybinds | rebind every shortcut; gamepad map as in Clank | `Space`, `F`, `H`, `Z`, `Esc` |
+| Keybinds | rebind every shortcut | `Space`, `C`, `E`, `R`, `F`, `Z`, `Esc` and more |
 | Animation speed | off, fast, normal | normal |
 | Sound | master, effects and alerts volumes; a separate "response window opened" chime | on |
 | Card size | 80% to 130% of the default sizes | 100% |
@@ -478,7 +496,7 @@ Settings are per player and saved in the browser, like Clank's profile key. Noth
 
 ## Deckbuilding
 
-Decks are built in a workshop grown from Clank's deck editor. There are three ways to start one: paste a list, auto-generate, or build from your collection. The card data comes from Scryfall and is cached on the host, so search stays fast and works offline after first use.
+**Decks** in the top bar has five tabs: Yours, Ready to play, Official, Friends' and Collection. Pressing a deck opens its page: its cards, its curve, how it has done, and what it needs by hand. Play it, Edit, Customise and Share start there; a deck that isn't yours is copied to yours first. There are three ways to start one: paste a list, auto-generate, or build from your collection. The card data comes from Scryfall and is cached on the host, so search stays fast and works offline after first use.
 
 **Card data**
 
@@ -489,7 +507,7 @@ Decks are built in a workshop grown from Clank's deck editor. There are three wa
 **The editor**
 
 - A searchable card grid on the left, and the deck as a list grouped by type on the right.
-- A live stats panel shows the mana curve, colour pips against land sources, the creature count, and how much of the deck is scripted ("52 of 60 cards fully automated").
+- **Checks** (beside the line that says whether the deck is legal) shows the mana curve, colour pips against land sources, the creature count, and how much of the deck is scripted ("52 of 60 cards fully automated").
 - Warnings, not errors, for things like "17 lands is light for this curve" or "no green sources for 6 green cards."
 - Import and export in the standard text format (`4 Lightning Bolt`), so lists from Moxfield or MTGA paste straight in.
 
@@ -502,7 +520,7 @@ Decks are built in a workshop grown from Clank's deck editor. There are three wa
 5. The result opens unsaved in the editor. **Reroll** keeps the cards you've locked, or added yourself, and picks the rest again.
 6. Optional: with a small language model on the host's PC (Ollama, `docs/ai.md`), a description fills in the form, including fine-tuning (more or fewer of each role, phrases to look for or avoid, cards it wants). The model never picks the deck.
 
-**Collection mode.** Import what you own (**My Collection** in the library), either a CSV from a collection app or a text list. Search can then be limited to cards you own, the generator can be limited to them, and owned counts show on every card.
+**Collection mode.** Import what you own (the **Collection** tab), either a CSV from a collection app or a text list. Search can then be limited to cards you own, the generator can be limited to them, and owned counts show on every card.
 
 **Commander decks** get a commander slot in the editor, and the stats panel checks the 100-card count, singleton and colour identity as you build.
 
@@ -516,7 +534,7 @@ Decks are built in a workshop grown from Clank's deck editor. There are three wa
 
 **Bulk deck library.** Once the baselines work, the host imports preconstructed decks in bulk from MTGJSON's [AllDeckFiles](https://mtgjson.com/downloads/all-files) download, including Commander precons with their commanders marked. Every deck lands in a shared library, tagged by format and colours, with its scripted share shown. Scripting then works through the cards that appear most across the library, so each newly scripted card upgrades many decks at once. Which precons are imported is listed in `decks/precon-picks.txt` (`npm run precons -- --picks decks/precon-picks.txt`); sets with no full-size precons (The Hobbit) get built lists in `decks/library/`, imported with `npm run baselines`, as do built Commander decks for colours and themes the precons leave out (a list with a `Commander` section is saved as a Commander deck). The decks made from these lists live under `data/` and aren't in git, so the server re-imports them on start whenever the lists or the pick list changed since the last import (recorded in `data/library-sync.json`); `npm run library` does the same by hand. The library is split into shelves (yours, friends', baselines, Middle-earth, built Commander decks, built 60-card decks, Commander precons, 60-card precons, Universes Beyond); shelves fold away, and big ones show their first few decks until you ask for all.
 
-**Official deck browser.** The library's **Official decks** button opens a browser of every preconstructed deck MTGJSON lists (its `DeckList.json`, about 3,000 decks, refreshed daily on the host): search by deck, commander or set, filter by set, format (Commander or 60-card) and colours, and sort by newest, popular (the commander's EDHREC rank; for a deck without one, the median rank of its nonland cards) or least salty (EDHREC's saltiness of the deck's ten saltiest cards, shown as Mild, Spicy or Salty). Secret Lair drops, Jumpstart packs and other things sold as decks are hidden unless asked for. Opening a deck fetches its file and shows the commander, the full list, which cards the index lacks, and legality per mode; **Import to library** fetches the missing cards from Scryfall (`/cards/collection`, added to the card index), then saves the deck exactly as `npm run precons` would (same id, so neither duplicates the other). Colours, commanders, popularity and salt come from each deck's own file: opening the browser has the server read every deck it hasn't read yet, in the background and once only (a minute or two the first time; the summaries are kept), and views that depend on them grow while it does. The list loads more as you scroll. A deck is filed under the set its cards come from, not always the release MTGJSON gives it: the Arena starter decks given away with The Lord of the Rings are March of the Machine and Brothers' War cards. It stays with its release when at least 30% of its cards (basic lands aside) are from it, or when that release is a product of its own (Scryfall's `set_type` box, starter, ...: Challenger Decks 2022, Game Night); otherwise it goes to the set that has at least half its cards, or to **Mixed sets**. The deck view says what it was released with. Until a deck's file is read, Arena-only products released with a card set count as mixed. Community deck sites (Moxfield, Archidekt, EDHREC lists) are left out: none offers a public API that permits this. Code: `server/mtgjson/catalog.js`, `server/official-api.js`, `public/official.js`.
+**Official deck browser.** The **Official** tab is a browser of every preconstructed deck MTGJSON lists (its `DeckList.json`, about 3,000 decks, refreshed daily on the host): search by deck, commander or set, filter by set, format (Commander or 60-card) and colours, and sort by newest, popular (the commander's EDHREC rank; for a deck without one, the median rank of its nonland cards) or least salty (EDHREC's saltiness of the deck's ten saltiest cards, shown as Mild, Spicy or Salty). Secret Lair drops, Jumpstart packs and other things sold as decks are hidden unless asked for. Opening a deck fetches its file and shows the commander, the full list, which cards the index lacks, and legality per mode; **Import to library** fetches the missing cards from Scryfall (`/cards/collection`, added to the card index), then saves the deck exactly as `npm run precons` would (same id, so neither duplicates the other). Colours, commanders, popularity and salt come from each deck's own file: opening the browser has the server read every deck it hasn't read yet, in the background and once only (a minute or two the first time; the summaries are kept), and views that depend on them grow while it does. The list loads more as you scroll. A deck is filed under the set its cards come from, not always the release MTGJSON gives it: the Arena starter decks given away with The Lord of the Rings are March of the Machine and Brothers' War cards. It stays with its release when at least 30% of its cards (basic lands aside) are from it, or when that release is a product of its own (Scryfall's `set_type` box, starter, ...: Challenger Decks 2022, Game Night); otherwise it goes to the set that has at least half its cards, or to **Mixed sets**. The deck view says what it was released with. Until a deck's file is read, Arena-only products released with a card set count as mixed. Community deck sites (Moxfield, Archidekt, EDHREC lists) are left out: none offers a public API that permits this. Code: `server/mtgjson/catalog.js`, `server/official-api.js`, `public/official.js`.
 
 **A deck's menu.** Three dots on each deck in the library open a menu (decided 31 Dec 2026): **Rename**, **Customise** (its sleeve and card art, below), **Clone** (a copy in your decks), **Export** (the text list) and **Delete**, which asks first. A deck that isn't yours offers only Clone and Export, and Delete to the host. **Request automation** (decided 31 Dec 2026) is there while a deck has cards that play by hand, for anyone who can see the deck: it lists them, and asking puts them on the list to automate next, marked **Next up** in the deckbuilder. The list is `data/card-requests.json` (`server/card-requests.js`), ordered by how many people asked; a card leaves it once it runs by itself, and `npm run card-requests -- save` writes it to `CARD-REQUESTS.md` without names or decks. The deckbuilder has no Delete. A new name is not a new version, so friends' approval of a custom deck stands (`PUT /api/decks/<id>/name`). Code: `public/deck-menu.js`, `public/decks.js`. Tests: `test/deck-menu.test.js`, `test/lobby-api.test.js` and `npm run smoke`.
 
@@ -524,7 +542,7 @@ Decks are built in a workshop grown from Clank's deck editor. There are three wa
 
 ### Cosmetics: card backs and art variations
 
-Decided 15 Dec 2026. **Customise** (your own saved decks; in the deckbuilder and a deck's menu in the library) opens two tabs. Looks never change play, so they save at once, without a new deck version, and other players' approval of a custom deck stands.
+Decided 15 Dec 2026. **Customise** (your own saved decks; on a deck's page, in the deckbuilder and in its menu) has the card art and the sleeves, each on a tab. Looks never change play, so they save at once, without a new deck version, and other players' approval of a custom deck stands.
 
 - [x] **Card back** (31 Dec 2026): the back everyone sees on your library, hand and face-down cards. Take one of twenty ready-made ones or make your own (`public/back-editor.js`):
   - **Design:** twelve detailed or picture ones and seven minimal ones, all our own drawings (never the real Magic back). *Picture* lays any card's art, or your own picture, under the frame.
@@ -535,7 +553,7 @@ Decided 15 Dec 2026. **Customise** (your own saved decks; in the deckbuilder and
   - A deck can use its own back or the player's default, kept on their profile (`PUT /api/me/sleeve`).
 - **Card art:** the player's own, per card, used in every deck they play (kept on their profile, `GET/PUT /api/me/art`). Any printing with its own art (Scryfall `unique=art`, borderless, showcase, retro frames and Secret Lair included), labelled with set, frame style, artist and year. The list is cached a month in `data/scryfall/prints/`, each art the first time it's asked for (`/art/p/<oracleId>/<printId>.jpg`); only printings in the card's own list are served. Custom cards and tokens keep their own art. (Decided 15 Dec 2026: art is a personal setting, not a deck's.)
 - **In game:** the looks go on the player (`p.sleeve`; `p.art` from their profile, over any the deck names). The sleeve is public; a chosen printing is attached only to cards the viewer can already see, so art choices never reveal a deck list.
-- **From any card preview:** a **Customise** button (paint palette, left of Rules) opens that card's printings, wherever the preview is (tavern, library, deckbuilder, table). Previews show your chosen art. In a game in progress your copies change at once (the `looks` message). `preview.js setCustomiser`, `setArtChoices`; `customise.js openCardArt`.
+- **From the table:** **Choose its art and sleeve** in a card's **More** menu opens that card's printings. Previews show your chosen art. In a game in progress your copies change at once (the `looks` message). `preview.js setCustomiser`, `setArtChoices`; `customise.js openCardArt`.
 - A deck stores its sleeve as `cosmetics: { sleeve }`. Editing the list keeps it. The deckbuilder's Customise dialog has the card back and, for convenience, the deck's cards' art (still your personal choice).
 - Borderless and full-art printings draw with the art across the whole card and the rules on frosted glass; extended-art printings widen the art box to the frame's sides (`card.artStyle`, from the cached printings list: `prints.js cachedPrintStyle`, sent as `artStyle` beside `art`). Showcase and retro printings keep our normal frame.
 - **Playmat:** what lies under a player's half of the table, one per player for every deck, picked in Settings > Playmat (`public/playmat-picker.js`) and kept on their profile. Three kinds (`public/playmats.js`): eight designs of our own (drawn in `table.css .mat-<id>`) and the bare table; **card art**, any printing of any card (`art:<oracleId>/<printId>`, the same cached art the card picker uses, redrawn at 2,400 pixels on the host's graphics card for the table: `server/sharp-art.js`, kept in `data/art/mats/`; the small picture shows until it's ready, or always if the host has no `realesrgan-ncnn-vulkan`); or **your picture**, a PNG, JPEG or WebP such as a photo of a real mat (`pic:<account>-<hash>`, `server/playmat-pictures.js`, the last three kept in `data/playmats/`). `@0` to `@100` says which part of a picture shows. A change shows at once at every table they sit at.
@@ -556,7 +574,7 @@ Anyone can design cards, such as a whole Star Wars set. A deck containing custom
 **Approval flow**
 
 1. **Draft:** the owner builds the deck. Only they can see it.
-2. **Submit:** the deck is locked at version N, and the other players get a notification in the tavern.
+2. **Submit:** the deck is locked at version N, and the other players get a mark on **Workshop** in the top bar, which opens the review.
 3. **Review:** each reviewer sees the decklist with custom cards highlighted, each one's power hints, and a **Sim report**: win rate over 200 bot-vs-bot games against three baseline decks. The report appears only if the deck is fully scripted.
 4. **Verdict:** each reviewer clicks **Approve** or **Request changes** with a comment, which can be attached to a specific card.
 5. **Approved:** once every reviewer has approved version N, it's playable in any game.
@@ -1193,6 +1211,10 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Decks, sets, stats and replays are for friends; player reports, bans, invite codes, recovery codes, deleting an account, and limits on what one account can make (see "Hosting and security").
 - [x] Load test (`npm run load-test`) and a guide to a cloud server (`docs/cloud.md`).
 
+*The new look (1 January 2027)*
+
+- [x] Every screen redesigned at once, on a desktop and a phone (see "Look and layout", "Table UI" and "Previews and the keyword glossary"): the top bar, Play, the waiting room, the table, results, Decks and its pages, Workshop, Learn, Stats, Settings and the wiki. New with it: what an attack will do to a life total, before it happens; `C` for Counter; a panel of the tools a card played by hand needs; a page for each deck; the collection as cards; replays and achievements on pages of their own (`test/screens.test.js`, `npm run smoke`).
+
 ## Risks and decisions
 
 The biggest risk is the rules engine growing without end. Two rules contain it: anything hard goes to the sandbox, and cards are only scripted once someone has a deck that wants them.
@@ -1214,6 +1236,10 @@ The biggest risk is the rules engine growing without end. Two rules contain it: 
 - Triggered abilities get a response window by default.
 - The game is hosted on one PC with port-forwarding.
 - Three baseline decks come first (red aggro, white-blue control, black-green midrange), then a bulk precon library.
+
+**Decisions (1 January 2027)**
+
+- The look is a refined tavern (see "Look and layout"). The question "what do I answer?" has its own slim bar over the hand, there only when there is something to answer; ending the turn stays at the bottom right.
 
 **Decisions (31 December 2026)**
 

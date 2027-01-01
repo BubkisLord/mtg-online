@@ -784,7 +784,7 @@ wss.on('connection', (ws, req) => {
           if (host && social.blockedBetween(host, them)) throw new GameError('They can’t join this table');
           if (!inviteLimit.allow(me)) throw new GameError('That is a lot of invites: wait a minute');
           (entry.invited ||= new Set()).add(them);
-          for (const c of wss.clients) if (c.viewer === them) send(c, { type: 'invited', code: entry.game.code, from: name, mode: entry.game.mode.name });
+          for (const c of wss.clients) if (c.viewer === them) send(c, { type: 'invited', code: entry.game.code, from: name, fromId: me, mode: entry.game.mode.name, seated: entry.game.players.length, seats: entry.game.seatCount() });
           send(ws, { type: 'inviteSent', player: them, online: isOnline(them) });
           break;
         }

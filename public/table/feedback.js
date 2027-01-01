@@ -274,6 +274,7 @@ export function showEmblem(ctx, em, { plateFor, delay = 0 } = {}) {
 // clicks, and the next spotlight replaces it.
 let current = null;
 export function spotlight(ctx, uid) {
+  if (!ctx.tall) return; // the sidebar shows the top of the stack whole: only a phone held upright has no room for that
   const st = ctx.state;
   const o = st.objects?.[uid];
   const c = o && cardOf(st, o);

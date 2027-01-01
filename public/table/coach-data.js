@@ -147,7 +147,7 @@ function gameTip(st, me) {
     if (step === 'blockers' && st.combat?.declared && st.combat.waiting?.length) return { id: `waitblocks:${st.turn.number}`, title: 'The bot is blocking', text: 'The bot is choosing which of its creatures block yours.', wiki: 'term:block' };
     if (step === 'blockers' && st.combat?.declared) return { id: `dealing:${st.turn.number}`, title: 'Combat damage', text: 'Blocks are in. Press **Deal damage**: every creature deals damage equal to its power, unblocked attackers to the bot.', wiki: 'term:combat damage', target: PRIMARY };
     if (step === 'main2') return { id: `main2:${st.turn.number}`, title: 'Second main phase', text: 'After combat you can still play a land or cast spells. When you are done, press **End turn**.', wiki: 'article:turn', target: END_TURN };
-    return { id: `next:${st.turn.number}:${step}`, title: 'Your turn', text: 'Nothing else to do right now. Press **Next step** to move on, or **End turn** to pass the turn to the bot.', wiki: 'article:turn', target: PRIMARY };
+    return { id: `next:${st.turn.number}:${step}`, title: 'Your turn', text: 'Nothing else to do right now. Press the **gold button** to move on, or **End turn** to pass the turn to the bot.', wiki: 'article:turn', target: PRIMARY };
   }
 
   // The bot's turn

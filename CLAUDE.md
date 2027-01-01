@@ -13,8 +13,8 @@ if code and design disagree, ask before changing the design.
 - Response windows: 4 s default (lobby setting 2-8 s). Same window for every non-caster whether or not they can respond;
   closes early only when everyone clicks Pass. Triggered abilities get a window by default.
 - Counter button: auto-targets, auto-pays mana. Server owns all timers; `canRespond` is sent only to that player.
-- UI follows MTGA's layout: hand fanned at the bottom, stack panel on the right, phase ladder on the left.
-  Right-click previews a card; right-click a keyword inside a preview to chain glossary panels recursively.
+- UI follows MTGA's layout: hand fanned at the bottom, stack and turn buttons on the right, phases on the left. The look is the refined tavern in `DESIGN.md`, "Look and layout"; every new screen follows it.
+  Right-click previews a card; click a keyword inside a preview and its explanation stacks up beside the card.
 - Cards rendered by our own frame component (real-card style), larger than Clank's; Scryfall art_crop + symbol SVGs.
 - Custom cards/sets allowed; a deck with custom cards needs approval from every friend of its owner, per deck version.
 - Tables are private by default; a host can make one public, and an account setting shows private ones to all friends (off by default). Decks, sets, full stats and replays are for friends only.

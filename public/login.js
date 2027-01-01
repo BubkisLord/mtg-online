@@ -5,7 +5,7 @@
   let creating = false, recovering = false, inviteOnly = false;
   const invite = new URLSearchParams(location.search).get('invite') || '';
 
-  function msg(text, kind = 'err') { $('err').className = `login-msg ${text ? kind : ''}`; $('err').textContent = text; }
+  function msg(text, kind = 'err') { $('err').className = `login-msg ${text ? kind : ''}`; $('err').textContent = text; for (const i of document.querySelectorAll('.login input')) i.toggleAttribute('data-wrong', !!text && kind === 'err' && i.id === (/name/i.test(text) && !/password/i.test(text) ? 'user' : 'pw')); }
   async function post(body, url = '/api/login') {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const data = await r.json().catch(() => ({}));
@@ -28,7 +28,8 @@
     $('tabCreate').classList.toggle('on', create); $('tabCreate').setAttribute('aria-selected', String(create));
     $('nameRow').classList.toggle('hidden', !create);
     $('pw').autocomplete = create ? 'new-password' : 'current-password';
-    $('go').textContent = create ? 'Create' : 'Enter';
+    $('go').textContent = create ? 'Create account' : 'Log in';
+    $('loginTitle').textContent = create ? 'Create an Account' : 'Login to Account';
     msg('');
     $('user').focus();
   }
@@ -39,7 +40,7 @@
     mode(false);
     recovering = true;
     $('codeRow').classList.remove('hidden'); $('code').required = true;
-    $('pwLabel').textContent = 'New password'; $('pw').autocomplete = 'new-password'; $('go').textContent = 'Change it';
+    $('pwLabel').textContent = 'New password'; $('pw').autocomplete = 'new-password'; $('go').textContent = 'Change it'; $('loginTitle').textContent = 'A New Password';
     msg('Use the recovery code you saved from Settings › Account. No code? The host can reset your password.', 'wait');
   };
   fetch('/api/signup').then((r) => r.json()).then((s) => { inviteOnly = s.signup === 'invite'; $('invite').value = invite; if (invite) mode(true); else if (creating) mode(true); }).catch(() => {});
@@ -74,7 +75,7 @@
     const r = await fetch('/api/me').catch(() => null);
     const me = r?.ok ? await r.json() : null;
     if (!me) return;
-    $('back').textContent = `← Back to the table as ${me.player?.name || 'a spectator'}`;
+    $('back').textContent = `Go back as ${me.player?.name || 'a spectator'}`;
     $('back').classList.remove('hidden');
   });
 })();

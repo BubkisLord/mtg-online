@@ -1,7 +1,9 @@
 // People: the Friends panel in the tavern, a player's own dialog (add, block, report), inviting friends to a
 // table, and "Find a game" with its queue. Server: social-api.js (/api/friends) and index.js ('queue', 'invite').
-//   initPeople(ctx) ctx = { api, toast, askConfirm, send, join, ME, getDecks, modes, state, openStats }
-import { esc, icon, avatar, dialog, openSettings } from './settings.js';
+//   initPeople(ctx) ctx = { api, toast, askConfirm, send, join, ME, getDecks, modes, state, openStats, openLibrary, inviteTo, tables, onPeople }
+import { esc, icon, avatar, dialog, pips, SIGIL } from './settings.js';
+import { deckThumb } from './decks.js';
+import { normName } from './names.js';
 import { REPORT_REASONS } from './report-reasons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -9,17 +11,16 @@ let ctx, people = null;
 
 export function initPeople(c) {
   ctx = c;
-  $('friendsAdd').innerHTML = `${icon('plus')}Add`;
+  $('friendsAdd').innerHTML = `${icon('plus')}Add a friend`;
   $('friendsAdd').onclick = askFriend;
-  $('findBtn').innerHTML = `${icon('search')}Find a game`;
   $('findBtn').onclick = findGame;
-  if (!ctx.ME.player) { $('findBtn').classList.add('hidden'); $('friendsAdd').classList.add('hidden'); $('friendsBody').innerHTML = `<div class="empty">${icon('users')}<span>Make an account to add friends.</span></div>`; }
+  if (!ctx.ME.player) { $('friendsAdd').classList.add('hidden'); $('friendsBody').innerHTML = '<p class="row-note">Make an account to add friends.</p>'; }
 }
 
 // ---------------------------------------------------------------- the panel
 export async function refreshPeople() {
   if (!ctx?.ME.player) return;
-  try { people = await ctx.api('/api/friends'); } catch { if (!people) $('friendsBody').innerHTML = '<div class="empty"><span>Couldn’t load your friends.</span></div>'; return; }
+  try { people = await ctx.api('/api/friends'); } catch { if (!people) $('friendsBody').innerHTML = '<p class="row-note">Couldn’t load your friends. Trying again when you come back here.</p>'; return; }
   renderPeople();
 }
 async function change(body, done) {
@@ -27,22 +28,34 @@ async function change(body, done) {
 }
 const isFriend = (id) => !!people?.friends.some((f) => f.id === id);
 
+// { friends, online }: how many I have and how many are here now; null before the list has come
+export const friendsOnline = () => (people ? { friends: people.friends.length, online: people.friends.filter((f) => f.online).length } : null);
+// What a friend is doing, in a line
+function doing(p) {
+  if (!p.table) return p.online ? 'Online' : 'Away';
+  const g = ctx.tables().find((x) => x.code === p.table), name = ctx.modes()[g?.mode]?.name;
+  const sitting = g?.you || ctx.state()?.code === p.table;
+  if (g?.phase === 'lobby') return sitting ? `Waiting for you at ${p.table}` : `Waiting at table ${p.table}`;
+  return `${sitting ? 'In your' : 'In a'} ${name ? `${name} ` : ''}game, ${p.table}`;
+}
+
 function renderPeople() {
   const box = $('friendsBody'), v = people;
-  const who = (p, extra, dot = null) => `<div class="friend-row"><button type="button" class="friend-who" data-person="${esc(p.id)}" data-name="${esc(p.name)}" title="${esc(p.name)} (${esc(p.id)})">${avatar(p.name, { cls: 'sm', key: p.id, dot })}<span class="nm">${esc(p.name)}</span></button>${extra}</div>`;
-  const group = (title, rows) => (rows.length ? `<h3>${title}</h3>${rows.join('')}` : '');
+  const who = (p, line, extra, dot = null) => `<div class="friend-row line-row"><button type="button" class="friend-who" data-person="${esc(p.id)}" data-name="${esc(p.name)}" title="${esc(p.name)} (${esc(p.id)})">${avatar(p.name, { key: p.id, dot })}<span class="two"><span class="nm">${esc(p.name)}</span><small>${esc(line)}</small></span></button>${extra}</div>`;
   const html = [
-    group('Wants to be friends', v.incoming.map((p) => who(p, `<button class="btn sm primary" data-act="accept" data-id="${esc(p.id)}">Accept</button><button class="btn sm ghost" data-act="drop" data-id="${esc(p.id)}">Decline</button>`))),
-    v.friends.map((p) => who(p, p.table ? `<button class="btn sm primary" data-table="${esc(p.table)}">Go to table</button>` : `<span class="muted small">${p.online ? 'Online' : 'Away'}</span>`, p.online ? 'on' : 'away')).join(''),
-    group('Asked', v.outgoing.map((p) => who(p, `<button class="btn sm ghost" data-act="drop" data-id="${esc(p.id)}">Take back</button>`))),
-    group('Played with recently', v.recent.map((p) => who(p, `<button class="btn sm ghost" data-act="ask" data-id="${esc(p.id)}">Add</button>`))),
-  ].join('');
-  box.innerHTML = html || `<div class="empty">${icon('users')}<span>No friends here yet.<br>Add one by their username.</span></div>`;
+    v.incoming.map((p) => who(p, 'Wants to be friends', `<button class="btn row-btn" data-act="accept" data-id="${esc(p.id)}">Accept</button><button class="icon-btn" data-act="drop" data-id="${esc(p.id)}" aria-label="Decline ${esc(p.name)}" title="Decline">${icon('x')}</button>`)),
+    v.friends.map((p) => who(p, doing(p), p.table ? `<button class="btn row-btn" data-table="${esc(p.table)}">Go to table</button>` : p.online ? `<button class="btn row-btn" data-ask-to="${esc(p.id)}">Invite</button>` : '', p.online ? 'on' : 'away')),
+    v.outgoing.map((p) => who(p, 'You asked to be friends', `<button class="btn row-btn" data-act="drop" data-id="${esc(p.id)}">Take back</button>`)),
+    v.recent.map((p) => who(p, 'Played with you lately', `<button class="btn row-btn" data-act="ask" data-id="${esc(p.id)}">Add</button>`)),
+  ].flat().join('');
+  box.innerHTML = html || '<p class="row-note">No friends here yet. Add one by their username.</p>';
   for (const b of box.querySelectorAll('[data-act]')) b.onclick = () => change({ [b.dataset.act]: b.dataset.id }, { accept: 'You’re friends now', ask: 'Request sent' }[b.dataset.act]);
   for (const b of box.querySelectorAll('[data-table]')) b.onclick = () => ctx.join(b.dataset.table);
+  for (const b of box.querySelectorAll('[data-ask-to]')) b.onclick = () => ctx.inviteTo(b.dataset.askTo);
   for (const b of box.querySelectorAll('[data-person]')) b.onclick = () => openPlayer(b.dataset.person, b.dataset.name);
   $('friendsCount').textContent = v.incoming.length || '';
   $('friendsCount').classList.toggle('hidden', !v.incoming.length);
+  ctx.onPeople?.();
 }
 
 function askFriend() {
@@ -58,19 +71,23 @@ function askFriend() {
 export async function openPlayer(id, name, { code = null } = {}) {
   if (!ctx.ME.player || id === ctx.ME.player.id) return;
   if (!people) await refreshPeople();
-  const blocked = people?.blocked.some((p) => p.id === id), asked = people?.outgoing.some((p) => p.id === id), friend = isFriend(id);
+  const blocked = people?.blocked.some((p) => p.id === id), asked = people?.outgoing.some((p) => p.id === id), friend = isFriend(id), f = people?.friends.find((p) => p.id === id);
   dialog({
-    title: name, cls: 'player-dlg',
-    body: `<div class="player-top">${avatar(name, { cls: 'lg', key: id })}<div><b>${esc(name)}</b><div class="muted">${esc(id)}${friend ? ' · friend' : blocked ? ' · blocked' : ''}</div></div></div>
+    cls: 'player-dlg',
+    body: `<div class="player-top">${avatar(name, { cls: 'lg', key: id, dot: f ? (f.online ? 'on' : 'away') : null })}<div><h2>${esc(name)}</h2><span class="muted">${esc(f ? doing(f) : blocked ? `${id}, blocked` : id)}</span></div><button class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
+      ${friend ? `${code ? '' : `<button class="btn primary" data-do="invite">Invite to a table</button>`}
+      <div class="player-two"><button class="btn" data-do="decks">Their decks</button><button class="btn" data-do="stats">Their stats</button></div>` : blocked ? '' : `<button class="btn primary" data-do="ask" ${asked ? 'disabled' : ''}>${asked ? 'Request sent' : 'Add as a friend'}</button>`}
       <div class="player-acts">
-        ${friend ? `<button class="btn" data-do="stats">${icon('seal')}Stats</button><button class="btn ghost" data-do="drop">Unfriend</button>` : blocked ? '' : `<button class="btn primary" data-do="ask" ${asked ? 'disabled' : ''}>${icon('plus')}${asked ? 'Request sent' : 'Add friend'}</button>`}
+        ${friend ? '<button class="btn ghost" data-do="drop">Unfriend</button>' : ''}
         <button class="btn ghost" data-do="${blocked ? 'unblock' : 'block'}">${blocked ? 'Unblock' : 'Block'}</button>
-        <button class="btn ghost danger" data-do="report">${icon('alert')}Report</button>
+        <button class="btn ghost" data-do="report">Report</button>
       </div>`,
     onOpen: (el, close) => el.addEventListener('click', async (e) => {
       const act = e.target.closest('[data-do]')?.dataset.do;
       if (!act) return;
       close();
+      if (act === 'invite') return ctx.inviteTo(id);
+      if (act === 'decks') return ctx.openLibrary({ tab: 'friends', owner: id });
       if (act === 'stats') return ctx.openStats(id);
       if (act === 'report') return reportPlayer(id, name, code);
       if (act === 'block' && !(await ctx.askConfirm('You won’t be matched together, see each other’s tables or get requests from them. They aren’t told.', { title: `Block ${name}?`, ok: 'Block', danger: true }))) return;
@@ -86,7 +103,7 @@ export function reportPlayer(id, name, code = null) {
     body: `<form id="reportForm" class="people-form"><fieldset class="report-why"><legend>What is it about?</legend>${Object.entries(REPORT_REASONS).map(([k, l]) => `<label><input type="radio" name="why" value="${k}" required> ${l}</label>`).join('')}</fieldset>
       <label class="field"><span>What happened (optional)</span><textarea class="input" id="reportNote" rows="3" maxlength="600"></textarea></label>
       <p class="muted small">The host reads it${code ? ', with the table’s last chat messages' : ''}. ${esc(name)} isn’t told who sent it.</p></form>`,
-    foot: '<button class="btn ghost" data-close>Cancel</button><button class="btn danger solid" type="submit" form="reportForm">Send report</button>',
+    foot: '<button class="btn ghost" data-close>Cancel</button><button class="btn danger" type="submit" form="reportForm">Send report</button>',
     onOpen: (el, close) => { el.querySelector('form').onsubmit = async (e) => {
       e.preventDefault();
       try { await ctx.api('/api/players/report', { method: 'POST', body: JSON.stringify({ player: id, reason: el.querySelector('[name=why]:checked').value, note: el.querySelector('#reportNote').value, code }) }); close(); ctx.toast('Report sent. Thank you.', 'ok'); } catch (err) { ctx.toast(err.message, 'error'); }
@@ -115,8 +132,9 @@ export async function inviteFriends() {
 export function invited(m) {
   $('inviteBar')?.remove();
   const el = document.createElement('div');
-  el.id = 'inviteBar'; el.className = 'float-bar invite-bar'; el.setAttribute('role', 'alert');
-  el.innerHTML = `<span><b>${esc(m.from)}</b> invites you to a ${esc(m.mode)} table</span><button class="btn sm primary" data-go>Join</button><button class="icon-btn" data-no aria-label="Not now">${icon('x')}</button>`;
+  el.id = 'inviteBar'; el.className = 'invite-card'; el.setAttribute('role', 'alert');
+  el.innerHTML = `<div>${avatar(m.from, { cls: 'big', key: m.fromId || m.from, dot: 'on' })}<span class="two"><b>${esc(m.from)} wants to play</b><small>${esc([m.mode, m.seated && `${m.seated} of ${m.seats} seated`].filter(Boolean).join(', '))}</small></span></div>
+    <div><button class="btn primary" data-go>Sit down</button><button class="btn" data-no>Not now</button></div>`;
   el.querySelector('[data-go]').onclick = () => { el.remove(); ctx.join(m.code); };
   el.querySelector('[data-no]').onclick = () => el.remove();
   document.body.append(el);
@@ -135,29 +153,41 @@ function findGame() {
   let last = {};
   try { last = JSON.parse(localStorage.getItem(LAST) || '{}') || {}; } catch { /* first time */ }
   const modes = ctx.modes();
-  let mode = modes[last.mode] ? last.mode : '1v1';
+  let mode = modes[last.mode] ? last.mode : '1v1', deck = last.deck;
   dialog({
     title: 'Find a game', cls: 'find-dlg',
     body: `<div class="seg" role="radiogroup" aria-label="Mode">${Object.values(modes).map((m) => `<button type="button" role="radio" data-mode="${m.id}">${esc(m.name)}</button>`).join('')}</div>
-      <label class="field"><span>Your deck</span><select class="input" id="findDeck"></select></label>
-      <p class="muted small" id="findNote"></p>`,
-    foot: '<button class="btn ghost" data-close>Cancel</button><button class="btn primary" data-go>Find a game</button>',
+      <div class="h2row"><h2>Your deck</h2><span class="spacer"></span><div class="search">${icon('search')}<input class="input" id="findSearch" placeholder="Search decks" aria-label="Search decks" spellcheck="false"></div></div>
+      <div class="find-decks" id="findDeck" role="radiogroup" aria-label="Your deck"></div>
+      <p id="findNote"></p>`,
+    foot: '<button class="btn ghost" data-close>Cancel</button><button class="btn primary" data-go>Start looking</button>',
     onOpen: (el, close) => {
+      const box = el.querySelector('#findDeck'), clock = { commander: ['three', 'three'] }, search = el.querySelector('#findSearch');
       const draw = () => {
         for (const b of el.querySelectorAll('[data-mode]')) { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
-        const list = ready(mode), groups = [['Your decks', list.filter((d) => d.mine)], ['Library', list.filter((d) => !d.mine)]].filter(([, l]) => l.length);
-        el.querySelector('#findDeck').innerHTML = groups.map(([g, l]) => `<optgroup label="${g}">${l.map((d) => `<option value="${esc(d.id)}"${d.id === last.deck ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</optgroup>`).join('');
-        el.querySelector('[data-go]').disabled = !list.length;
-        el.querySelector('#findNote').textContent = !list.length ? `No deck here is ready for ${modes[mode].name} with strangers: it must be legal, fully automated and without custom cards.`
-          : modes[mode].maxPlayers === 2 ? 'You play whoever else is waiting. There is a turn clock: 2 minutes for your turn, and 2 in reserve. Decks with custom cards, or cards played by hand, are for tables with friends.' : `Starts with four players, or with ${modes[mode].minPlayers} once you’ve waited a while. There is a turn clock: ${mode === 'commander' ? 3 : 2} minutes for your turn, and as much again in reserve. Decks with custom cards, or cards played by hand, are for tables with friends.`;
+        const q = normName(search.value), all = ready(mode).sort((a, b) => !!b.mine - !!a.mine || (b.plays || 0) - (a.plays || 0));
+        if (!all.some((d) => d.id === deck)) deck = all[0]?.id;
+        const list = all.filter((d) => !q || normName(d.name).includes(q)).sort((a, b) => (b.id === last.deck) - (a.id === last.deck));
+        const sub = (d) => (d.plays ? `Won ${d.wins || 0} of ${d.plays}` : `${d.cards} cards`);
+        box.innerHTML = list.map((d) => `<button type="button" role="radio" class="find-deck${d.id === deck ? ' on' : ''}" aria-checked="${d.id === deck}" data-deck="${esc(d.id)}">${deckThumb(d)}<span class="two"><b>${esc(d.name)}</b><small>${pips(d.identity)}${sub(d)}</small></span>${d.id === deck ? icon('check') : ''}</button>`).join('') || `<p class="row-note">${q && all.length ? 'No deck has that name.' : ''}</p>`;
+        el.querySelector('[data-go]').disabled = !deck;
+        const [turn, more] = clock[mode] || ['two', 'two'];
+        el.querySelector('#findNote').textContent = !ctx.getDecks().length ? 'Getting your decks…' : !all.length ? `No deck here is ready for ${modes[mode].name} with strangers: it must be legal, play fully by itself and have no custom cards.`
+          : `${modes[mode].maxPlayers === 2 ? '' : `Starts with four players, or with ${modes[mode].minPlayers} once you’ve waited a while. `}You get ${turn} minutes a turn, and ${more} in reserve. Decks with custom cards, or cards you play by hand, are for tables with friends.`;
       };
-      el.addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; draw(); } });
+      search.oninput = draw;
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-mode]'), d = e.target.closest('[data-deck]');
+        if (b) { mode = b.dataset.mode; box.scrollTop = 0; draw(); }
+        if (d) { deck = d.dataset.deck; const at = box.scrollTop; draw(); box.scrollTop = at; box.querySelector('.on')?.focus(); }
+      });
       el.querySelector('[data-go]').onclick = () => {
-        last = { mode, deck: el.querySelector('#findDeck').value };
+        last = { mode, deck };
         localStorage.setItem(LAST, JSON.stringify(last));
         ctx.send({ type: 'queue', ...last }); close();
       };
       draw();
+      if (!ctx.getDecks().length) ctx.loadDecks().then(draw);
     },
   });
 }
@@ -168,23 +198,14 @@ function drawQueue() {
   let el = $('queueBar');
   if (!el) {
     el = document.createElement('div');
-    el.id = 'queueBar'; el.className = 'float-bar'; el.setAttribute('role', 'status');
-    el.innerHTML = `<span class="spin"></span><span data-t></span><button class="btn sm ghost">Cancel</button>`;
+    el.id = 'queueBar'; el.className = 'queue-bar'; el.setAttribute('role', 'status');
+    el.innerHTML = `${SIGIL}<div class="two"><b></b><small></small></div><span class="num" aria-hidden="true"></span><button class="btn">Stop</button>`;
     el.querySelector('button').onclick = () => { ctx.send({ type: 'unqueue' }); offQueue(); };
     document.body.append(el);
   }
-  const s = Math.max(0, Math.round((Date.now() - queued.since) / 1000));
-  el.querySelector('[data-t]').textContent = `Finding a ${ctx.modes()[queued.mode]?.name || ''} game · ${Math.min(queued.waiting, queued.wants)} of ${queued.wants} players · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
-// ---------------------------------------------------------------- a nudge to save a recovery code (once)
-export function recoveryNudge() {
-  const box = $('recoveryNudge');
-  let off = false;
-  try { off = !!localStorage.getItem(`mtg.recovery.${ctx.ME.player?.id}`); } catch { /* blocked */ }
-  if (!ctx.ME.player || ctx.ME.hasRecovery || off) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="learn-nudge">${icon('lock')}<span><b>Save a recovery code</b> in case you forget your password.</span><span class="spacer"></span><button class="btn sm" data-get>Get one</button><button class="btn ghost sm" data-later>Not now</button></div>`;
-  const done = () => { try { localStorage.setItem(`mtg.recovery.${ctx.ME.player.id}`, '1'); } catch { /* blocked */ } box.innerHTML = ''; };
-  box.querySelector('[data-later]').onclick = done;
-  box.querySelector('[data-get]').onclick = () => { done(); openSettings({ tab: 'account' }); };
+  const s = Math.max(0, Math.round((Date.now() - queued.since) / 1000)), deck = ctx.getDecks().find((d) => d.id === queued.deck)?.name, two = queued.wants === 2;
+  const put = (sel, text) => { const e = el.querySelector(sel); if (e.textContent !== text) e.textContent = text; };
+  put('b', two ? 'Looking for an opponent' : `Looking for players, ${Math.min(queued.waiting, queued.wants)} of ${queued.wants}`);
+  put('small', `${ctx.modes()[queued.mode]?.name || ''}${deck ? ` with ${deck}` : ''}. Browse decks while you wait.`);
+  put('.num', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 }

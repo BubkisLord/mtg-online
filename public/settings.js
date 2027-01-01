@@ -15,6 +15,13 @@ const P = {
   gear: '<path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
   back: '<path d="M15 18l-6-6 6-6"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
+  right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  blank: '', // keeps a menu's words in line
+  down: '<path d="M5 9l7 7 7-7"/>',
+  arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  book: '<path d="M12 6.5C10 5 7 4.5 3.5 4.5v14c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-14C17 4.5 14 5 12 6.5Z"/><path d="M12 6.5v14"/>',
+  chart: '<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>',
   swap: '<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
@@ -79,8 +86,9 @@ addEventListener('error', (e) => {
 export const COLOUR_NAME = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colourless' };
 
 // A <dialog> built from parts. Resolves with the value passed to close(), or null on Esc / backdrop.
-export function dialog({ title, body = '', foot = '', cls = '', onOpen } = {}) {
+export function dialog({ title, label = title, body = '', foot = '', cls = '', onOpen } = {}) {
   const d = document.createElement('dialog');
+  if (label) d.setAttribute('aria-label', label);
   d.className = `dlg ${cls}`;
   d.innerHTML = `${title ? `<div class="dlg-head"><h2>${esc(title)}</h2><button class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>` : ''}<div class="dlg-body">${body}</div>${foot ? `<div class="dlg-foot">${foot}</div>` : ''}`;
   document.body.append(d);
@@ -96,18 +104,19 @@ export function dialog({ title, body = '', foot = '', cls = '', onOpen } = {}) {
 // ---------------------------------------------------------------- settings store
 const KEY = 'mtg.settings';
 export const KEY_ACTIONS = [
-  { id: 'nextStep', label: 'Next step / confirm (hold: pass until your turn)', def: 'Space' },
+  { id: 'nextStep', label: 'Next step or confirm', hint: 'Hold it to pass until your turn', def: 'Space' },
+  { id: 'counter', label: 'Counter it', def: 'C' },
   { id: 'endTurn', label: 'End turn', def: 'E' },
+  { id: 'hold', label: 'Hold the clock', def: 'R', hint: 'More time to read a card before you answer' },
+  { id: 'fullControl', label: 'Full control', def: 'F', hint: 'Stop at every step' },
+  { id: 'undo', label: 'Take back', def: 'Z' },
   { id: 'draw', label: 'Draw a card', def: 'D' },
   { id: 'mill', label: 'Mill a card', def: 'M' },
   { id: 'scry', label: 'Scry 1', def: 'Y' },
-  { id: 'shuffle', label: 'Shuffle your library', def: 'H' },
+  { id: 'shuffle', label: 'Shuffle', def: 'H' },
   { id: 'untapAll', label: 'Untap all', def: 'U' },
-  { id: 'undo', label: 'Take back your last action', def: 'Z' },
-  { id: 'tapHovered', label: 'Tap or untap the hovered card', def: 'T' },
-  { id: 'hold', label: 'Hold the response timer (read the card)', def: 'R' },
-  { id: 'fullControl', label: 'Full control: stop at every step', def: 'F' },
-  { id: 'close', label: 'Close / cancel', def: 'Escape' },
+  { id: 'tapHovered', label: 'Tap a card', def: 'T', hint: 'The one under the mouse, tapped or untapped' },
+  { id: 'close', label: 'Close or cancel', def: 'Escape' },
 ];
 export const DEFAULTS = Object.freeze({
   animation: 'normal',            // 'off' | 'fast' | 'normal'
@@ -197,7 +206,8 @@ const TABS = [
   { id: 'moderation', label: 'Moderation', icon: 'seal', host: true },
 ];
 const sw = (path, on) => `<label class="switch"><input type="checkbox" data-set="${path}" ${on ? 'checked' : ''}><span class="track"></span></label>`;
-const row = (t, d, ctl) => `<div class="set-row"><div class="t">${t}</div>${d ? `<div class="d">${d}</div>` : ''}<div class="ctl">${ctl}</div></div>`;
+const row = (t, d, ctl = '') => `<div class="set-row"><div class="two"><b>${t}</b>${d ? `<span>${d}</span>` : ''}</div>${ctl ? `<div class="ctl">${ctl}</div>` : ''}</div>`;
+const testBtn = (k, label) => `<button type="button" class="icon-btn" data-test-sound="${k}" title="Hear it" aria-label="Hear ${label}">${icon('play')}</button>`;
 const range = (path, v, min, max, step, unit = '', label = path) => `<input class="range" type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-set="${path}" data-unit="${unit}" aria-label="${esc(label)}"><span class="val num">${v}${unit}</span>`;
 const seg = (path, value, opts) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) => `<button type="button" role="radio" aria-checked="${String(v) === String(value)}" class="${String(v) === String(value) ? 'on' : ''}" data-seg="${path}" data-val="${v}">${l}</button>`).join('')}</div>`;
 
@@ -205,30 +215,29 @@ function pane(tab) {
   const s = settings;
   switch (tab) {
     case 'gameplay': return `<div class="set-group">
-      ${row('Auto-pay mana', 'Tap the right lands for you when you cast or use an ability. Off: pick them yourself every time.', sw('autoPay', s.autoPay))}
-      ${row('Auto-confirm choices', 'A choice goes through as soon as you’ve clicked as many as you can, like one target or two cards to discard. Off: press Done each time. A choice of any number still waits for Done until all are picked.', sw('autoConfirm', s.autoConfirm))}
-      ${row('Auto-order triggers', 'Put triggers that happen together on the stack for you. Off: you choose which happens first.', sw('autoOrder', s.autoOrder))}
-      ${row('Always ask about “you may”', 'When a card says you may do something, like draw a card, it just happens for you. On: you’re asked yes or no first.', sw('askMay', s.askMay))}
-      ${row('Phase stops', 'Steps where nobody stops pass by themselves. Click steps on the phase ladder, on the left of the table: on your turn they mark where the game waits for you (your main phases always do); on other turns, where you get a window to respond (only when you have something to cast). Default: their end step. Full control (F) stops everywhere. Kept on your account, so every game starts with them.', `<span class="tag">In game</span>`)}
-      <p class="muted small" style="margin-top:12px">Settings are kept in this browser only and never change the rules for anyone else.</p></div>`;
+      ${row('Auto-pay mana', 'Taps the right lands when you cast something.', sw('autoPay', s.autoPay))}
+      ${row('Auto-confirm choices', 'A choice goes through once you’ve picked enough. Turn off to press Done each time.', sw('autoConfirm', s.autoConfirm))}
+      ${row('Auto-order triggers', 'Sorts abilities that happen together. Turn off to choose the order.', sw('autoOrder', s.autoOrder))}
+      ${row('Ask about “you may”', 'Cards that say “you may” ask first. Otherwise it just happens.', sw('askMay', s.askMay))}
+      ${row('Where the game stops for you', 'Click a step on the phase list at the table: on your turn it waits for you there, on other turns you get to answer there. Full control stops everywhere.', `<span class="set-key">Full control <kbd>${esc(keyLabel(s.keybinds.fullControl))}</kbd></span>`)}</div>`;
     case 'display': return `<div class="set-group">
-      ${row('Card size', 'Scales cards on the table and in the deckbuilder, from 80% to 130%.', range('cardScale', s.cardScale, 80, 130, 5, '%', 'Card size'))}
-      <figure class="scale-sample"><div id="scaleSample"></div><figcaption>In your hand · on the battlefield</figcaption></figure>
-      ${row('Text size', 'Scales the writing on the table (names, life, buttons, the log, dialogs), from 90% to 150%. Raise it if the table reads small on a laptop.', range('textScale', s.textScale, 90, 150, 10, '%', 'Text size'))}
-      ${row('Maximise the active player', 'In games with three or more players, whoever is taking their turn gets the big board. On your turn it goes back to what you picked (by default no one maximised).', sw('followActive', s.followActive))}
-      ${row('Colour-blind mode', 'Frames get a letter badge (W, U, B, R, G), and tapped cards get a pattern as well as the turn.', sw('colourBlind', s.colourBlind))}</div>`;
+      ${row('Card size', 'On the table and in the deck builder.', range('cardScale', s.cardScale, 80, 130, 5, '%', 'Card size'))}
+      <figure class="scale-sample"><div id="scaleSample"></div><figcaption>In your hand, and on the battlefield</figcaption></figure>
+      ${row('Text size', 'Names, life, buttons and the log at the table. Raise it if they read small on your screen.', range('textScale', s.textScale, 90, 150, 10, '%', 'Text size'))}
+      ${row('Follow the active player', 'With three or more players, whoever’s turn it is gets the big board. Yours puts back what you picked.', sw('followActive', s.followActive))}
+      ${row('Colour-blind mode', 'Frames get a letter (W, U, B, R, G), and tapped cards a pattern as well as the turn.', sw('colourBlind', s.colourBlind))}</div>`;
     case 'motion': return `<div class="set-group">
       ${row('Animation speed', 'How quickly cards move, flip and slide.', seg('animation', s.animation, [['off', 'Off'], ['fast', 'Fast'], ['normal', 'Normal']]))}
-      ${row('Reduce motion', `No tilts, slides or screen shake. Your system currently ${systemReduced.matches ? 'asks for reduced motion' : 'allows motion'}.`, seg('reduceMotion', s.reduceMotion === null ? 'system' : s.reduceMotion ? 'on' : 'off', [['system', 'System'], ['on', 'On'], ['off', 'Off']]))}</div>`;
+      ${row('Reduce motion', `No tilts, slides or screen shake. Your system ${systemReduced.matches ? 'asks for less motion' : 'allows motion'}.`, seg('reduceMotion', s.reduceMotion === null ? 'system' : s.reduceMotion ? 'on' : 'off', [['system', 'System'], ['on', 'On'], ['off', 'Off']]))}</div>`;
     case 'sound': return `<div class="set-group">
       ${row('Sound', 'All game sound on or off.', sw('sound.muted', !s.sound.muted).replace('data-set="sound.muted"', 'data-set="sound.muted" data-invert'))}
-      ${row('Master volume', '', range('sound.master', s.sound.master, 0, 100, 5, '%', 'Master volume'))}
-      ${row('Effects', 'Cards, combat, life changes.', `<button class="btn sm ghost" data-test-sound="cast">${icon('play')} Test</button>${range('sound.effects', s.sound.effects, 0, 100, 5, '%', 'Effects volume')}`)}
-      ${row('Alerts', 'Your turn, and anything that needs you.', `<button class="btn sm ghost" data-test-sound="turn">${icon('play')} Test</button>${range('sound.alerts', s.sound.alerts, 0, 100, 5, '%', 'Alerts volume')}`)}
-      ${row('Response chime', 'A short, distinct chime when a response window opens and you have a legal response.', `<button class="btn sm ghost" data-test-sound="respond">${icon('play')} Test</button>${sw('sound.chime', s.sound.chime)}`)}</div>`;
-    case 'keys': return `<div class="set-group"><div class="keys">
-      ${KEY_ACTIONS.map((a) => `<div class="key-row"><span>${esc(a.label)}</span><button class="key-btn" data-bind="${a.id}" title="Click, then press a key">${esc(keyLabel(s.keybinds[a.id]))}</button><button class="icon-btn" data-unbind="${a.id}" title="Back to ${esc(keyLabel(a.def))}" aria-label="Reset">${icon('refresh')}</button></div>`).join('')}
-      </div></div>`;
+      ${row('Volume', 'Everything together.', range('sound.master', s.sound.master, 0, 100, 5, '%', 'Volume'))}
+      ${row('Effects', 'Cards, combat, life changes.', `${testBtn('cast', 'an effect')}${range('sound.effects', s.sound.effects, 0, 100, 5, '%', 'Effects volume')}`)}
+      ${row('Alerts', 'Your turn, and anything that needs you.', `${testBtn('turn', 'an alert')}${range('sound.alerts', s.sound.alerts, 0, 100, 5, '%', 'Alerts volume')}`)}
+      ${row('Response chime', 'A short chime when you have something to answer with.', `${testBtn('respond', 'the chime')}${sw('sound.chime', s.sound.chime)}`)}</div>`;
+    case 'keys': return `<p class="set-lead">Click a key, then press the one you want.</p><div class="keys">
+      ${KEY_ACTIONS.map((a) => `<div class="key-row"><span${a.hint ? ` title="${esc(a.hint)}"` : ''}>${esc(a.label)}</span>${s.keybinds[a.id] !== a.def ? `<button class="icon-btn" data-unbind="${a.id}" title="Back to ${esc(keyLabel(a.def))}" aria-label="Put ${esc(a.label)} back to ${esc(keyLabel(a.def))}">${icon('refresh')}</button>` : ''}<button class="key-btn" data-bind="${a.id}" title="Click, then press a key">${esc(keyLabel(s.keybinds[a.id]))}</button></div>`).join('')}
+      <div class="key-row"><span>Search the rules</span><kbd class="key-btn fixed">${/Mac|iP/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd></div></div>`;
     case 'playmat': return '<div class="set-group" data-playmats><p class="muted">One moment…</p></div>';
     case 'account': return '<div class="set-group" data-account><p class="muted">One moment…</p></div>';
     case 'moderation': return '<div class="set-group" data-moderation></div>';
@@ -250,28 +259,22 @@ async function accountPane(box) {
   const [social, inv] = await Promise.all(['/api/friends', '/api/invites'].map((u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   if (!box.isConnected) return;
   const field = (id, label, auto, min = '') => `<label class="field"><span>${label}</span><input class="input" id="${id}" type="password" autocomplete="${auto}" required maxlength="200" ${min}></label>`;
+  // a row whose button opens a small form under it
+  const opens = (id, title, text, label, cls, inner, shown = false) => `${row(title, text, `<button type="button" class="btn ${cls}" data-opens="${id}" aria-expanded="${shown}"${shown ? ' hidden' : ''}>${label}</button>`)}<form class="acct-form" id="${id}"${shown ? '' : ' hidden'}>${inner}</form>`;
+  const go = (label, cls = '') => `<div class="acct-go"><button class="btn ${cls}" type="submit">${label}</button><span class="acct-msg" role="status"></span></div>`;
   box.innerHTML = `
     ${me.tempPassword ? '<p class="acct-note">The host gave you a temporary password. Choose your own now.</p>' : ''}
-    <h3>Friends</h3>
-    ${row('Friends see my private tables', 'The private tables you host show up on your friends’ lists, and they can join or watch without an invite. Off: only the friends you invite.', `<label class="switch"><input type="checkbox" id="showPrivate" ${social?.showPrivate ? 'checked' : ''}><span class="track"></span></label>`)}
-    ${social?.blocked.length ? row('Blocked players', social.blocked.map((p) => `<button type="button" class="btn ghost sm" data-unblock="${esc(p.id)}">Unblock ${esc(p.name)}</button>`).join(' '), '') : ''}
-    ${inv?.signup === 'invite' ? `<h3>Invite codes</h3><p class="muted small">Someone new needs one to make an account.${inv.left === null ? '' : ` You can make ${inv.left} more.`}</p>
-      ${inv.codes.map((c) => row(`<code class="acct-temp">${esc(c.code)}</code>`, c.used ? `Used${c.usedBy ? ` by ${esc(c.usedBy)}` : ''}` : 'Not used yet', c.used ? '' : `<button type="button" class="btn ghost sm" data-copy-code="${esc(c.code)}">Copy link</button>`)).join('')}
-      ${inv.left === 0 ? '' : '<button type="button" class="btn sm" id="newInvite">Make an invite code</button>'}` : ''}
-    <h3>Change password</h3>
-    <form class="acct-form" id="pwForm"><input type="text" autocomplete="username" value="${esc(me.player.id)}" hidden>
+    ${row('Friends see my private tables', 'They can join or watch without an invite.', `<label class="switch"><input type="checkbox" id="showPrivate" ${social?.showPrivate ? 'checked' : ''} aria-label="Friends see my private tables"><span class="track"></span></label>`)}
+    ${opens('pwForm', 'Password', 'Changing it logs you out everywhere else.', 'Change', '', `<input type="text" autocomplete="username" value="${esc(me.player.id)}" hidden>
       ${field('pwNow', me.tempPassword ? 'Temporary password' : 'Current password', 'current-password')}
       ${field('pwNew', 'New password', 'new-password', 'minlength="6"')}
-      ${field('pwAgain', 'New password again', 'new-password')}
-      <div class="acct-go"><button class="btn primary sm" type="submit">Change password</button><span class="acct-msg" role="status"></span></div>
-      <p class="muted small">Signs ${esc(me.player.name)} out in every other tab and browser.</p>
-    </form>
-    <h3>Recovery code</h3>
-    <p class="muted small">If you forget your password, this code sets a new one from the login page. It works once.${me.hasRecovery ? ' You have one; making another replaces it.' : ''}</p>
-    <form class="acct-form" id="recoveryForm">${field('pwRec', 'Current password', 'current-password')}<div class="acct-go"><button class="btn sm" type="submit">Make a recovery code</button><span class="acct-msg" role="status"></span></div></form>
-    ${me.host ? '' : `<h3>Delete account</h3>
-    <p class="muted small">Your decks, custom sets, collection, stats and friends go for good, and your username can’t be used again. Finished games stay in the other players’ history under your name.</p>
-    <form class="acct-form" id="deleteForm">${field('pwDel', 'Current password', 'current-password')}<div class="acct-go"><button class="btn sm danger" type="submit">Delete my account</button><span class="acct-msg" role="status"></span></div></form>`}`;
+      ${field('pwAgain', 'New password again', 'new-password')}${go('Change password')}`, me.tempPassword)}
+    ${opens('recoveryForm', 'Recovery code', `Sets a new password if you forget yours. ${me.hasRecovery ? 'You have one; making another replaces it.' : 'You don’t have one yet.'}`, me.hasRecovery ? 'Make another' : 'Make one', me.hasRecovery ? '' : 'primary', `${field('pwRec', 'Your password', 'current-password')}${go('Make a code')}`)}
+    ${inv?.signup === 'invite' ? `${row('Invite codes', `Someone new needs one to make an account.${inv.left === null ? '' : ` You can make ${inv.left} more.`}`, inv.left === 0 ? '' : '<button type="button" class="btn" id="newInvite">Make a code</button>')}
+      ${inv.codes.length ? `<div class="acct-codes">${inv.codes.map((c) => `<div><code class="acct-temp">${esc(c.code)}</code><span>${c.used ? `Used${c.usedBy ? ` by ${esc(c.usedBy)}` : ''}` : 'Not used yet'}</span>${c.used ? '' : `<button type="button" class="link-btn" data-copy-code="${esc(c.code)}">Copy link</button>`}</div>`).join('')}</div>` : ''}` : ''}
+    ${row('Blocked players', social?.blocked.length ? 'They can’t join your tables or ask to be friends.' : 'Nobody.', social?.blocked.map((p) => `<button type="button" class="btn" data-unblock="${esc(p.id)}">Unblock ${esc(p.name)}</button>`).join(' '))}
+    ${me.host ? '' : opens('deleteForm', 'Delete my account', 'Your decks, sets and stats go too. This can’t be undone. Your name stays on games others finished with you, and nobody can use it again.', 'Delete', 'danger', `${field('pwDel', 'Your password', 'current-password')}${go('Delete my account', 'danger')}`)}`;
+  for (const b of box.querySelectorAll('[data-opens]')) b.onclick = () => { const f = box.querySelector(`#${b.dataset.opens}`); f.hidden = false; b.hidden = true; f.querySelector('input:not([hidden])').focus(); };
   const social1 = (body) => post('/api/friends', body);
   box.querySelector('#showPrivate').onchange = async (e) => { try { await social1({ showPrivate: e.target.checked }); } catch (err) { e.target.checked = !e.target.checked; window.toast?.(err.message, 'error'); } };
   for (const b of box.querySelectorAll('[data-unblock]')) b.onclick = async () => { try { await social1({ unblock: b.dataset.unblock }); b.remove(); } catch (err) { b.textContent = err.message; } };
@@ -286,7 +289,7 @@ async function accountPane(box) {
   };
   if (del) del.onsubmit = async (e) => {
     e.preventDefault();
-    const say = del.querySelector('.acct-msg'), b = del.querySelector('button');
+    const say = del.querySelector('.acct-msg'), b = del.querySelector('[type=submit]');
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Sure? This can’t be undone'; return; }
     try { await post('/api/me/delete', { password: del.querySelector('input').value }); await fetch('/api/logout', { method: 'POST' }).catch(() => {}); window.Session?.set(null); location.replace('/login.html'); } catch (err) { say.textContent = err.message; delete b.dataset.sure; b.textContent = 'Delete my account'; }
   };
@@ -310,22 +313,24 @@ export const setHost = (on) => { host = !!on; };
 export function openSettings({ tab = 'gameplay' } = {}) {
   if (open?.el.open) return open; // one being closed is on its way out: a new one opens
   const dlg = dialog({
-    title: 'Settings', cls: 'wide settings-dlg',
-    body: `<div class="settings"><nav role="tablist" aria-label="Settings sections" aria-orientation="vertical">${TABS.filter((t) => !t.host || host).map((t) => `<button type="button" role="tab" id="setTab-${t.id}" aria-controls="setPane" data-tab="${t.id}">${icon(t.icon)}${t.label}</button>`).join('')}</nav><div class="settings-pane" id="setPane" role="tabpanel"></div></div>`,
-    foot: `<button class="btn ghost" data-reset>Reset to defaults</button><span class="spacer"></span><button class="btn primary" data-close>Done</button>`,
+label: 'Settings', cls: 'settings-dlg',
+    body: `<nav class="set-nav"><h1>Settings</h1><div role="tablist" aria-label="Settings sections" aria-orientation="vertical">${TABS.filter((t) => !t.host || host).map((t) => `<button type="button" role="tab" id="setTab-${t.id}" aria-controls="setPane" data-tab="${t.id}">${icon(t.icon)}<span>${t.label}</span></button>`).join('')}</div></nav>
+      <div class="set-main"><div class="set-head"><h2></h2><button class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
+        <div class="settings-pane" id="setPane" role="tabpanel"></div>
+        <div class="set-foot"><span>Saved as you go, in this browser only.</span><button class="btn ghost" data-reset>Reset to defaults</button></div></div>`,
   });
   const el = dlg.el;
-  el.querySelector('.dlg-body').style.padding = '6px 0 0';
   let current = tab, capturing = null;
   const paneEl = el.querySelector('#setPane');
   function show(t) {
     current = t;
     for (const b of el.querySelectorAll('[data-tab]')) { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
     paneEl.setAttribute('aria-labelledby', `setTab-${t}`);
+    el.querySelector('.set-head h2').textContent = TABS.find((x) => x.id === t).label;
     paneEl.innerHTML = pane(t);
     for (const r of paneEl.querySelectorAll('input[type=range]')) fill(r);
     if (t === 'display') sample();
-    el.querySelector('[data-reset]').classList.toggle('hidden', t === 'account' || t === 'playmat' || t === 'moderation'); // it is the settings that go back, never the account
+    el.querySelector('.set-foot').classList.toggle('hidden', t === 'account' || t === 'playmat' || t === 'moderation'); // it is the settings that go back, never the account
     if (t === 'account') accountPane(paneEl.querySelector('[data-account]'));
     if (t === 'moderation') { const box = paneEl.querySelector('[data-moderation]'); import('./moderation.js').then((m) => m.moderationPane(box), () => { box.innerHTML = '<p class="muted">Can’t reach the server.</p>'; }); }
     if (t === 'playmat') { const box = paneEl.querySelector('[data-playmats]'); import('./playmat-picker.js').then((m) => m.playmatPane(box), () => { box.innerHTML = '<p class="muted">Can’t reach the server.</p>'; }); }
@@ -361,7 +366,7 @@ export function openSettings({ tab = 'gameplay' } = {}) {
       return show(current);
     }
     const b = e.target.closest('[data-bind]');
-    if (b) { capturing?.classList.remove('capturing'); capturing = b; b.classList.add('capturing'); b.textContent = 'Press a key…'; return; }
+    if (b) { capturing?.classList.remove('capturing'); capturing = b; b.classList.add('capturing'); b.textContent = 'Press a key'; return; }
     const u = e.target.closest('[data-unbind]');
     if (u) { const a = KEY_ACTIONS.find((x) => x.id === u.dataset.unbind); setSetting(`keybinds.${a.id}`, a.def); return show(current); }
     const ts = e.target.closest('[data-test-sound]');

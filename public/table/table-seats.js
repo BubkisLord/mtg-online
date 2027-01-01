@@ -3,6 +3,7 @@
 import { EMBLEM_ICON, shortSource } from './table.js';
 import { renderCard } from '../card-frame.js';
 import { backOf } from '../sleeves.js';
+import { damageAhead, spellDamage } from './say.js';
 import { h, esc, cardOf, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, COLORS, COLOR_NAME, plural } from './util.js';
 
 export function installSeats(tp, { ctx, openCardMenu }) {
@@ -42,22 +43,24 @@ export function installSeats(tp, { ctx, openCardMenu }) {
     const name = h('div.tb-pname');
     const life = h('div.tb-life', { dataset: { pid } },
       h('button.tb-lifebtn.minus', { type: 'button', dataset: { act: 'life', pid, d: '-1' }, 'aria-label': 'Lose 1 life', text: '−' }),
-      h('span.tb-life-n'),
+      h('span.tb-life-n'), h('span.tb-life-next'),
       h('button.tb-lifebtn.plus', { type: 'button', dataset: { act: 'life', pid, d: '1' }, 'aria-label': 'Gain 1 life', text: '+' }),
       h('span.tb-life-delta'));
     const chips = h('div.tb-chips');
     const info = h('div.tb-pinfo', {}, name, chips);
     plate.append(portrait, life, info);
-    const parts = { plate, portrait, name, life, chips };
+    const parts = { plate, portrait, name, life, chips, badge: h('b.tb-dmgbadge', { hidden: true }) };
     if (!mine) {
       parts.handbacks = h('div.tb-handbacks', { dataset: { pile: 'hand', pid }, title: 'Cards in hand' });
       parts.minipiles = h('div.tb-minipiles');
       for (const z of ['library', 'graveyard', 'exile', 'command']) parts.minipiles.append(makePile(pid, z, true));
       plate.append(parts.handbacks, parts.minipiles);
+      parts.foot = h('div.tb-seatfoot', {}, h('div.tb-cmdrow')); // with several opponents: their commander, and their piles beside it
     } else {
       parts.mana = h('div.tb-mana');
       plate.append(parts.mana);
     }
+    plate.append(parts.badge);
     return parts;
   }
   const PILE_LABEL = { library: 'Library', graveyard: 'Graveyard', exile: 'Exile', command: 'Command' };
@@ -65,7 +68,7 @@ export function installSeats(tp, { ctx, openCardMenu }) {
   function makePile(pid, zone, mini) {
     const p = h(`div.tb-pile${mini ? '.mini' : ''}`, { dataset: { pile: zone, pid, drop: zone, owner: pid } },
       h('div.tb-pile-card', {}, h('span.tb-pile-glyph', { html: PILE_ICON[zone] }), h('div.tb-pile-top'), h('span.tb-pile-n')),
-      mini ? null : h('div.tb-pile-cap', { text: { graveyard: 'Grave', command: 'Cmdr' }[zone] || PILE_LABEL[zone] }));
+      mini ? null : h('div.tb-pile-cap', { text: PILE_LABEL[zone] }));
     p.dataset.act = 'pile';
     p.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -114,8 +117,8 @@ export function installSeats(tp, { ctx, openCardMenu }) {
     if (zone === 'command' && pl?.commanderTax) {
       const here = uids.map((u) => ctx.state.objects[u]).filter((o) => o?.isCommander);
       const by = here.map((o) => [cardName(cardOf(ctx.state, o)), 2 * (pl.commanderTax[o.commanderId] || 0)]);
-      if (by.some(([, n]) => n)) { taxes = by.map(([, n]) => `+${n}`).join(' / '); tax = ` · tax: ${by.map(([nm, n]) => `${nm} +${n}`).join(', ')}`; }
-    } else if (zone === 'command' && pl?.commanderCasts) { taxes = `+${pl.commanderCasts * 2}`; tax = ` · tax ${taxes}`; }
+      if (by.some(([, n]) => n)) { taxes = by.map(([, n]) => `+${n}`).join(' / '); tax = `, tax: ${by.map(([nm, n]) => `${nm} +${n}`).join(', ')}`; }
+    } else if (zone === 'command' && pl?.commanderCasts) { taxes = `+${pl.commanderCasts * 2}`; tax = `, tax ${taxes}`; }
     const whose = pid === ctx.me ? '' : `${ctx.state.players.find((x) => x.id === pid)?.name || 'Their'}’s `;
     p.title = `${whose}${whose ? PILE_LABEL[zone].toLowerCase() : PILE_LABEL[zone]}: ${plural(n, 'card')}${tax}${pid === ctx.me ? (zone === 'library' ? ' · click for draw, mill, scry…' : ' · click to open, drag the top card out') : zone === 'library' ? '' : ' · click to open; right-click a card to play it if a card lets you'}`;
     p.classList.toggle('taxed', !!tax);
@@ -150,7 +153,7 @@ export function installSeats(tp, { ctx, openCardMenu }) {
   }
   function updatePlate(parts, p) {
     const { state } = ctx;
-    const active = state.turn?.active === p.id;
+    const active = state.turn?.active === p.id, mineP = p.id === selfId();
     parts.plate.style.setProperty('--seat', playerColour(state, p.id));
     parts.plate.classList.toggle('active', active && state.phase === 'playing');
     parts.plate.classList.toggle('out', !!(p.lost || p.conceded));
@@ -173,7 +176,7 @@ export function installSeats(tp, { ctx, openCardMenu }) {
     d.classList.toggle('neg', (pend?.delta || 0) < 0);
     // chips: poison, counters, commander damage
     let ch = '';
-    if (p.poison) ch += `<span class="tb-chip poison" title="Poison counters" data-act="poison" data-pid="${esc(p.id)}">${ICON.poison}${p.poison}</span>`;
+    if (p.poison) ch += `<span class="tb-chip poison" title="Poison counters: ten and they lose" data-act="poison" data-pid="${esc(p.id)}">${p.poison} poison</span>`;
     if (state.monarch === p.id) ch += '<span class="tb-chip monarch" title="The monarch: draws a card at the beginning of their end step. Deal combat damage to them to take it.">Monarch</span>';
     if (state.initiative === p.id) ch += '<span class="tb-chip dungeon" title="The initiative: ventures into Undercity as their upkeep begins. Deal combat damage to them to take it.">Initiative</span>';
     if (p.dungeon) { const r = p.dungeon.rooms[p.dungeon.room]; ch += `<span class="tb-chip dungeon" title="${esc(`${p.dungeon.name}, room ${p.dungeon.room + 1} of ${p.dungeon.rooms.length}: ${r?.name} — ${r?.text}${r?.leads?.length ? ` Next: ${r.leads.map((j) => p.dungeon.rooms[j]?.name).join(' or ')}.` : ' The last room: the dungeon is completed once its ability resolves.'}`)}">Dungeon ${p.dungeon.room + 1}/${p.dungeon.rooms.length}</span>`; }
@@ -187,24 +190,82 @@ export function installSeats(tp, { ctx, openCardMenu }) {
     if (isCommander()) {
       for (const src of commanderSources(p.id)) {
         const n = p.commanderDamage?.[src.uid] || 0;
-        if (!n && p.id !== selfId()) continue; // opponents' plates: only damage they have actually taken
+        if (!n || (mineP && state.players.length > 2)) continue; // what was done to you stands on each opponent's own panel; the player menu changes any of it
         ch += `<button type="button" class="tb-chip cmd${n >= 15 ? ' hot' : ''}" style="--src:${src.colour}" data-act="cmd" data-pid="${esc(p.id)}" data-from="${esc(src.uid)}" title="Commander damage from ${esc(src.name)} (click +1, right-click −1)">${ICON.sword}<b>${n}</b></button>`;
       }
+    }
+    if (!mineP && state.players.length > 2) { // room for one quiet line: what their commander has done to you, else their deck
+      const dealt = ctx.me ? Math.max(0, ...Object.entries(state.players.find((x) => x.id === ctx.me)?.commanderDamage || {}).filter(([k]) => k.startsWith(`cmd-${p.id}-`)).map(([, n]) => n)) : 0;
+      if (dealt) ch = `<span class="tb-sub dealt">Dealt you ${dealt} of 21</span>${ch}`; else if (!ch && p.deckName) ch = `<span class="tb-sub">${esc(p.deckName)}</span>`;
     }
     if (parts.chips._h !== ch) { parts.chips.innerHTML = ch; parts.chips._h = ch; }
     if (parts.handbacks) {
       const n = p.counts?.hand ?? 0;
-      const hb = `${Array.from({ length: Math.min(n, 9) }, (_, i) => `<i style="--i:${i - (Math.min(n, 9) - 1) / 2}"></i>`).join('')}<b>${n}</b>`;
+      const hb = `<span class="tb-hbfan">${Array.from({ length: Math.min(n, 5) }, (_, i) => `<i style="--i:${i - (Math.min(n, 5) - 1) / 2}"></i>`).join('')}</span><b>${n}</b><span class="tb-hbw">${n === 1 ? 'card' : 'cards'}</span>`;
       if (parts.handbacks._h !== hb) { parts.handbacks.innerHTML = hb; parts.handbacks._h = hb; }
       const { a, b, m } = backOf(p.sleeve);
       parts.handbacks.style.cssText = `--sl-hi: #${a}; --sl-lo: #${b}; --sl-metal: #${m}`;
       parts.handbacks.title = `${plural(n, 'card')} in hand`;
     }
+    if (parts.foot) drawCommander(parts, p);
     if (parts.minipiles) for (const pile of parts.minipiles.children) updatePile(pile, p.id, pile.dataset.pile);
     if (parts.mana) {
       const pool = p.manaPool || {};
       const mh = COLORS.map((c) => `<button type="button" class="tb-mana-pip${pool[c] ? ' on' : ''}" data-act="mana" data-c="${c}" title="${COLOR_NAME[c]} mana: ${pool[c] || 0} (click +1, right-click −1)">${manaPipHTML(c)}<b>${pool[c] || 0}</b></button>`).join('');
       if (parts.mana._h !== mh) { parts.mana.innerHTML = mh; parts.mana._h = mh; }
+    }
+  }
+  // With several opponents, the last line of each panel: their commander, where it is, and what it would cost them now.
+  function drawCommander(parts, p) {
+    const st = ctx.state, row = parts.foot.firstChild, many = ctx.state.players.length > 2;
+    const mine = many && isCommander() ? Object.values(st.objects).filter((o) => o.isCommander && o.owner === p.id) : [];
+    const say = mine.map((o) => {
+      const on = st.zones.battlefield.includes(o.uid), c = cardOf(st, o);
+      const more = 2 * (p.commanderTax?.[o.commanderId] || 0);
+      const at = o.attacking && on ? `Attacking ${o.attacking === ctx.me ? 'you' : st.players.find((x) => x.id === o.attacking)?.name || ''}` : on ? 'In play' : st.zones.stack.includes(o.uid) ? 'Being cast' : more ? `Costs ${more} more` : 'Ready to cast';
+      return { o, c, name: c ? cardName(c, 0) : 'Commander', at };
+    });
+    const key = say.map((x) => `${x.o.uid}|${x.at}`).join(';');
+    if (row._key === key) return;
+    row._key = key;
+    row.replaceChildren(...say.slice(0, 2).map((x) => {
+      const pic = x.c ? renderCard(x.c, { size: 'stack' }) : null;
+      pic?.style.setProperty('--w', 'var(--cmdw)');
+      const b = h('button.tb-cmdr', { type: 'button', title: `${x.name}: ${x.at.toLowerCase()}` }, pic, h('span', {}, h('b', { text: x.name }), h('span', { text: x.at })));
+      b.addEventListener('click', () => openCardMenu(x.o.uid, b));
+      b.addEventListener('contextmenu', (e) => { e.preventDefault(); openCardMenu(x.o.uid, b); });
+      return b;
+    }));
+  }
+  // my commander, over my plate while it waits in the command zone
+  function sayCommander(pile, p) {
+    const st = ctx.state, here = pileUids(p.id, 'command').map((u) => st.objects[u]).filter((o) => o?.isCommander);
+    pile.parentNode.hidden = !here.length || !isCommander();
+    if (pile.parentNode.hidden) return;
+    const o = here[0], can = st.mana?.castable?.[o.uid]?.some((f) => f.ok && f.now !== false);
+    const more = here.map((x) => 2 * (p.commanderTax?.[x.commanderId] || 0));
+    pile.classList.toggle('ready', !!can);
+    const html = `<b>${here.length > 1 ? 'Your commanders' : 'Your commander'}</b><span>${can ? 'Ready to cast' : more.some(Boolean) ? `Costs ${more.filter(Boolean).join(' / ')} more` : 'In the command zone'}</span>`;
+    const cap = pile.querySelector('.tb-pile-cap');
+    if (cap._h !== html) { cap._h = html; cap.innerHTML = html; }
+  }
+  // the panel that stands for a player: their plate, or with several opponents the whole of their side
+  const panelOf = (pid) => { const s = tp.seatEls.get(pid); return pid === selfId() ? ctx.myParts?.plate : s && ctx.root.classList.contains('ffa') ? s.seat : s?.parts.plate; };
+  // What is about to happen to each player's life: an attack going at them lights their panel red with the damage on its
+  // corner; a spell aimed at them shows what it would leave ("18 → 15").
+  function showAhead() {
+    const st = ctx.state, hurt = damageAhead(st), top = st.phase === 'playing' ? st.objects[st.zones.stack.at(-1)] : null, spell = top && spellDamage(st, top);
+    for (const p of st.players) {
+      const parts = p.id === selfId() ? ctx.myParts : tp.seatEls.get(p.id)?.parts;
+      if (!parts) continue;
+      const n = hurt.get(p.id) || 0, at = st.phase === 'playing' && st.combat && !st.combat.damage && st.zones.battlefield.some((u) => st.objects[u]?.attacking === p.id && !st.objects[u].attackPerm);
+      panelOf(p.id)?.classList.toggle('attacked', !!at);
+      if (panelOf(p.id) !== parts.plate) parts.plate.classList.remove('attacked');
+      parts.badge.hidden = !n;
+      if (n) parts.badge.textContent = `−${n}`;
+      const next = parts.life.querySelector('.tb-life-next'), to = spell?.pid === p.id ? p.life - spell.n : null;
+      const html = to == null ? '' : `${ICON.arrow}<b>${to}</b>`;
+      if (next._h !== html) { next._h = html; next.innerHTML = html; }
     }
   }
   // commander damage is keyed by the stable commanderId ('cmd-<pid>-<n>'), not the uid
@@ -224,5 +285,5 @@ export function installSeats(tp, { ctx, openCardMenu }) {
     return [...out.values()];
   }
 
-  Object.assign(tp, { tapHand, setHandHover, setPileHover, selfId, opponents, isCommander, buildPlate, makePile, updatePile, openEmblem, updatePlate });
+  Object.assign(tp, { tapHand, setHandHover, setPileHover, selfId, opponents, isCommander, buildPlate, makePile, updatePile, openEmblem, updatePlate, panelOf, showAhead, sayCommander });
 }

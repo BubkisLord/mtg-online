@@ -90,7 +90,7 @@ export const TUTORIALS = [
           'Stuck on a word? Press `Ctrl+K` (`Cmd+K` on a Mac) and search for it.',
           'Next, read [[tutorial:app|Using the table]] for the buttons and shortcuts.',
           'Playing with three or four? See [[tutorial:ffa|Free-for-all]] or [[tutorial:commander|Commander]].',
-          'Want to try it? Start the **Tutorial** from the main screen: a whole game against a bot, one step at a time.',
+          'Want to try it? Start the **Tutorial** under Learn: a whole game against a bot, one step at a time.',
         ] },
       ] },
     ] },
@@ -101,10 +101,10 @@ export const TUTORIALS = [
     pages: [
       { title: 'Around the table', body: [
         { list: [
-          '**Bottom**: your hand. Hover to lift a card; your life, poison and mana pool sit on your plate beside it.',
+          '**Bottom**: your hand. Hover to lift a card; your life and the mana you have sit on your panel beside it.',
           '**Middle**: the battlefield. Yours is below, opponents\' above.',
-          '**Left**: the phase ladder: whose turn it is, which step, and your stops.',
-          '**Right**: the stack with its response timer, your library and graveyard, and the main action button. The speech bubble at the top opens the log and chat.',
+          '**Left**: whose turn it is, the phases, and your stops.',
+          '**Right**: what just happened, or the spell waiting to resolve, then your library, graveyard and exile, and the buttons for your turn. The speech bubble at the top opens the whole log and the chat.',
         ] },
         'Free-for-all games give each opponent a strip at the top. Click an empty part of a strip to zoom in, `Esc` to zoom back out.',
       ] },
@@ -120,31 +120,31 @@ export const TUTORIALS = [
       ] },
       { title: 'Reading cards', body: [
         'Hover a card on the battlefield for a quick look. **Right-click** it to pin a large preview.',
-        'Underlined words in a preview are keywords: click one and its explanation opens beside the card. Keep clicking to chain as far as you like; `Esc` closes the newest panel.',
+        'Underlined words in a preview are keywords: click one and its explanation opens beside the card. Click more, there or in an explanation, and they stack up; each has a cross, and `Esc` closes the newest.',
         'Under each preview the table says whether the card **runs by itself**, **partly**, or **by hand**.',
-        'And press `Ctrl+K` (`Cmd+K` on a Mac) or the book button at the top right to search the whole rules wiki.',
+        'And press `Ctrl+K` (`Cmd+K` on a Mac) or the book button at the top right of the table to search the whole rules wiki.',
       ] },
       { title: 'Moving the turn along', body: [
-        'The big button at the bottom right does the next thing: Keep, To combat, Declare attackers, Next step, End turn. `Space` presses it.',
+        'The gold button at the bottom right does the next thing: To combat, Attack, Block, Deal damage, End turn. `Space` presses it. **End turn** has its own button above it.',
         'The table skips any step where nobody has anything to do. It stops in your main phases, in combat, when someone can respond, and at your **stops**.',
-        'Click a step on the left ladder to add or remove a stop. `F` turns on **full control**, which stops at every step. Handy when you\'re holding a trick.',
+        'Click a phase on the left to open its steps, and a step to add or remove a stop. `F` turns on **full control**, which stops at every step. Handy when you\'re holding a trick.',
         { keys: [['Space', 'Next step'], ['E', 'End turn'], ['F', 'Full control']] },
       ] },
       { title: 'Attacking and blocking', body: [
         { steps: [
           'Press **To combat**.',
           'Click each creature you want to attack with. With several opponents, pick who each one attacks. "All attack" sends everyone at once.',
-          'Press **Declare attackers**.',
-          'Defending? Click one of your creatures, then the attacker it blocks. Then confirm.',
+          'Press **Attack**. The button says how much damage is on its way.',
+          'Defending? Click one of your creatures, then the attacker it blocks. Then press **Block**.',
           'Damage is worked out and shown for you. If a card changes it, **Adjust damage** lets anyone fix the numbers before combat ends.',
         ] },
       ] },
       { title: 'Responding in time', body: [
-        'When an opponent casts a spell, a timer bar runs in the stack panel (a few seconds; the host chooses). Everyone gets it, so it doesn\'t give away who has a response.',
+        'When an opponent casts a spell, a bar appears over your hand, with a ring counting down a few seconds (the host chooses how many). Everyone gets it, so it doesn\'t give away who has a response.',
         { list: [
-          '**Pass**: you\'re done. When everyone passes, the spell resolves at once.',
+          '**Pass** (`Space`): you\'re done. When everyone passes, the spell resolves at once.',
           '**Hold** (`R`): stop the clock for up to 30 seconds to read and think.',
-          '**Counter**: shows up when you have a counterspell you can pay for. One click targets the spell and pays.',
+          '**Counter it** (`C`): shows up when you have a counterspell you can pay for. One click targets the spell and pays.',
           'Or just cast an instant: it goes on top of the stack and resolves first.',
         ] },
       ] },
@@ -160,12 +160,11 @@ export const TUTORIALS = [
       ] },
       { title: 'Decks and games', body: [
         { list: [
-          '**Deck library** (in the tavern\'s Workshop): every deck here, with how much of it is automated.',
+          '**Decks**: yours, ones ready to play, your friends\', and every official deck to import in one click. A deck\'s page says how much of it runs by itself.',
           '**Deckbuilder**: search every card, paste a list, check legality.',
-          '**Official decks**: import a preconstructed deck in one click.',
-          '**Create game**: share the code, pick a mode and deck, click Ready. The host can add bots to empty seats.',
+          '**Create a table**: share the code, pick a mode and a deck, press **I\'m ready**. The host can add bots to empty seats.',
         ] },
-        'Settings (the gear) has card size, animation speed, sound, auto-pay and keybinds. Press `?` in a game for every shortcut.',
+        'Settings (in the menu under your name, or the gear at a table) has card size, animation speed, sound, auto-pay and keybinds. Press `?` in a game for every shortcut.',
       ] },
     ] },
 

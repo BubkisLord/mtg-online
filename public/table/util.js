@@ -47,7 +47,7 @@ export const initials = (name = '?') => {
 };
 
 // ---- settings (settings.js owns the UI and the store; we only read) ----
-export const KEY_DEFAULTS = { nextStep: 'Space', endTurn: 'E', draw: 'D', mill: 'M', scry: 'Y', shuffle: 'H', untapAll: 'U', undo: 'Z', tapHovered: 'T', hold: 'R', fullControl: 'F', close: 'Escape' };
+export const KEY_DEFAULTS = { nextStep: 'Space', endTurn: 'E', draw: 'D', mill: 'M', scry: 'Y', shuffle: 'H', untapAll: 'U', undo: 'Z', tapHovered: 'T', hold: 'R', counter: 'C', fullControl: 'F', close: 'Escape' };
 const DEFAULT_SETTINGS = { animation: 'normal', cardScale: 100, textScale: 100, colourBlind: false, reduceMotion: null, autoPay: true, autoConfirm: true, autoOrder: true, askMay: false };
 // src: a settings object (from settings.js getSettings()) or nothing (read localStorage)
 export function readSettings(src) {
@@ -207,6 +207,13 @@ export const ICON = {
   flag: I('<path d="M5 21V4M5 4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>'),
   book: I('<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 7.5h7M9 11h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>'),
   keys: I('<rect x="2.5" y="6" width="19" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+  more: I('<circle cx="12" cy="5" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/>'),
+  back: I('<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'),
+  help: I('<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8M12 16.6v.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+  people: I('<circle cx="9" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.8 20c.4-3.6 2.9-5.6 6.2-5.6s5.800 2 6.200 5.600M15.500 5.300a3.500 3.500 0 0 1 0 6.400M17.400 14.900c2.100.7 3.500 2.400 3.800 5.100" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>'),
+  full: I('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'),
+  arrow: I('<path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  medal: I('<circle cx="12" cy="9" r="5.500" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.500 13.500L7 21l5-2.800L17 21l-1.500-7.500" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>'),
   dots: I('<circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/>'),
   chevron: I('<path d="M8 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
 };

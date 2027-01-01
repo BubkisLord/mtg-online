@@ -1,7 +1,7 @@
 // The bar shown while choosing on the table (public/table/pick-bar.js): its words, its button, and where it sits.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { promptParts, rangeHint, confirmLabel, clearSpot } from '../public/table/pick-bar.js';
+import { promptParts, rangeHint, confirmLabel } from '../public/table/pick-bar.js';
 
 test('a prompt splits into who asks, what to do and a detail', () => {
   assert.deepEqual(promptParts('Fling: click the permanent to sacrifice'), { who: 'Fling', text: 'Click the permanent to sacrifice', hint: '' });
@@ -29,18 +29,4 @@ test('the button says what is missing, and can be pressed only when nothing is',
   assert.deepEqual(confirmLabel(0, { max: 3 }), { text: 'Choose none', badge: '', ready: true });
   assert.deepEqual(confirmLabel(0, { okLabel: 'Cast' }), { text: 'Cast', badge: '', ready: true });
   assert.deepEqual(confirmLabel(1, { min: 0, max: 1 }), { text: 'Done', badge: '', ready: true });
-});
-
-test('the bar takes the first spot that hides nothing to choose, or the one hiding least', () => {
-  const box = (left, top, right, bottom) => ({ left, top, right, bottom });
-  const spots = [{ left: 0, top: 0 }, { left: 0, top: 100 }, { left: 0, top: 200 }], size = { w: 50, h: 20 };
-  assert.equal(clearSpot(spots, size, []), spots[0]);
-  assert.equal(clearSpot(spots, size, [box(10, 10, 90, 60)]), spots[1]);
-  assert.equal(clearSpot(spots, size, [box(0, 0, 50, 20), box(0, 110, 50, 130), box(0, 200, 50, 215)]), spots[1]);
-  // what there is to choose from counts for more than any other card
-  assert.equal(clearSpot(spots, size, [box(0, 0, 5, 5)], [box(0, 100, 50, 120), box(0, 200, 50, 210)]), spots[2]);
-  // a spot away from the middle isn't worth it for a sliver of another card, but is for one to choose
-  const away = [{ left: 0, top: 0, far: 0 }, { left: 0, top: 100, far: .3 }];
-  assert.equal(clearSpot(away, size, [], [box(0, 0, 50, 4)]), away[0]);
-  assert.equal(clearSpot(away, size, [box(0, 0, 50, 4)]), away[1]);
 });

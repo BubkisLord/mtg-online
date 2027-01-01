@@ -98,7 +98,7 @@ export const replayOpen = (meta, games) => { const g = games.get(meta.code)?.gam
 // What the page needs before the first turn.
 export function replayInfo(meta) {
   const { id, code, at, mode, turns, winner, players, parts } = meta;
-  return { id, code, at, mode, turns, winner, players, parts: parts.map(({ turn, active }) => ({ turn, active })) };
+  return { id, code, at, mode, turns, winner, players, parts: parts.map(({ turn, active, where }) => ({ turn, active, size: where[1] })) };
 }
 
 function readPart(file, [at, length]) {
@@ -106,7 +106,8 @@ function readPart(file, [at, length]) {
   try { const buf = Buffer.alloc(length); fs.readSync(fd, buf, 0, length, at); return JSON.parse(zlib.gunzipSync(buf)); } finally { fs.closeSync(fd); }
 }
 
-// One part as a seat saw it: { frames: [{ state, events, seq }], cards, log }. The first frame is how it began; then
+// One part as a seat saw it: { frames: [{ state, events, seq, hand }], cards, log }. `hand`, in a duel: the cards the other
+// player held, for showing both hands. The first frame is how it began; then
 // one for each step that said something. What the frames share (card texts, the log) is sent once.
 export function replayPart(meta, i, seat) {
   const part = meta.parts[i];
@@ -114,12 +115,18 @@ export function replayPart(meta, i, seat) {
   const file = kept(meta.id, 'gz');
   const { start, steps, lead } = readPart(file, part.where);
   const frames = [], cards = {}, log = new Map();
+  const across = meta.players.length === 2 ? meta.players.find((p) => p.id !== seat).id : null;
+  const handOf = (game) => {
+    const v = game.stateFor(across), held = (v.zones.byPlayer[across]?.hand || []).map((u) => v.objects[u]?.card).filter(Boolean);
+    for (const c of held) cards[c] = v.cards[c];
+    return held;
+  };
   let seq = lead ?? start.eventSeq;
   const shoot = (game) => {
     const { cards: used, log: lines, ...state } = watched(game.stateFor(seat), seat);
     Object.assign(cards, used);
     for (const e of lines) log.set(e.seq, e);
-    frames.push(structuredClone({ state, events: game.eventsFor(seat, seq), seq: game.eventSeq })); // a view shares its parts with the game, which plays on
+    frames.push(structuredClone({ state, events: game.eventsFor(seat, seq), seq: game.eventSeq, ...(across && { hand: handOf(game) }) })); // a view shares its parts with the game, which plays on
     seq = game.eventSeq;
   };
   replaySteps({ start, steps, cards: readPart(file, meta.cards) }, {

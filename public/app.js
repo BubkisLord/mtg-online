@@ -1,19 +1,20 @@
 // The app shell: login state, the socket, screen switching, the tavern, the waiting room, and
 // mounting the game table (table/table.js) when a game starts. Decks live in decks.js, player
 // settings and the small shared UI helpers in settings.js.
-import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, setHost, getSettings, onSettingsChange } from './settings.js';
-import { forgetCustom, initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
-import { initOfficial, openOfficial } from './official.js';
+import { esc, icon, avatar, pips, dialog, openSettings, setHost, getSettings, onSettingsChange } from './settings.js';
+import { forgetCustom, initDecks, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
+import { initLibrary, openLibrary, drawLibrary, redrawCollection } from './library.js';
+import { initDeckPage, openDeck, drawDeckPage } from './deck-page.js';
+import { initBuilder, openBuilder, collectionChanged } from './builder.js';
 import { initStats, openStats } from './stats.js';
 import { initReviews, openReviews, reviewsChanged, approvalTag } from './reviews.js';
 import { initEditor, openEditor } from './editor.js';
 import { initReplay, openReplay, closeReplay } from './replay.js';
-import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
-import { LESSONS, lessonsDone } from './lesson-data.js';
+import { installWiki, closeWiki } from './wiki.js';
 import { normName } from './names.js';
-import { tutorialGameDone } from './guide-data.js';
 import { setCustomTerms } from './glossary-data.js';
-import { initPeople, refreshPeople, openPlayer, pickPlayer, inviteFriends, invited, onQueued, offQueue, requeue, recoveryNudge } from './people.js';
+import { initPeople, refreshPeople, openPlayer, pickPlayer, inviteFriends, invited, onQueued, offQueue, requeue } from './people.js';
+import { initHome, barFor, backToTable, enterHome, refreshTables, drawHero, renderLearn, cardStatus, tables } from './home.js';
 import { installLongPress } from './long-press.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,12 +24,12 @@ let screen = null;
 let preview = null; // preview.js, once loaded
 
 // ---------------------------------------------------------------- toasts, confirm, banner
-const TOAST_ICON = { error: 'error', ok: 'ok', '': 'info' };
+const TOAST_ICON = { error: 'alert', warn: 'alert', ok: 'ok', '': 'info' };
 function toast(text, kind = '') {
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
   el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
-  el.innerHTML = `${icon(TOAST_ICON[kind] || 'info')}<span>${esc(text)}</span>`;
+  el.innerHTML = `${icon(/^(Invite|Table) (link|code) copied/.test(text) ? 'copy' : TOAST_ICON[kind] || 'info')}<span>${esc(text)}</span>`;
   const box = $('toasts');
   box.append(el);
   while (box.children.length > 3) box.firstElementChild.remove();
@@ -38,8 +39,8 @@ window.toast = toast;
 
 async function askConfirm(message, { title = 'Are you sure?', ok = 'OK', danger = false, cancel = 'Cancel' } = {}) {
   const d = dialog({
-    title, body: `<p>${esc(message)}</p>`,
-    foot: `<button class="btn ghost" data-close>${esc(cancel)}</button><button class="btn ${danger ? 'danger solid' : 'primary'}" data-ok>${esc(ok)}</button>`,
+    label: title, cls: 'ask-dlg', body: `<h2>${esc(title)}</h2><p>${esc(message)}</p>`,
+    foot: `<button class="btn ghost" data-close>${esc(cancel)}</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${esc(ok)}</button>`,
     onOpen: (el, close) => { el.querySelector('[data-ok]').onclick = () => close(true); el.querySelector('[data-ok]').focus(); },
   });
   return !!(await d.done);
@@ -54,13 +55,13 @@ function banner(text) {
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
-  if (r.status === 401) { window.Session?.set(null); location.replace('/login.html'); throw new Error('Logged out'); }
+  if (r.status === 401) { window.Session?.set(null); location.replace(`/login.html${location.search}`); throw new Error('Logged out'); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { data, status: r.status });
   return data;
 }
 
-const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks', stats: 'Player stats', editor: 'Card editor', reviews: 'Reviews', replay: 'Replay' };
+const TITLES = { lobby: 'MTG Online', learn: 'Learn to play', waiting: 'Waiting room', table: 'In game', decks: 'Decks', deck: 'Deck', builder: 'Deckbuilder', stats: 'Player stats', editor: 'Card editor', reviews: 'Reviews', replay: 'Replay' };
 function show(name) {
   if (screen === name) return;
   $('boot')?.remove();
@@ -73,7 +74,9 @@ function show(name) {
     if (on) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
   }
   document.title = name === 'waiting' && state ? `Table ${state.code} · MTG Online` : name === 'lobby' ? 'MTG Online' : `${TITLES[name]} · MTG Online`;
-  if (name === 'lobby') { refreshPeople(); refreshOpenGames(); loadRecord(); renderLearn(); }
+  barFor(name);
+  if (name === 'lobby') enterHome(); else if (name === 'learn') renderLearn();
+  if (!['waiting', 'table', 'replay'].includes(name)) scrollTo(0, 0);
 }
 
 // ---------------------------------------------------------------- seats remembered per game (reconnects)
@@ -116,11 +119,13 @@ function connect() {
       if (trying) trying = msg.code === trying || trying === true ? msg.code : null;
       sessionStorage.setItem('mtg.game', msg.code);
       if (msg.token) saveSeat(msg.code, msg.token);
+      if (inviteNext) { send({ type: 'invite', player: inviteNext }); inviteNext = null; }
       if (msg.notice) toast(msg.notice);
       history.replaceState(null, '', `/?game=${msg.code}`);
     } else if (msg.type === 'state') {
       state = msg.state;
       render(msg.events || []);
+      bringDeck();
     } else if (msg.type === 'kicked' || msg.type === 'closed') {
       forgetSeat(msg.code); leaveLocal();
       toast(msg.type === 'kicked' ? 'The host removed you from that table' : 'That table has closed');
@@ -149,14 +154,14 @@ const act = (action) => send({ type: 'action', action });
 const join = (code, extra = {}) => send({ type: 'join', code, token: seats()[code]?.token, ...extra });
 
 async function friendsChanged() {
-  refreshPeople(); refreshOpenGames();
+  refreshPeople(); refreshTables();
   try { ME.players = (await api('/api/me')).players; } catch { return; }
   refreshDecks().catch(() => {});
 }
 
 function leaveLocal() {
   teardownTable();
-  state = null; me = null; wantRoom = false;
+  state = null; me = null; wantRoom = false; picking = false;
   sessionStorage.removeItem('mtg.game');
   history.replaceState(null, '', '/');
   show('lobby');
@@ -174,7 +179,7 @@ function render(events) {
     if (inRoom) { show('table'); wantRoom = false; }
     if (screen === 'table') updateTable(events);
   }
-  renderRejoin();
+  drawHero(); backToTable();
 }
 
 // ---------------------------------------------------------------- the game table
@@ -239,11 +244,11 @@ function fallbackTable(root, err) {
     <p class="muted">The game is running on the server, but this page couldn't load the table${err?.message ? ` (${esc(err.message)})` : ''}. Reloading usually fixes it.</p>
     <div id="fbPlayers" class="row" style="display:flex;gap:10px;flex-wrap:wrap"></div>
     <ol id="fbLog"></ol>
-    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn ghost" id="fbLeave">${icon('door')}Back to the tavern</button><span style="flex:1"></span><button class="btn danger" id="fbConcede">Concede</button><button class="btn primary" id="fbReload">${icon('refresh')}Reload</button></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn ghost" id="fbLeave">${icon('door')}Back to the menu</button><span style="flex:1"></span><button class="btn danger" id="fbConcede">Concede</button><button class="btn primary" id="fbReload">${icon('refresh')}Reload</button></div>
   </div></div>`;
   root.querySelector('#fbReload').onclick = () => location.reload();
   root.querySelector('#fbLeave').onclick = () => leaveTable();
-  root.querySelector('#fbConcede').onclick = async () => { if (await askConfirm('Concede this game?', { ok: 'Concede', danger: true })) act({ type: 'concede' }); };
+  root.querySelector('#fbConcede').onclick = async () => { if (await askConfirm('You lose the game.', { title: 'Concede this game?', ok: 'Concede', cancel: 'Keep playing', danger: true })) act({ type: 'concede' }); };
   return {
     update(s) {
       root.querySelector('#fbCode').textContent = s.code;
@@ -279,7 +284,7 @@ async function leaveTable() {
   leaving = true;
   try {
     const playing = state.phase === 'playing' && !state.spectator && !state.practice; // a practice game needs no warning
-    if (playing && !(await askConfirm('Your seat stays yours: you can come back from the tavern while the game is on.', { title: 'Leave the table?', ok: 'Leave', cancel: 'Stay' }))) return;
+    if (playing && !(await askConfirm('Your seat stays yours: you can come back from Play while the game is on.', { title: 'Leave the table?', ok: 'Leave', cancel: 'Stay' }))) return;
     send({ type: 'leave' });
     const back = trying === state.code;
     if (state?.phase === 'ended' || back) forgetSeat(state.code);
@@ -290,234 +295,37 @@ async function leaveTable() {
 addEventListener('mtg:open-settings', () => openSettings());
 $('tableRoot').addEventListener('table:leave', () => leaveTable());
 
-// ---------------------------------------------------------------- tavern
 const modeName = (id) => STATIC?.modes[id]?.name || id;
-const PHASE_LABEL = { lobby: 'Gathering', playing: 'In play', mulligan: 'Dealing', ended: 'Finished' };
-const phaseLabel = (p) => PHASE_LABEL[p] || 'In play';
-const nameList = (l) => l.join(', ').replace(/, ([^,]*)$/, ' and $1');
-let lastGames = null;
-const seatedAt = (g) => !!(g.you || seats()[g.code]);
-async function refreshOpenGames() {
-  if (screen !== 'lobby' || document.hidden) return;
-  try { lastGames = await api('/api/games'); } catch { if (lastGames === null) $('openGames').innerHTML = `<div class="empty">${icon('wifiOff')}<span>Couldn’t load the tables.<br>Retrying in a moment…</span></div>`; return; }
-  const box = $('openGames');
-  // tables you sit at first, then ones gathering players, then games in play
-  const rank = (g) => (seatedAt(g) ? 0 : g.phase === 'lobby' ? 1 : 2);
-  const list = lastGames.slice().sort((x, y) => rank(x) - rank(y));
-  if (!list.length) {
-    box.innerHTML = `<div class="empty">${icon('table')}<span>No open tables right now.<br>Create one, or find a game.</span></div>`;
-  } else {
-    box.innerHTML = list.map((g) => {
-      const mine = seatedAt(g);
-      const lobby = g.phase === 'lobby';
-      const full = g.players.length >= (g.seats || STATIC?.modes[g.mode]?.maxPlayers || 4);
-      const why = { friend: 'Friend', invited: 'Invited' }[g.why];
-      const canJoin = lobby && !full && ME.player;
-      const label = mine ? 'Return' : canJoin ? 'Join' : 'Watch';
-      const what = `${label} table ${g.code}`;
-      return `<div class="table-row${mine ? ' mine' : ''}">
-        <span class="table-code">${esc(g.code)}</span>
-        <div class="table-meta">
-          <div class="line1"><span class="tag ${lobby ? 'ok' : 'brass'}">${phaseLabel(g.phase)}</span><span class="mode">${esc(modeName(g.mode))}</span>${mine ? '<span class="you-dot" title="You have a seat here"><i class="dot"></i><span>Your seat</span></span>' : ''}${why ? `<span class="tag brass">${why}</span>` : ''}${g.visibility === 'private' ? `<span class="tbl-lock" title="Private table">${icon('lock')}</span>` : ''}${!mine && full && lobby ? '<span class="muted">· Full</span>' : ''}</div>
-          <div class="line2"><span class="stack-av">${g.players.map((n) => avatar(n, { cls: 'sm' })).join('')}</span><span class="names">${esc(nameList(g.players))}</span></div>
-        </div>
-        <button class="btn ${label === 'Watch' ? '' : 'primary'} sm" data-join="${esc(g.code)}" data-watch="${label === 'Watch' ? 1 : ''}" aria-label="${esc(what)}">${label === 'Watch' ? icon('eye') : ''}${label}</button>
-      </div>`;
-    }).join('');
-    for (const b of box.querySelectorAll('[data-join]')) b.onclick = () => { wantRoom = true; join(b.dataset.join, b.dataset.watch ? { spectate: true } : {}); };
+const createTable = () => { wantRoom = true; send({ type: 'create' }); };
+// From the Play screen: a friend asked to a table. Mine if one is waiting, or a new one, and the invite goes once I sit at it.
+let inviteNext = null;
+function inviteTo(id) {
+  if (state?.phase === 'lobby' && !state.spectator) { send({ type: 'invite', player: id }); wantRoom = true; render([]); return; }
+  inviteNext = id; createTable();
+}
+
+// "Play it" on a deck: at the table I'm waiting at, or a new one set up for it.
+let bring = null; // the deck to bring to the table that is opening
+function playDeck(id) {
+  const d = deckById(id), lobby = state?.phase === 'lobby' && !state.spectator;
+  if (!d) return toast('That deck isn’t in your list any more', 'error');
+  if (state && !lobby && !state.spectator && state.phase !== 'ended' && !state.practice) return toast('Finish or leave your game first', 'error');
+  if (lobby) {
+    const no = d.legal?.[state.options.mode] ? '' : d.why?.[state.options.mode] || `It isn’t legal for ${state.mode.name}`;
+    if (no) return toast(`You’re waiting at a ${state.mode.name} table. ${no}`, 'error');
+    send({ type: 'deck', id }); wantRoom = true; return render([]);
   }
-  moreBelow(box);
-  renderRejoin();
+  const mode = d.format === 'commander' && d.legal?.commander ? 'commander' : Object.keys(STATIC.modes).find((m) => d.legal?.[m]);
+  if (!mode) return toast(Object.values(d.why || {})[0] || 'This deck isn’t legal for any mode yet', 'error');
+  bring = { id, mode, byHand: !!d.scripted && d.scripted.full < d.scripted.total };
+  createTable();
 }
-// A soft fade at the bottom of a scrolling list while there is more below.
-function moreBelow(el) {
-  const check = () => el.classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 4);
-  if (!el.dataset.more) { el.dataset.more = '1'; el.addEventListener('scroll', check, { passive: true }); addEventListener('resize', check); }
-  check();
-}
-setInterval(refreshOpenGames, 4000);
-document.addEventListener('visibilitychange', refreshOpenGames);
-
-// "Continue your game": a seat you hold (this browser, or your account on the server) gets the hero's
-// primary action; Create game steps down to a secondary button while it shows.
-function renderRejoin() {
-  const box = $('rejoin');
-  let g = null;
-  if (state && !state.spectator) g = { code: state.code, phase: state.phase, mode: state.options?.mode, players: state.players.map((p) => p.name) };
-  else g = (lastGames || []).find(seatedAt) || null;
-  const show = !!g && screen === 'lobby';
-  $('createBtn').classList.toggle('primary', !show);
-  if (!show) { box.innerHTML = ''; return; }
-  const others = g.players.filter((n) => n !== ME.player?.name);
-  const sig = JSON.stringify(g);
-  if (box.dataset.sig === sig && box.childElementCount) return;
-  box.dataset.sig = sig;
-  box.innerHTML = `<div class="rejoin" role="group" aria-label="Your table">
-    <span class="rejoin-code">${esc(g.code)}</span>
-    <div class="rejoin-meta">
-      <div class="eyebrow">Continue your game</div>
-      <div class="rejoin-line">${esc(modeName(g.mode))} · ${phaseLabel(g.phase).toLowerCase()}${others.length ? ` · with ${esc(nameList(others))}` : ''}</div>
-    </div>
-    <button class="btn primary" id="rejoinBtn">${icon('play')}Return to the table</button>
-  </div>`;
-  $('rejoinBtn').onclick = () => { wantRoom = true; if (state && state.code === g.code) render([]); else join(g.code); };
-}
-
-// Five real cards fanned beside the hero, a fresh random hand on every visit: a planeswalker, a
-// non-legendary card, a legendary creature, another creature and another legendary creature.
-const FAN_SLOTS = [
-  't:planeswalker f:commander',
-  '-t:legendary -t:land -t:creature f:commander',
-  't:legendary t:creature f:commander',
-  't:creature -t:legendary f:commander',
-  't:legendary t:creature f:commander',
-];
-async function renderHeroFan() {
-  const fan = $('heroFan');
-  if (fan.childElementCount) return;
-  const draw = async (q) => { try { const r = await fetch('/api/cards/random?q=' + encodeURIComponent(q)); return r.ok ? r.json() : null; } catch { return null; } };
-  const cards = await Promise.all(FAN_SLOTS.map(draw));
-  if (cards.some((c) => !c) || fan.childElementCount) return;
-  const { renderCard } = await import('./card-frame.js');
-  const order = cards; // left to right, in slot order
-  const mid = (order.length - 1) / 2;
-  const els = order.map((c) => renderCard(c, { size: 'hand', eager: true }));
-  // art not yet cached is fetched from Scryfall on first view: deal the hand once it has loaded (6 s at most)
-  const loaded = (img) => (img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.addEventListener('error', r); }));
-  await Promise.race([Promise.all(els.flatMap((el) => [...el.querySelectorAll('img')].map(loaded))), new Promise((r) => setTimeout(r, 6000))]);
-  if (fan.childElementCount) return;
-  order.forEach((c, i) => {
-    const el = els[i];
-    const k = i - mid;
-    el.classList.add('fan-card');
-    el.style.setProperty('--k', String(k));
-    el.style.setProperty('--k2', String(k * k));
-    el.style.setProperty('--d', `${i * 70}ms`);
-    el.style.setProperty('--w', 'var(--fan-w)');
-    el.dataset.cardRef = c.id;
-    fan.append(el);
-  });
-}
-
-function setupTavern() {
-  $('brandSigil').outerHTML = SIGIL;
-  $('heroSigil').outerHTML = SIGIL;
-  $('settingsBtn').innerHTML = icon('gear');
-  for (const b of document.querySelectorAll('[data-open-settings]')) { b.innerHTML = icon('gear'); b.onclick = () => openSettings(); }
-  $('settingsBtn').onclick = () => openSettings();
-  $('logout').innerHTML = `${icon('door')}<span class="lbl">Log out</span>`;
-  $('logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); window.Session?.set(null); location.replace('/login.html'); };
-  // Another player in this tab only: other tabs keep who they are.
-  $('switchUser').innerHTML = `${icon('refresh')}<span class="lbl">Switch player</span>`;
-  $('switchUser').ariaLabel = 'Switch player'; $('logout').ariaLabel = 'Log out'; // phones show only the icons
-  $('switchUser').onclick = () => location.assign('/login.html?switch=1');
-  const name = ME.player?.name || 'Spectator';
-  $('whoami').innerHTML = `${avatar(name, { key: ME.player?.id || 'spectator' })}<div><div class="who-name">${esc(name)}</div><div class="who-role">${ME.host ? 'Host' : ME.player ? 'Player' : 'Spectator'}</div></div>`;
-  const hour = new Date().getHours();
-  $('greeting').textContent = ME.player ? `${hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}, ${name}` : 'Welcome, spectator';
-  $('createBtn').innerHTML = `${icon('plus')}Create game`;
-  $('createBtn').classList.toggle('hidden', !ME.player); // spectators watch; they can't open tables
-  if (!ME.player) $('codeHint').textContent = 'Type a table’s code to watch it';
-  $('createBtn').onclick = () => { wantRoom = true; send({ type: 'create' }); };
-  // codes use letters and the digits 2-9 (server/game/util.js)
-  $('code').oninput = () => {
-    const c = $('code').value.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 4);
-    $('code').value = c;
-    if (c.length === 4) { wantRoom = true; join(c); $('code').value = ''; $('code').blur(); }
-  };
-  $('code').onkeydown = (e) => { if (e.key === 'Escape') { $('code').value = ''; $('code').blur(); } };
-  const tile = (id, ic, title, desc, extra = '') => { $(id).innerHTML = `<span class="tile-icon">${icon(ic)}</span><span class="tile-text"><span class="tile-title">${title}</span><span class="tile-desc">${desc}</span></span>${extra || `<span class="tile-go">${icon('chevron')}</span>`}`; };
-  tile('decksBtn', 'library', 'Deck library', 'Your decks, friends’ decks and precons');
-  tile('builderBtn', 'hammer', 'Deckbuilder', 'Search every card; build, tune and check');
-  tile('editorBtn', 'quill', 'Card editor', 'Design custom cards and sets');
-  tile('reviewsBtn', 'seal', 'Reviews', 'Decks waiting for your approval', `<span class="tile-count hidden" id="reviewsCount"></span><span class="tile-go">${icon('chevron')}</span>`);
-  $('reviewsBtn').onclick = () => openReviews();
-  $('wikiBtn').innerHTML = icon('help');
-  $('wikiBtn').title = `Rules wiki (${WIKI_KEY})`;
-  $('wikiBtn').setAttribute('aria-label', 'Rules wiki');
-  renderLearn();
-  renderLearnNudge();
-  $('decksBtn').onclick = () => openLibrary();
-  $('builderBtn').onclick = () => openBuilder(null);
-  $('editorBtn').onclick = () => openEditor();
-  $('refreshCards').innerHTML = `${icon('refresh')}Update card data`;
-  $('refreshCards').classList.toggle('hidden', !ME.host);
-  $('refreshCards').onclick = async () => {
-    try { await api('/api/scryfall', { method: 'POST' }); toast('Downloading the latest card data in the background…'); pollCards(); } catch (e) { toast(e.message, 'error'); }
-  };
-}
-
-// "Learn to play" on the main screen: the Tutorial game (a whole game, guided step by step:
-// public/guide-data.js) and the short tutorials, one idea each (public/lesson-data.js), ticked when won.
-// app.js starts them from data-tutorial / data-lesson. Drawn again each time the main screen shows.
-function renderLearn() {
-  const box = $('learnBody');
-  if (!box) return;
-  const done = lessonsDone();
-  const played = tutorialGameDone();
-  const n = LESSONS.filter((l) => done.has(l.id)).length;
-  box.innerHTML = `
-    <button type="button" class="learn-hero${played ? ' done' : ''}" data-tutorial>
-      <span class="learn-kicker">Tutorial${played ? ' · finished' : ''}</span>
-      <span class="learn-title">Your first game</span>
-      <span class="learn-desc">A whole game against a bot, one step at a time: lands, spells, attacking and blocking.</span>
-      <span class="btn primary sm learn-go">${played ? 'Play it again' : 'Start the tutorial'}${icon('chevron')}</span>
-    </button>
-    <div class="learn-side">
-      <div class="learn-sub"><span>Short tutorials</span><span class="learn-n">${n ? `${n} of ${LESSONS.length} done` : 'a minute or two each'}</span></div>
-      <div class="learn-list">${LESSONS.map((l) => `<button type="button" class="learn-item${done.has(l.id) ? ' done' : ''}" data-lesson="${esc(l.id)}" title="${esc(l.blurb)}"><span class="learn-tick">${done.has(l.id) ? icon('check') : ''}</span><span class="learn-name">${esc(l.title)}</span></button>`).join('')}</div>
-    </div>`;
-}
-
-// First visit: offer the Tutorial game until it's started or dismissed.
-function renderLearnNudge() {
-  const box = $('learnNudge');
-  let dismissed = false;
-  try { dismissed = !!localStorage.getItem('mtg.learn.nudged'); } catch { /* blocked */ }
-  if (dismissed || tutorialGameDone() || lessonsDone().size || !ME.player) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="learn-nudge">${icon('help')}<span><b>New to Magic?</b> The tutorial walks you through a whole game against a bot.</span><span class="spacer"></span><button class="btn sm primary" data-tutorial>Start the tutorial</button><button class="btn ghost sm" data-nudge-off>Not now</button></div>`;
-  const off = () => { try { localStorage.setItem('mtg.learn.nudged', '1'); } catch { /* blocked */ } box.innerHTML = ''; };
-  box.querySelector('[data-nudge-off]').onclick = off;
-  box.querySelector('[data-tutorial]').addEventListener('click', off);
-}
-
-async function cardStatus() {
-  const s = await api('/api/scryfall');
-  const when = s.source?.updatedAt || s.builtAt;
-  $('cardStatus').innerHTML = s.importing ? '<span class="spin"></span> Updating card data from Scryfall…'
-    : s.count ? `${s.count.toLocaleString()} cards indexed <span class="sep" style="display:inline-block;vertical-align:middle;margin:0 8px"></span> Scryfall data from ${esc(new Date(when).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }))}`
-      : 'No card data yet: the host needs to update it.';
-  $('refreshCards').disabled = !!s.importing;
-  return s;
-}
-async function pollCards() { const s = await cardStatus().catch(() => null); if (s?.importing) setTimeout(pollCards, 3000); else if (s) refreshDecks().catch(() => {}); }
-
-async function loadRecord() {
-  const box = $('record');
-  if (!ME.player) { box.innerHTML = `<div class="empty">${icon('eye')}<span>Spectators don’t keep a record.<br>Log in as a player to track your games.</span></div>`; return; }
-  let p = null;
-  try { p = await api(`/api/profile/${encodeURIComponent(ME.player.id)}`); } catch (e) { if (e.status !== 404) { box.innerHTML = `<div class="empty">${icon('error')}<span>Couldn’t load your record.<br>${esc(e.message)}</span></div>`; return; } }
-  const games = p?.games || 0, wins = p?.wins || 0;
-  const rate = games ? Math.round((wins / games) * 100) : 0;
-  // Your most played decks (your finished games), and the table's (every game started, server/deck-plays-store.js).
-  const decks = Object.entries(p?.byDeck || {}).map(([id, d]) => ({ id, ...d })).sort((a, b) => b.games - a.games || b.wins - a.wins).slice(0, 3);
-  const table = await api('/api/decks/most-played?limit=3').catch(() => []);
-  const timesText = (n) => (n === 1 ? 'once' : `${n}×`);
-  const tableList = table.length ? `<div><h3>The table’s most played</h3><ul class="mini-list">${table.map((d) => `<li><span class="nm">${esc(d.name || 'Unknown deck')}</span><span class="num" title="Played ${d.plays} time${d.plays === 1 ? '' : 's'}, ${d.wins} win${d.wins === 1 ? '' : 's'}">${timesText(d.plays)}</span></li>`).join('')}</ul></div>` : '';
-  const recent = (p?.recent || []).slice(0, 4);
-  const ago = (at) => { const m = (Date.now() - new Date(at)) / 60000; return m < 60 ? `${Math.max(1, Math.round(m))} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
-  box.innerHTML = `
-    <div class="record-stats">
-      <div class="stat"><b class="num">${games}</b><span>Games</span></div>
-      <div class="stat"><b class="num">${wins}</b><span>Wins</span></div>
-      <div class="stat"><b class="num">${games ? `${rate}%` : '–'}</b><span>Win rate</span></div>
-    </div>
-    ${games ? `<div class="record-cols">
-      <div><h3>Recent</h3><ul class="mini-list">${recent.map((r) => `<li><span class="wl ${r.won ? 'w' : 'l'}" title="${r.won ? 'Won' : 'Lost'}">${r.won ? 'W' : 'L'}</span><span class="nm">${esc(r.deck || 'Unknown deck')} <span class="muted small">· ${esc(modeName(r.mode))}</span></span><span class="num">${ago(r.at)}</span></li>`).join('')}</ul></div>
-      <div><h3>Your most played</h3><ul class="mini-list">${decks.map((d) => `<li><span class="nm">${esc(d.name || 'Unknown deck')}</span><span class="bar" title="${d.games} game${d.games === 1 ? '' : 's'}, ${Math.round((d.wins / d.games) * 100)}% wins"><i style="width:${Math.round((d.wins / d.games) * 100)}%"></i></span><span class="num">${d.wins}–${d.games - d.wins}</span></li>`).join('')}</ul></div>
-      ${tableList}
-    </div>` : `<p class="record-empty">${icon('seal')}<span>No finished games yet. Your record starts with your first game.</span></p>${tableList ? `<div class="record-cols">${tableList}</div>` : ''}`}`;
-  moreBelow(box);
+function bringDeck() {
+  if (!bring || state?.phase !== 'lobby' || !isHost()) return;
+  const b = bring; bring = null;
+  if (state.options.mode !== b.mode) send({ type: 'option', key: 'mode', value: b.mode });
+  if (b.byHand && !state.options.sandbox) send({ type: 'option', key: 'sandbox', value: true }); // or it couldn't be brought at all
+  send({ type: 'deck', id: b.id });
 }
 
 // ---------------------------------------------------------------- waiting room
@@ -533,16 +341,31 @@ const playersRange = (m) => (m.minPlayers === m.maxPlayers ? `${m.minPlayers}` :
 
 function setupWaiting() {
   $('allowUnapproved').onchange = (e) => act({ type: 'allowUnapproved', on: e.target.checked });
-  $('waitLeave').innerHTML = `${icon('back')}Tavern`;
+  $('waitLeave').innerHTML = icon('back');
   $('waitLeave').onclick = async () => {
     send({ type: 'leave' }); if (state) forgetSeat(state.code); leaveLocal();
   };
-  $('copyInvite').innerHTML = `${icon('copy')}Copy invite`;
-  $('copyInvite').onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
-  $('inviteFriends').innerHTML = `${icon('users')}<span class="lbl">Invite friends</span>`;
-  $('inviteFriends').ariaLabel = 'Invite friends';
+  $('copyInvite').innerHTML = `${icon('link')}Copy link`;
+  $('copyInvite2').innerHTML = icon('link');
+  $('copyInvite').onclick = $('copyInvite2').onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
+  // a phone shows the seats as faces in a row; this opens them as the full list
+  const more = $('seatsMore'), side = document.querySelector('.wait-side');
+  more.onclick = () => { const on = side.classList.toggle('open'); more.setAttribute('aria-expanded', String(on)); renderWaiting(); };
+  $('seats').addEventListener('click', (e) => { if (!side.classList.contains('open') && getComputedStyle(more).display !== 'none') { e.stopPropagation(); more.onclick(); } }, true);
+  $('inviteFriends').innerHTML = `${icon('users')}Invite friends`;
   $('inviteFriends').onclick = () => inviteFriends();
-  $('randomDeck').innerHTML = `${icon('dice')}Random`;
+  for (const b of document.querySelectorAll('[data-rules]')) b.onclick = () => rulesPanel(true);
+  for (const b of document.querySelectorAll('[data-rules-done]')) b.onclick = () => rulesPanel(false);
+  document.querySelector('.rules-head [data-rules-done]').innerHTML = icon('x');
+  $('rulesShade').onclick = () => rulesPanel(false);
+  $('rulesPanel').onkeydown = (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); rulesPanel(false); }
+    if (e.key !== 'Tab') return; // the focus stays in the panel while it is open
+    const all = [...$('rulesPanel').querySelectorAll('button, input, select')].filter((x) => !x.disabled && x.offsetParent), i = all.indexOf(document.activeElement);
+    if (e.shiftKey ? i <= 0 : i === all.length - 1) { e.preventDefault(); all.at(e.shiftKey ? -1 : 0)?.focus(); }
+  };
+  $('changeDeck').onclick = () => { const p = mine(); picking = !picking; if (picking && p?.ready) act({ type: 'ready', ready: false }); renderWaiting(); };
+  $('randomDeck').innerHTML = `${icon('dice')}Surprise me`;
   $('randomDeck').onclick = () => {
     const list = legalDecks().filter((d) => d.id !== mine()?.deck);
     if (!list.length) return toast('No other legal deck to pick', 'error');
@@ -551,9 +374,23 @@ function setupWaiting() {
     toast(`Random deck: ${d.name}`);
   };
   $('deckSearch').oninput = () => renderDeckChoices(true);
-  $('readyBtn').onclick = () => { const p = mine(); if (p) act({ type: 'ready', ready: !p.ready }); };
+  $('readyBtn').onclick = () => { const p = mine(); if (!p) return; if (!p.ready) picking = false; act({ type: 'ready', ready: !p.ready }); };
   $('startBtn').onclick = () => send({ type: 'start' });
 }
+
+// House rules slide in over the seats, and out again at Done.
+function rulesPanel(open) {
+  const el = $('rulesPanel'), was = !el.hidden;
+  if (open === was) return;
+  $('rulesShade').hidden = !open;
+  if (open) { el.hidden = false; void el.offsetWidth; el.classList.add('open'); el.querySelector('.rules-head [data-rules-done]').focus(); return; }
+  el.classList.remove('open');
+  const gone = () => { if (!el.classList.contains('open')) el.hidden = true; };
+  setTimeout(gone, 260);
+  $('rulesOpen').focus({ preventScroll: true });
+}
+let picking = false; // the table is full and I went back to change my deck
+const editBot = new Set(); // the bots whose deck and character I am changing, open under their seats
 
 async function copyText(text, done) {
   try { await navigator.clipboard.writeText(text); toast(done, 'ok'); } catch {
@@ -567,17 +404,20 @@ const deckById = (id) => getDecks().find((d) => d.id === id);
 // A bot's difficulty and personality: selects for the host, tags for everyone else.
 const BOT_LEVELS = { easy: ['Easy', 'Misjudges threats, forgets attacks, never trades.'], medium: ['Medium', 'Goes for whoever is ahead, finishes players off, aims removal well.'], hard: ['Hard', 'Mulligans, double-blocks, saves counters, burns you out.'] };
 const BOT_STYLES = { balanced: ['Balanced', 'Plays the board as it finds it.'], aggro: ['Aggressive', 'Attacks every turn and trades happily.'], control: ['Controlling', 'Holds back and saves removal for real threats.'], vengeful: ['Vengeful', 'Never forgets who hit it.'], opportunist: ['Opportunist', 'Picks on whoever is weakest.'], chaotic: ['Chaotic', 'Random targets, wild attacks.'] };
-function botPersona(p, host) {
-  const lv = p.botLevel || 'medium', st = p.botStyle || 'balanced';
-  if (!host) return `<div class="seat-bot-persona"><span class="tag" title="${esc(BOT_LEVELS[lv][1])}">${BOT_LEVELS[lv][0]}</span><span class="tag" title="${esc(BOT_STYLES[st][1])}">${BOT_STYLES[st][0]}</span></div>`;
-  const sel = (key, table, cur, label) => `<select data-bot="${esc(p.id)}" data-bot-set="${key}" aria-label="${esc(p.name)}'s ${label}">${Object.entries(table).map(([k, [l, b]]) => `<option value="${k}" title="${esc(b)}"${k === cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `<div class="seat-bot-persona">${sel('level', BOT_LEVELS, lv, 'difficulty')}${sel('style', BOT_STYLES, st, 'personality')}</div>`;
+const botLine = (p) => `${BOT_LEVELS[p.botLevel || 'medium'][0]} bot`;
+function botEditor(p) {
+  const sel = (key, table, cur, label) => `<label class="field"><span>${label}</span><select class="input" data-bot="${esc(p.id)}" data-bot-set="${key}">${Object.entries(table).map(([k, [l, b]]) => `<option value="${k}" title="${esc(b)}"${k === cur ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  const decks = legalDecks(), has = decks.some((x) => x.id === p.deck);
+  return `<div class="bot-edit">
+      <div class="bot-deck"><label class="field"><span>Deck</span><select class="input seat-bot-deck" data-bot-deck="${esc(p.id)}">${(has ? [] : [{ id: '', name: 'No legal deck' }]).concat(decks).map((x) => `<option value="${esc(x.id)}"${x.id === p.deck ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label><button class="icon-btn die-btn" data-bot-reroll="${esc(p.id)}" title="Another random deck legal in ${esc(state.mode.name)}" aria-label="Another random deck for ${esc(p.name)}">${icon('dice')}</button></div>
+      <div class="bot-two">${sel('level', BOT_LEVELS, p.botLevel || 'medium', 'How good')}${sel('style', BOT_STYLES, p.botStyle || 'balanced', 'Character')}</div>
+      ${botDeckWarning(p.deck)}
+    </div>`;
 }
 function botDeckWarning(id) {
   const s = id && deckById(id)?.scripted;
   if (!s || s.full >= s.total) return '';
-  const pct = Math.round((100 * s.full) / Math.max(1, s.total));
-  return `<div class="seat-botwarn" title="Bots only understand the cards the table runs by itself. ${s.total - s.full} of this deck's ${s.total} cards need playing by hand, so the bot will play them badly or not at all, and won't use the deck as well as it otherwise could.">⚠ ${pct}% automated: the bot will play it less well</div>`;
+  return `<p class="seat-botwarn" title="Bots only understand the cards the table runs by itself.">${icon('alert')}${s.total - s.full} of this deck’s ${s.total} cards are played by hand: the bot will play them badly or not at all.</p>`;
 }
 
 // The host gives a bot a deck (only decks legal in this mode are offered; the server checks again).
@@ -641,14 +481,13 @@ function ruledOut() {
 function whyOut(d) {
   if (!d.legal?.[state.options.mode]) return d.why?.[state.options.mode] || `Not legal for ${state.mode.name}`;
   const n = d.scripted ? d.scripted.total - d.scripted.full : d.cards;
-  return `${n} card${n === 1 ? ' is' : 's are'} played by hand: ${isHost() ? 'turn on' : 'the host can turn on'} “Sandbox for unscripted cards”`;
+  return `${n} card${n === 1 ? ' is' : 's are'} played by hand: ${isHost() ? 'turn on' : 'the host can turn on'} “Cards by hand”`;
 }
 
 function renderWaiting() {
   const m = state.mode, o = state.options, host = isHost();
   const match = liveMatch();
   $('waitCode').textContent = state.code;
-  $('waitMode').textContent = m.name;
   $('shareLink').textContent = `${location.origin}/?game=${state.code}`;
   document.title = `Table ${state.code} · MTG Online`;
 
@@ -656,94 +495,119 @@ function renderWaiting() {
   // the seats (slots) the host set: + adds one, × on an open seat removes it (server: game.seatCount)
   const n = state.seats ?? Math.max(Math.min(m.maxPlayers, 4), state.players.length);
   const canRemoveSeat = host && n > Math.max(m.minPlayers, state.players.length);
-  const seatsHtml = [];
+  const hostId = state.host ?? state.players[0]?.id;
+  const face = (p, cls = '') => {
+    const open = p.account && p.id !== me && ME.player;
+    const av = avatar(p.name, { cls, dot: p.connected || p.bot ? 'on' : 'away', key: p.account || p.name });
+    return open ? `<button type="button" class="seat-face" data-player="${esc(p.account)}" title="${esc(p.name)}: add, block or report" aria-label="${esc(p.name)}: add, block or report">${av}</button>` : av;
+  };
+  const doingNow = (p) => (p.deckName ? p.deckName : p.connected || p.bot ? (p.id === me ? 'Pick a deck' : 'Choosing a deck…') : 'Away');
+  const rows = [];
   for (let i = 0; i < n; i++) {
     const p = state.players[i];
-    if (!p) { seatsHtml.push(i >= m.maxPlayers ? `<div class="seat open unused">${icon('seat')}<span class="seat-open-t">Not used in ${esc(m.name)}</span></div>` : `<div class="seat open">${canRemoveSeat ? `<button class="icon-btn kick" data-remove-seat title="Remove this seat" aria-label="Remove this seat">${icon('x')}</button>` : ''}${icon('seat')}<span class="seat-open-t">Open seat</span><button class="link-btn small" data-copy-invite>Copy the invite</button>${host ? '<button class="link-btn small" data-add-bot title="A bot: plays lands and spells, aims removal, attacks, blocks and counters. Set its difficulty (easy, medium, hard) and personality on its seat. Plays a baseline deck unless you pick another.">Add a bot</button>' : ''}</div>`); continue; }
-    const d = p.deck && deckById(p.deck);
-    seatsHtml.push(`<div class="seat${p.id === me ? ' you' : ''}${p.ready ? ' ready' : ''}">
-      ${p.id === me ? '<span class="tag brass you-tag">You</span>' : ''}
+    if (!p) {
+      if (i >= m.maxPlayers) { rows.push(`<div class="seat open unused"><span class="seat-ring">${icon('seat')}</span><div class="two"><b>Spare seat</b><small>Not used in ${esc(m.name)}</small></div></div>`); continue; }
+      rows.push(`<div class="seat open"><span class="seat-ring">${icon('seat')}</span><div class="two"><b>Open seat</b><small>Anyone with the invite</small></div>${host && !match ? '<button class="btn" data-add-bot title="Plays lands and spells, aims removal, attacks, blocks and counters">Add a bot</button>' : ''}${canRemoveSeat ? `<button class="icon-btn" data-remove-seat title="Remove this seat" aria-label="Remove this seat">${icon('x')}</button>` : ''}</div>`);
+      continue;
+    }
+    const line = [p.id === hostId && 'Host', p.bot && botLine(p), doingNow(p)].filter(Boolean).join(' · ');
+    const canEdit = p.bot && host && !match;
+    rows.push(`<div class="seat${p.id === me ? ' you' : ''}${p.ready ? ' ready' : ''}">${face(p)}
+      <div class="two"><b>${esc(p.name)}</b><small title="${esc(line)}">${esc(line)}</small></div>
       ${match ? `<span class="tag brass match-wins" title="Games won in this match">${match.wins[p.id] || 0}</span>` : ''}
-      ${host && p.id !== me ? `<button class="icon-btn kick" data-kick="${esc(p.id)}" title="Remove ${esc(p.name)} from the table" aria-label="Remove ${esc(p.name)}">${icon('x')}</button>` : ''}
-      ${p.account && p.id !== me && ME.player ? `<button type="button" class="seat-face" data-player="${esc(p.account)}" title="Add, block or report ${esc(p.name)}" aria-label="${esc(p.name)}: add, block or report">` : ''}${avatar(p.name, { cls: 'lg', dot: p.connected ? 'on' : 'away', key: p.account || p.name })}${p.account && p.id !== me && ME.player ? '</button>' : ''}
-      <div class="seat-name">${p.id === (state.host ?? state.players[0]?.id) ? `<span title="Host">${icon('crown')}</span>` : ''}<span>${esc(p.name)}</span></div>
-      ${p.bot ? '<span class="tag bot-tag" title="Played by the server: lands, creatures, attacks, blocks and counters">Bot</span>' : ''}
-      ${p.bot && host && !match
-    ? `<div class="seat-bot-pick"><select class="seat-bot-deck" data-bot-deck="${esc(p.id)}" aria-label="${esc(p.name)}'s deck">${(legalDecks().some((x) => x.id === p.deck) ? [] : [{ id: '', name: 'No legal deck' }]).concat(legalDecks()).map((x) => `<option value="${esc(x.id)}"${x.id === p.deck ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="icon-btn die-btn" data-bot-reroll="${esc(p.id)}" title="Reroll: another random deck legal in ${esc(m.name)}" aria-label="Reroll ${esc(p.name)}'s deck">${icon('dice')}</button></div>`
-    : `<div class="seat-deck${p.deckName ? '' : ' none'}">${p.deckName ? esc(p.deckName) : p.connected ? (p.id === me ? 'Pick a deck below' : 'Choosing a deck…') : 'Away'}</div>`}
-      ${p.bot ? botPersona(p, host && !match) : ''}
-      ${p.bot ? botDeckWarning(p.deck) : ''}
-      ${d ? pips(d.identity) : '<span class="pips-gap"></span>'}
-      <div class="seat-state">${p.ready ? `<span class="tag ok">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Ready</span>` : `<span class="tag">${p.connected ? 'Not ready' : 'Disconnected'}</span>`}</div>
-    </div>`);
+      ${canEdit ? `<button class="icon-btn${editBot.has(p.id) ? ' on' : ''}" data-edit-bot="${esc(p.id)}" aria-expanded="${editBot.has(p.id)}" title="Change its deck and character" aria-label="Change ${esc(p.name)}">${icon('edit')}</button>` : p.ready ? `<span class="seat-ok" title="Ready">${icon('check')}<span class="lbl">Ready</span></span>` : ''}
+      ${host && p.id !== me ? `<button class="icon-btn" data-kick="${esc(p.id)}" title="Remove ${esc(p.name)} from the table" aria-label="Remove ${esc(p.name)}">${icon('x')}</button>` : ''}
+      ${canEdit && editBot.has(p.id) ? botEditor(p) : ''}</div>`);
   }
-  // the + tile is a narrow column on the right, spanning every row, so it never wraps out of sight
-  const seatTiles = seatsHtml.length, cols = Math.min(4, seatTiles), rows = Math.ceil(seatTiles / cols);
-  const canAdd = host && !match && n < m.maxPlayers;
-  if (canAdd) seatsHtml.push(`<button class="seat add-seat" style="grid-column: ${cols + 1}; grid-row: 1 / span ${rows}" data-add-seat title="Add a seat (up to ${m.maxPlayers})">${icon('plus')}<span class="seat-open-t">Add a seat</span><span class="muted small">${n} of ${m.maxPlayers}</span></button>`);
-  $('seats').style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))${canAdd ? ' 88px' : ''}`;
-  $('seats').innerHTML = seatsHtml.join('');
-  for (const b of $('seats').querySelectorAll('[data-copy-invite]')) b.onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
-  for (const b of $('seats').querySelectorAll('[data-player]')) b.onclick = () => openPlayer(b.dataset.player, state.players.find((x) => x.account === b.dataset.player)?.name || b.dataset.player, { code: state.code });
-  for (const b of $('seats').querySelectorAll('[data-add-bot]')) b.onclick = () => send({ type: 'addBot' });
-  for (const b of $('seats').querySelectorAll('[data-add-seat]')) b.onclick = () => send({ type: 'option', key: 'seats', value: n + 1 });
-  for (const b of $('seats').querySelectorAll('[data-remove-seat]')) b.onclick = () => send({ type: 'option', key: 'seats', value: n - 1 });
-  for (const sel of $('seats').querySelectorAll('[data-bot-set]')) sel.onchange = () => send({ type: 'botSettings', playerId: sel.dataset.bot, [sel.dataset.botSet]: sel.value });
-  for (const sel of $('seats').querySelectorAll('[data-bot-deck]')) sel.onchange = () => { if (sel.value) setBotDeck(sel.dataset.botDeck, sel.value); };
-  for (const b of $('seats').querySelectorAll('[data-bot-reroll]')) b.onclick = () => {
+  if (host && !match && n < m.maxPlayers) rows.push(`<button type="button" class="link-btn add-seat" data-add-seat title="Up to ${m.maxPlayers}">${icon('plus')}Add a seat</button>`);
+  const seated = state.players.length;
+  $('seatCount').textContent = `${seated} of ${n}`;
+  $('seatsMore').textContent = document.querySelector('.wait-side').classList.contains('open') ? 'Done' : `${state.players.filter((p) => p.ready).length} of ${seated} ready`;
+  const keepSeat = document.activeElement?.closest?.('#seats') && document.activeElement.getAttributeNames().find((a) => a.startsWith('data-')), keepVal = keepSeat && document.activeElement.getAttribute(keepSeat);
+  $('seats').innerHTML = rows.join('');
+  if (keepSeat) $('seats').querySelector(`[${keepSeat}="${CSS.escape(keepVal)}"]`)?.focus({ preventScroll: true });
+
+  // The table is full and my deck is picked: everyone's decks, large, in place of the picker.
+  if (seated < n) picking = false;
+  const full = !match && seated >= Math.max(n, m.minPlayers) && (!mine() || (!!mine().deck && !picking));
+  document.querySelector('.wait-main').classList.toggle('is-full', full);
+  $('roomFull').classList.toggle('hidden', !full);
+  $('changeDeck').classList.toggle('hidden', !mine() || match || (!full && !picking));
+  $('changeDeck').textContent = picking ? 'Back to the table' : 'Change my deck';
+  if (full) {
+    $('fullSeats').style.setProperty('--n', String(Math.min(4, seated)));
+    $('fullSeats').innerHTML = state.players.map((p) => {
+      const d = p.deck && deckById(p.deck), canEdit = p.bot && host;
+      return `<section class="full-seat${p.ready ? ' ready' : ''}"><div class="full-art">${d ? deckThumb(d, 'full-pic') : ''}</div>
+        ${host && p.id !== me ? `<button class="icon-btn full-x" data-kick="${esc(p.id)}" title="Remove ${esc(p.name)} from the table" aria-label="Remove ${esc(p.name)}">${icon('x')}</button>` : ''}
+        <div class="full-body">${face(p, 'big')}<div class="two"><b>${esc(p.name)}</b><span>${esc(doingNow(p))}</span></div>
+          <div class="full-foot">${d ? pips(d.identity) : ''}<span class="spacer"></span>${canEdit ? `<button type="button" class="link-btn" data-edit-bot="${esc(p.id)}" aria-expanded="${editBot.has(p.id)}">${botLine(p)}</button>` : ''}${p.ready ? `<span class="seat-ok">${icon('check')}Ready</span>` : `<span class="muted">${p.connected || p.bot ? 'Not ready yet' : 'Away'}</span>`}</div>${canEdit && editBot.has(p.id) ? botEditor(p) : ''}</div></section>`;
+    }).join('');
+  } else $('fullSeats').innerHTML = '';
+  for (const b of $('waiting').querySelectorAll('[data-edit-bot]')) b.onclick = () => { const id = b.dataset.editBot; if (!editBot.delete(id)) editBot.add(id); renderWaiting(); };
+  for (const b of $('waiting').querySelectorAll('[data-player]')) b.onclick = () => openPlayer(b.dataset.player, state.players.find((x) => x.account === b.dataset.player)?.name || b.dataset.player, { code: state.code });
+  for (const b of $('waiting').querySelectorAll('[data-add-bot]')) b.onclick = () => send({ type: 'addBot' });
+  for (const b of $('waiting').querySelectorAll('[data-add-seat]')) b.onclick = () => send({ type: 'option', key: 'seats', value: n + 1 });
+  for (const b of $('waiting').querySelectorAll('[data-remove-seat]')) b.onclick = () => send({ type: 'option', key: 'seats', value: n - 1 });
+  for (const sel of $('waiting').querySelectorAll('[data-bot-set]')) sel.onchange = () => send({ type: 'botSettings', playerId: sel.dataset.bot, [sel.dataset.botSet]: sel.value });
+  for (const sel of $('waiting').querySelectorAll('[data-bot-deck]')) sel.onchange = () => { if (sel.value) setBotDeck(sel.dataset.botDeck, sel.value); };
+  for (const b of $('waiting').querySelectorAll('[data-bot-reroll]')) b.onclick = () => {
     b.classList.remove('rolling'); void b.offsetWidth; b.classList.add('rolling');
     rerollBotDeck(b.dataset.botReroll);
   };
-  for (const b of $('seats').querySelectorAll('[data-kick]')) b.onclick = async () => {
+  for (const b of $('waiting').querySelectorAll('[data-kick]')) b.onclick = async () => {
     const p = state.players.find((x) => x.id === b.dataset.kick);
     if (p?.bot || await askConfirm(`${p?.name || 'They'} will be removed from this table and can't rejoin it.`, { title: match ? 'Remove player and end the match?' : 'Remove player?', ok: 'Remove', danger: true })) send({ type: 'kick', playerId: b.dataset.kick });
   };
 
   // mode and house rules (only rebuilt when they change, so a slider isn't reset mid-drag)
-  $('hostOnly').classList.toggle('hidden', host);
+  const line = rulesLine(o, m);
+  $('rulesLine').textContent = `${line}.`; $('fullRules').textContent = line;
+  $('rulesOpen').textContent = host && !match ? 'Change' : 'See them';
+  $('hostOnly').textContent = match ? 'They stay as they are until the match ends.' : host ? 'Everyone sees changes at once.' : 'Only the host can change these.';
   const sig = JSON.stringify([o, host, !!match]);
   if ($('houseRules').dataset.sig !== sig) {
     $('houseRules').dataset.sig = sig;
-    $('modeCards').innerHTML = Object.values(STATIC.modes).map((x) => `<button class="mode-card${x.id === o.mode ? ' on' : ''}" data-mode="${x.id}" ${host && !match ? '' : 'disabled'} aria-pressed="${x.id === o.mode}"><b class="mode-name">${esc(x.name)}</b><span class="players">${playersRange(x)} players</span><span>${esc(MODE_BLURB[x.id] || '')}</span></button>`).join('');
+    const can = host && !match, dis = can ? '' : 'disabled';
+    $('modeCards').innerHTML = Object.values(STATIC.modes).map((x) => `<button type="button" role="radio" class="${x.id === o.mode ? 'on' : ''}" data-mode="${x.id}" ${can ? '' : 'disabled'} aria-checked="${x.id === o.mode}" title="${esc(`${MODE_BLURB[x.id] || ''} ${playersRange(x)} players.`)}">${esc(x.name)}</button>`).join('');
     const howto = { '1v1': ['tutorial:basics', 'New to Magic? How to play'], ffa: ['tutorial:ffa', 'How free-for-all differs from a duel'], commander: ['tutorial:commander', 'How Commander works'] }[o.mode];
     $('modeHowto').classList.toggle('hidden', !howto);
     if (howto) { $('modeHowto').dataset.wiki = howto[0]; $('modeHowto').textContent = howto[1]; }
     for (const b of $('modeCards').querySelectorAll('[data-mode]')) b.onclick = () => { if (b.dataset.mode !== o.mode) send({ type: 'option', key: 'mode', value: b.dataset.mode }); };
-    const dis = host && !match ? '' : 'disabled';
-    $('houseRules').innerHTML = `
-      <div class="rule-row"><span class="t">Public table</span>${sw('visibility', o.visibility === 'public', dis)}<span class="d">On: everyone sees it under Open tables and can join. Off: only people with the code or link, and friends you invite${host ? '' : ' (or the host lets in)'}.</span></div>
-      ${m.maxPlayers === 2 ? `
-      <div class="rule-row"><span class="t">Best of three</span>${sw('bestOf', o.bestOf === 3, dis)}<span class="d">First to two wins. Sideboard between games; the loser chooses who plays first.</span></div>` : ''}
-      <div class="rule-row"><span class="t">Response window</span><span class="val num" id="rwVal">${o.responseWindow} s</span>
-        <input class="range" type="range" min="2" max="8" step="1" value="${o.responseWindow}" id="rwRange" ${dis} aria-label="Response window in seconds">
-        <span class="d">How long everyone else gets to respond to a spell. Closes early when all pass.</span></div>
-      <div class="rule-row"><span class="t">Turn clock</span><span class="val num" id="tcVal">${clockText(o.turnClock)}</span>
-        <input class="range" type="range" min="0" max="5" step="1" value="${(o.turnClock || 0) / 60}" id="tcRange" ${dis} aria-label="Turn clock in minutes" aria-valuetext="${clockText(o.turnClock)}">
-        <span class="d">Time for your own turn, half of it in anyone else’s, and as much again in reserve for the whole game. Out of time, the table plays on for you; twice in a row, or three times, and you lose.</span></div>
-      <div class="rule-row"><span class="t">Windows for triggers</span>${sw('triggerWindows', o.triggerWindows === 'always', dis)}<span class="d">Triggered abilities open a window too. Off is faster, but hints at who can respond.</span></div>
-      <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards the table can’t run are played by hand. Off: only fully automated decks, and nothing is done by hand.</span></div>
-      <div class="rule-row"><span class="t">Approved decks only</span>${sw('approvedOnly', o.approvedOnly, dis)}<span class="d">Decks with custom cards need everyone’s approval first (Reviews). Off: they can be played once everyone at the table allows it.</span></div>
-      `;
+    const rule = (t, d, ctl) => `<div class="rule-row"><div><b>${t}</b><span>${d}</span></div>${ctl}</div>`;
+    $('houseRules').innerHTML = [
+      rule('Time to respond', 'How long everyone gets to answer a spell.', `<div class="rule-range"><input class="range" type="range" min="2" max="8" step="1" value="${o.responseWindow}" id="rwRange" ${dis} aria-label="Time to respond, in seconds"><span class="num" id="rwVal">${o.responseWindow} s</span></div>`),
+      rule('Turn clock', 'For when somebody thinks too long.', `<select class="input" id="tcPick" ${dis} aria-label="Turn clock">${[0, 1, 2, 3, 4, 5].map((x) => `<option value="${x * 60}"${(o.turnClock || 0) === x * 60 ? ' selected' : ''}>${clockText(x * 60)}</option>`).join('')}</select>`),
+      m.maxPlayers === 2 && rule('Best of three', 'First to two wins, with a sideboard between games.', sw('bestOf', o.bestOf === 3, dis, 'Best of three')),
+      rule('Pause for triggers', 'Give a response window to abilities that trigger.', sw('triggerWindows', o.triggerWindows === 'always', dis, 'Pause for triggers')),
+      rule('Cards by hand', 'Let people move cards freely when a card doesn’t run by itself.', sw('sandbox', o.sandbox, dis, 'Cards by hand')),
+      rule('Public table', 'Anyone on the server can see it and sit down.', sw('visibility', o.visibility === 'public', dis, 'Public table')),
+      rule('Unapproved decks', 'Allow decks whose custom cards friends haven’t approved.', sw('approvedOnly', !o.approvedOnly, dis, 'Unapproved decks')),
+    ].filter(Boolean).join('');
     const rw = $('rwRange');
     const fill = () => rw.style.setProperty('--fill', `${((rw.value - 2) / 6) * 100}%`);
     fill();
     rw.oninput = () => { $('rwVal').textContent = `${rw.value} s`; fill(); };
     rw.onchange = () => send({ type: 'option', key: 'responseWindow', value: Number(rw.value) });
-    const tc = $('tcRange');
-    const tcFill = () => { const text = clockText(tc.value * 60); tc.style.setProperty('--fill', `${(tc.value / 5) * 100}%`); $('tcVal').textContent = text; tc.setAttribute('aria-valuetext', text); };
-    tcFill();
-    tc.oninput = tcFill;
-    tc.onchange = () => send({ type: 'option', key: 'turnClock', value: tc.value * 60 });
-    for (const c of $('houseRules').querySelectorAll('input[data-opt]')) c.onchange = () => send({ type: 'option', key: c.dataset.opt, value: c.dataset.opt === 'visibility' ? (c.checked ? 'public' : 'private') : c.dataset.opt === 'bestOf' ? (c.checked ? 3 : 1) : c.dataset.opt === 'triggerWindows' ? (c.checked ? 'always' : 'canRespond') : c.checked });
+    $('tcPick').onchange = (e) => send({ type: 'option', key: 'turnClock', value: Number(e.target.value) });
+    const VALUE = { visibility: (on) => (on ? 'public' : 'private'), bestOf: (on) => (on ? 3 : 1), triggerWindows: (on) => (on ? 'always' : 'canRespond'), approvedOnly: (on) => !on };
+    for (const c of $('houseRules').querySelectorAll('input[data-opt]')) c.onchange = () => send({ type: 'option', key: c.dataset.opt, value: (VALUE[c.dataset.opt] || ((on) => on))(c.checked) });
   }
 
   document.querySelector('.deck-pick').classList.toggle('in-match', !!match);
-  if (match) renderSideboarding(match); else { $('deckPickTitle').textContent = 'Your deck'; side = null; renderDeckChoices(); }
+  if (match) renderSideboarding(match); else { $('deckPickTitle').textContent = 'Pick your deck'; side = null; renderDeckChoices(); }
   renderFoot();
 }
 
-const clockText = (s) => (s ? `${s / 60} min` : 'Off');
-const sw = (key, on, dis) => `<label class="switch"><input type="checkbox" data-opt="${key}" ${on ? 'checked' : ''} ${dis}><span class="track"></span></label>`;
+const clockText = (s) => (s ? `${s / 60} minute${s === 60 ? '' : 's'}` : 'No clock');
+const sw = (key, on, dis, label) => `<label class="switch"><input type="checkbox" data-opt="${key}" ${on ? 'checked' : ''} ${dis} aria-label="${label}"><span class="track"></span></label>`;
+// The house rules in a line: what most people would ask, then whatever isn't as usual.
+function rulesLine(o, m) {
+  return [
+    `${o.visibility === 'public' ? 'Public' : 'Private'} table`, `${o.responseWindow} seconds to respond`, o.turnClock ? `${clockText(o.turnClock)} a turn` : 'no turn clock',
+    m.maxPlayers === 2 && o.bestOf === 3 && 'best of three', o.triggerWindows !== 'always' && 'no pause for triggers', !o.sandbox && 'no cards by hand', !o.approvedOnly && 'unapproved decks allowed',
+  ].filter(Boolean).join(', ');
+}
 
 // ---------------------------------------------------------------- between the games of a match (server/game/match.js)
 const liveMatch = () => (state?.match && !state.match.over && state.phase === 'lobby' ? state.match : null);
@@ -835,14 +699,15 @@ function renderDeckChoices(force = false) {
   $('deckSearch').disabled = !p;
   if (box.dataset.sig !== sig || force) {
     box.dataset.sig = sig;
-    $('deckCount').textContent = p ? `${all.length} ${state.options.sandbox ? 'legal' : 'automated'} for ${state.mode.name}` : '';
+    $('deckCount').textContent = '';
+    $('deckSearch').placeholder = all.length ? `Search ${all.length} decks` : 'Search decks';
     if (!p) {
       box.innerHTML = `<div class="empty">${icon('eye')}<span>You're watching this table.<br>Spectators see the board, never a hand.</span></div>`;
     } else if (!all.length && !waiting.length && !out.size) {
-      box.innerHTML = `<div class="empty">${icon('library')}<span>${state.options.sandbox ? `No decks are legal for ${esc(state.mode.name)} yet.` : `No fully automated deck for ${esc(state.mode.name)}. The host can turn on “Sandbox for unscripted cards”.`}</span><button class="btn sm" id="toLibrary">Open the deck library</button></div>`;
+      box.innerHTML = `<div class="empty">${icon('library')}<span>${state.options.sandbox ? `No decks are legal for ${esc(state.mode.name)} yet.` : `No fully automated deck for ${esc(state.mode.name)}. The host can turn on “Cards by hand”.`}</span><button class="btn" id="toLibrary">Open your decks</button></div>`;
       $('toLibrary').onclick = () => openLibrary();
     } else if (!list.length) {
-      box.innerHTML = `<div class="empty">No deck matches “${esc(q)}”.</div>`;
+      box.innerHTML = `<div class="empty"><span>No deck matches “${esc(q)}”.</span></div>`;
     } else {
       // Commander decks are legal 60+ constructed decks too (100 singleton cards), but rarely what you
       // want outside Commander: in 1v1 and free-for-all they get their own group, last.
@@ -850,11 +715,11 @@ function renderDeckChoices(force = false) {
       const groups = {};
       for (const d of list) (groups[d.format === 'commander' && state.options.mode !== 'commander' ? CMD : groupOf(d)] ||= []).push(d);
       const label = (g) => (g === CMD ? `${g} <span class="dp-group-note">100-card singleton, playable as constructed</span>` : esc(g));
-      box.innerHTML = [...GROUP_ORDER, CMD].filter((g) => groups[g]).map((g) => `<div class="dp-group">${label(g)}</div>${groups[g].map((d) => `
-        <button class="deck-row${p.deck === d.id ? ' on' : ''}${out.has(d) ? ' out' : ''}" data-deck="${esc(d.id)}" aria-pressed="${p.deck === d.id}"${waiting.includes(d) ? ' disabled title="Everyone has to approve its custom cards first: see Reviews"' : out.has(d) ? ' disabled' : ''}>
-          ${deckThumb(d)}
-          <span style="min-width:0"><div class="nm">${esc(d.name)}</div><div class="sub">${pips(d.identity)}<span>${d.cards} cards</span></div>${out.has(d) ? `<div class="why">${esc(out.get(d))}</div>` : ''}</span>
-          ${p.deck === d.id ? `<span class="tag brass">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Chosen</span>` : waiting.includes(d) || (d.approval && d.approval.status !== 'approved') ? approvalTag(d.approval) : ''}
+      // One grid; the first group needs no heading, since it is what you came for.
+      box.innerHTML = [...GROUP_ORDER, CMD].filter((g) => groups[g]).map((g, i) => `${i || g === CMD ? `<h3 class="dp-group">${label(g)}</h3>` : ''}${groups[g].map((d) => `
+        <button class="deck-pic-btn${p.deck === d.id ? ' on' : ''}${out.has(d) ? ' out' : ''}" data-deck="${esc(d.id)}" aria-pressed="${p.deck === d.id}"${waiting.includes(d) ? ' disabled title="Everyone has to approve its custom cards first: see Reviews"' : out.has(d) ? ` disabled title="${esc(out.get(d))}"` : ''}>
+          <span class="pic">${deckThumb(d, 'pic-art')}${p.deck === d.id ? `<i>${icon('check')}</i>` : ''}</span>
+          <span class="nm">${esc(d.name)}</span><span class="sub">${pips(d.identity)}${waiting.includes(d) || (d.approval && d.approval.status !== 'approved') ? approvalTag(d.approval) : ''}</span>${out.has(d) ? `<span class="why">${esc(out.get(d))}</span>` : ''}
         </button>`).join('')}`).join('');
       for (const b of box.querySelectorAll('[data-deck]')) {
         b.onclick = () => { if (b.dataset.deck !== mine()?.deck) send({ type: 'deck', id: b.dataset.deck }); };
@@ -875,24 +740,14 @@ async function renderDeckPreview(id) {
   previewFor = id;
   const d = id && deckById(id);
   if (!d) {
-    box.innerHTML = `<div class="empty" style="height:100%">${icon('cards')}<span>${mine() ? 'Pick a deck to bring to the table.<br>Hover one to preview it here.' : 'No deck: you’re watching.'}</span></div>`;
+    box.innerHTML = `<span class="muted">${mine() ? 'Pick a deck to bring to the table.' : 'You’re watching this table.'}</span>`;
     return;
   }
-  const auto = d.scripted || { full: 0, total: d.cards };
-  box.innerHTML = `<div id="dpCard"></div>
-    <h3>${esc(d.name)}</h3>
-    <div class="facts">${pips(d.identity)}<span>${d.cards} cards</span><span>·</span><span>${d.format === 'commander' ? 'Commander' : 'Constructed'}</span></div>
-    <div class="facts"><span>${auto.full ? `${auto.full} of ${auto.total} cards automated` : 'Played by hand, in the sandbox'}</span></div>
-    <button class="btn sm ghost" id="dpOpen">${icon('cards')}See the full list</button>`;
-  const open = box.querySelector('#dpOpen'); if (open) open.onclick = () => openBuilder(d.id);
-  if (d.keyCard) {
-    const c = await cardData(d.keyCard);
-    if (previewFor !== id || !c) return;
-    const { renderCard } = await import('./card-frame.js');
-    const el = renderCard(c, { size: 'hover' });
-    el.dataset.cardRef = d.keyCard;
-    box.querySelector('#dpCard')?.replaceChildren(el);
-  }
+  const auto = d.scripted || { full: 0, total: d.cards }, hand = auto.total - auto.full;
+  const facts = [`${d.cards} cards`, !auto.full ? 'played by hand' : hand ? `${hand} played by hand` : 'plays fully by itself'];
+  const draw = (lead) => { box.innerHTML = `<div class="two"><b>${esc(d.name)}</b><span>${esc([lead, ...facts].filter(Boolean).join(' · '))}</span></div><button type="button" class="link-btn" id="dpOpen">See all cards</button>`; $('dpOpen').onclick = () => openDeck(d.id); };
+  draw('');
+  if (d.format === 'commander' && d.keyCard) { const c = await cardData(d.keyCard); if (previewFor === id && c) draw(`Commander: ${c.name}`); }
 }
 
 function renderFoot() {
@@ -902,16 +757,18 @@ function renderFoot() {
   const noDeck = players.filter((x) => !x.deck);
   const away = players.filter((x) => !x.bot && x.connected === false);
   const names = (l) => l.map((x) => (x.id === me ? 'you' : x.name)).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const count = (k) => ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][k] || k;
   let reason = '';
-  if (players.length < m.minPlayers) reason = `${m.name} needs ${m.minPlayers === m.maxPlayers ? '' : 'at least '}${m.minPlayers} players. Waiting for ${m.minPlayers - players.length} more: share the invite.`;
+  const short = m.minPlayers - players.length, spare = (state.options?.seats ?? 0) - players.length;
+  if (short > 0) reason = `${count(short)} more player${short === 1 ? '' : 's'} and ${host ? 'you' : 'the host'} can start. ${host ? 'Invite a friend or add a bot.' : 'Waiting for more players.'}`;
   else if (players.length > m.maxPlayers) reason = `${m.name} is for ${playersRange(m)} players, and ${players.length} are seated. ${host ? 'Pick another mode.' : 'The host needs to pick another mode.'}`;
-  else if (state.options?.seats != null && players.length < state.options.seats) reason = `${state.options.seats - players.length} seat${state.options.seats - players.length === 1 ? ' is' : 's are'} still open. ${host ? 'Share the invite, add a bot, or remove the seat.' : 'Waiting for more players.'}`;
+  else if (spare > 0) reason = `${count(spare)} seat${spare === 1 ? ' is' : 's are'} still open. ${host ? 'Invite someone, add a bot, or remove the seat.' : 'Waiting for more players.'}`;
   else if (away.length) reason = `${names(away)} ${away.length === 1 ? 'is' : 'are'} not at the table. ${host ? 'Wait for them, or remove them.' : 'Waiting for them to come back.'}`;
-  else if (noDeck.length) reason = `Waiting for ${names(noDeck)} to choose a deck.`;
-  else if (notReady.length) reason = `Waiting for ${names(notReady)} to be ready.`;
+  else if (noDeck.length) reason = noDeck[0].id === me && noDeck.length === 1 ? 'Pick a deck to bring to the table.' : `Waiting for ${names(noDeck)} to choose a deck.`;
+  else if (notReady.length) reason = notReady.length === 1 && notReady[0].id === me ? `Everyone is waiting for you. Press “I’m ready”.` : `Waiting for ${names(notReady)}. ${host ? 'You' : 'The host'} can start once everyone is ready.`;
   const unapproved = players.filter((x) => x.unapproved), unsure = unapproved.length ? players.filter((x) => !x.bot && !x.allowUnapproved) : [];
   if (!reason || notReady.length) {
-    if (unapproved.length && state.options.approvedOnly) reason = `${unapproved.length === 1 && unapproved[0].id === me ? 'Your deck isn’t' : `${names(unapproved)} brought ${unapproved.length === 1 ? 'a deck that isn’t' : 'decks that aren’t'}`} approved. Pick another, or ${host ? 'turn' : 'ask the host to turn'} off “Approved decks only”.`;
+    if (unapproved.length && state.options.approvedOnly) reason = `${unapproved.length === 1 && unapproved[0].id === me ? 'Your deck isn’t' : `${names(unapproved)} brought ${unapproved.length === 1 ? 'a deck that isn’t' : 'decks that aren’t'}`} approved. Pick another, or ${host ? 'turn' : 'ask the host to allow'} “Unapproved decks” in the house rules.`;
     else if (!reason && unsure.length) reason = `Waiting for ${names(unsure)} to allow unapproved decks.`;
   }
   const ask = !!p && !!unapproved.length && !state.options.approvedOnly;
@@ -922,17 +779,21 @@ function renderFoot() {
   if (sideBad) reason = sideBad;
   const ok = !reason;
   $('waitStatus').className = `wait-status${ok ? ' ok' : ''}`;
-  $('waitStatus').innerHTML = `${icon(ok ? 'ok' : 'info')}<span>${esc(ok ? (host ? 'Everyone is ready. Start when you like.' : 'Everyone is ready. Waiting for the host to start.') : reason)}</span>`;
+  $('waitStatus').textContent = ok ? (host ? 'Everyone is ready. Start when you like.' : 'Everyone is ready. Waiting for the host to start.') : reason;
+  // One gold button: "I'm ready" until I am, then the host's Start.
+  const starts = host && (!p || p.ready);
   $('readyBtn').classList.toggle('hidden', !p);
   if (p) {
-    $('readyBtn').classList.toggle('on', !!p.ready);
-    $('readyBtn').innerHTML = `<span class="box">${icon('check')}</span>${p.ready ? 'Ready' : 'Ready?'}`;
+    $('readyBtn').className = `btn lg ${p.ready ? 'is-ready' : 'primary'}`;
+    $('readyBtn').innerHTML = p.ready ? `${icon('check')}Ready` : 'I’m ready';
     $('readyBtn').disabled = !p.deck || !!sideBad;
-    $('readyBtn').title = sideBad || (p.deck ? (p.ready ? 'Click to stand down' : 'Tell the table you are ready') : 'Pick a deck first');
+    $('readyBtn').title = sideBad || (p.deck ? (p.ready ? 'Press again if you need more time' : 'Tell the table you are ready') : 'Pick a deck first');
     $('readyBtn').setAttribute('aria-pressed', String(!!p.ready));
   }
-  $('startBtn').classList.toggle('hidden', !host);
+  $('startBtn').classList.toggle('hidden', !starts);
   $('startBtn').disabled = !ok;
+  const r = players.filter((x) => x.ready).length;
+  $('startBtn').innerHTML = ok ? 'Start' : `${icon('clock')}<span>Start, ${r} of ${Math.max(players.length, m.minPlayers, state.options?.seats ?? 0)} ready</span>`;
   $('startBtn').title = ok ? 'Shuffle up and deal' : reason;
 }
 
@@ -953,30 +814,35 @@ async function loadPreviewHandlers() {
     if (e.message !== 'Logged out') { document.body.insertAdjacentHTML('beforeend', `<div class="banner">${esc(e.message)}</div>`); }
     return;
   }
-  setupTavern();
+  const sit = (code, extra) => { wantRoom = true; if (state?.code === code) render([]); else join(code, extra); };
+  for (const b of document.querySelectorAll('[data-open-settings]')) { b.innerHTML = icon('gear'); b.onclick = () => openSettings(); }
+  initHome({ openReviews, api, toast, show, ME, modes: () => STATIC.modes, state: () => state, seats, create: createTable, join: sit, rejoin: sit, render: () => { wantRoom = true; render([]); },
+    openLibrary, openEditor, openStats: () => openStats(), refreshDecks: () => refreshDecks().catch(() => {}) });
   setupWaiting();
-  initPeople({ api, toast, askConfirm, send, join: (code) => { wantRoom = true; join(code); }, ME, getDecks, modes: () => STATIC.modes, state: () => state, openStats });
-  recoveryNudge();
-  initDecks({ openReviews, ai: !!STATIC.ai, api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
-  initOfficial({ api, toast, show, ME, openLibrary, openBuilder, refreshDecks, cardData, hoverCard, hideHover });
-  initStats({ api, show, ME, modeName, getPreview: () => preview, watch: watchReplay });
-  initReviews({ api, toast, askConfirm, show, ME, openBuilder, refreshDecks });
-  initEditor({ api, toast, askConfirm, show, ME, tryCard: (card) => practise({ card }), onSetsChanged: () => { forgetCustom(); preview?.forgetCustom(); loadSetKeywords(); } });
+  initPeople({ api, toast, askConfirm, send, join: sit, ME, getDecks, loadDecks: () => refreshDecks().catch(() => {}), modes: () => STATIC.modes, state: () => state, openStats, openLibrary, inviteTo, tables, onPeople: drawHero });
+  initDecks({ api, toast, askConfirm, ME, getPreview: () => preview,
+    onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); drawLibrary(); },
+    onCollectionChanged: async (c) => { if (!c?.counts) redrawCollection(); collectionChanged(); await refreshDecks().catch(() => {}); } });
+  const backToTavern = () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby');
+  initLibrary({ api, toast, show, ME, backToTavern, playDeck });
+  initDeckPage({ api, toast, show, ME, playDeck, openReviews, copyText, backToTavern });
+  initBuilder({ api, toast, askConfirm, show, ME, ai: !!STATIC.ai, playDeck, openReviews, openEditor, copyText, backToTavern });
+  initStats({ api, show, ME, modeName, getDecks, getPreview: () => preview, watch: watchReplay });
+  initReviews({ api, toast, askConfirm, show, ME, openBuilder, openEditor, refreshDecks });
+  initEditor({ api, toast, askConfirm, show, ME, openReviews, openBuilder, getDecks, tryCard: (card) => practise({ card }), onSetsChanged: () => { forgetCustom(); preview?.forgetCustom(); loadSetKeywords(); } });
   initReplay({ api, toast, loadPreview, close: endReplay, me: () => ME.player?.id, settings: { getSettings, onSettingsChange, openSettings } });
-  $('statsBtn').onclick = () => openStats();
-  if (!ME.player) $('statsBtn').textContent = 'Player stats';
   pruneSeats();
   show('lobby');
   refreshDecks().catch(() => {});
-  renderHeroFan();
   cardStatus().catch(() => {});
   loadPreviewHandlers();
   loadSetKeywords();
   installLongPress();
   installWiki();
   connect();
-  const replay = new URLSearchParams(location.search).get('replay');
+  const asked = new URLSearchParams(location.search), replay = asked.get('replay'), deck = asked.get('deck');
   if (replay && ME.player) watchReplay(replay);
+  else if (deck) { history.replaceState(null, '', '/'); openDeck(deck); } // a shared link (deck-page.js)
   if (ME.tempPassword) openSettings({ tab: 'account' }); // the host reset it: choose your own
 })();
 
@@ -998,8 +864,3 @@ function practise(what) {
   trying = !!what.card;
   send({ type: 'practice', ...what });
 }
-
-// keyboard: Esc from the deck screens goes back
-addEventListener('keydown', (e) => {
-  if (e.key === '/' && screen === 'lobby' && document.activeElement === document.body) { e.preventDefault(); $('code').focus(); }
-});

@@ -9,8 +9,11 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="home.css">
 <link rel="stylesheet" href="card-frame.css">
+<link rel="stylesheet" href="decks.css">
 <link rel="stylesheet" href="table.css">
+<link rel="stylesheet" href="replay.css">
 <link rel="stylesheet" href="preview.css">
 <link rel="stylesheet" href="wiki.css">
 <link rel="stylesheet" href="stats.css">
@@ -19,117 +22,123 @@
 </head>
 <body>
 <div id="app">
-  <div id="boot" class="loading boot" role="status"><span class="spin"></span>Opening the tavern…</div>
-  <!-- Tavern (main menu) -->
-  <section id="lobby" class="screen tavern hidden" aria-label="Tavern">
-    <header class="appbar">
-      <a class="brand" href="/" aria-label="MTG Online"><span id="brandSigil"></span><span class="brand-name">MTG Online</span></a>
-      <span class="spacer"></span>
-      <div id="whoami" class="who"></div>
-      <button id="wikiBtn" class="icon-btn" data-wiki="search"></button>
-      <button id="settingsBtn" class="icon-btn gear" aria-label="Settings" title="Settings"></button>
-      <button id="switchUser" class="btn ghost sm" title="Log in as another player in this tab only"></button>
-      <button id="logout" class="btn ghost sm"></button>
-    </header>
-    <main class="tavern-main">
-      <section class="tavern-hero">
-        <div class="hero-copy">
-          <span id="heroSigil"></span>
-          <p class="eyebrow" id="greeting">Welcome</p>
-          <h1 class="display">MTG Online</h1>
-          <p class="lede">Pull up a chair, shuffle up and play: a table with friends, or a game with whoever’s waiting.</p>
-          <div class="hero-actions">
-            <button id="createBtn" class="btn primary lg"></button>
-            <button id="findBtn" class="btn lg"></button>
-            <div class="code-join">
-              <label for="code">Join</label>
-              <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" aria-describedby="codeHint">
-            </div>
-            <span id="codeHint" class="code-hint">Type a table’s four-character code, or press <kbd>/</kbd></span>
-          </div>
-          <div id="rejoin"></div>
-          <div id="learnNudge"></div>
-          <div id="recoveryNudge"></div>
-        </div>
-        <div id="heroFan" class="hero-fan" aria-hidden="true"></div>
+  <div id="boot" class="loading boot" role="status"><span class="spin"></span>One moment…</div>
+  <!-- The top bar: one for every menu screen (app.js show()). The table, its waiting room, the deckbuilder and a replay have their own. -->
+  <header id="topbar" class="topbar hidden">
+    <a class="brand" id="brand" href="/" aria-label="MTG Online"><span id="brandSigil"></span><span class="brand-name">MTG Online</span></a>
+    <nav aria-label="Main">
+      <button type="button" id="playBtn" data-nav="lobby">Play</button>
+      <button type="button" id="decksBtn" data-nav="decks">Decks</button>
+      <button type="button" id="editorBtn" data-nav="workshop">Workshop<span id="reviewsCount" class="count hidden" title="Decks waiting for your answer"></span></button>
+      <button type="button" id="learnBtn" data-nav="learn">Learn</button>
+      <button type="button" id="statsBtn" data-nav="stats">Stats</button>
+    </nav>
+    <span class="spacer"></span>
+    <button type="button" id="backToTable" class="btn sm hidden"></button>
+    <button id="wikiBtn" class="icon-btn" data-wiki="search"></button>
+    <button type="button" id="whoami" class="who" aria-haspopup="menu" aria-expanded="false"></button>
+  </header>
+
+  <!-- Home -->
+  <section id="lobby" class="screen home hidden" aria-label="Play">
+    <main class="page home-main">
+      <section class="hero home-hero" aria-live="polite">
+        <div class="hero-copy" id="heroCopy"></div>
       </section>
-
-      <div class="tavern-panels">
-        <section class="panel tables-panel" aria-labelledby="tablesTitle">
-          <header class="panel-head"><h2 id="tablesTitle">Open tables</h2><span class="spacer"></span><span class="live" title="Updates every few seconds"><i class="dot"></i>Live</span></header>
-          <div id="openGames" class="tables-list"></div>
+      <section class="ways" id="ways">
+        <div id="wayTable" class="hidden">
+          <b id="wayTableIcon"></b>
+          <span>Private by default, or public so anyone can sit down.</span>
+          <div><button type="button" class="btn" data-create>Create a table</button></div>
+        </div>
+        <div id="wayFind">
+          <b id="wayFindIcon"></b>
+          <span>Get matched with whoever is waiting in a timed environment.</span>
+          <div><button type="button" class="btn" id="findBtn"><span class="not-phone">Start looking</span><span class="phone-only">Find a game</span></button></div>
+        </div>
+        <div>
+          <label for="code"><b id="wayCodeIcon"></b></label>
+          <span id="codeHint">Four characters from the host. Press <kbd>/</kbd> to type it.</span>
+          <form id="codeForm"><input id="code" class="input code-in" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false" aria-describedby="codeHint"><button type="submit" class="btn">Join</button></form>
+        </div>
+      </section>
+      <div id="learnNudge"></div>
+      <div class="home-cols">
+        <section aria-labelledby="friendsTitle">
+          <div class="h2row"><h2 id="friendsTitle">Friends</h2><span id="friendsCount" class="badge hidden" title="Friend requests"></span><span class="spacer"></span><button id="friendsAdd" class="link-btn"></button></div>
+          <div id="friendsBody" class="rows"></div>
         </section>
-
-        <section class="panel record-panel" aria-labelledby="recordTitle">
-          <header class="panel-head"><h2 id="recordTitle">Your record</h2><span class="spacer"></span><button id="statsBtn" class="btn ghost sm">All your stats</button></header>
-          <div id="record" class="record-body"></div>
+        <section aria-labelledby="tablesTitle" id="tablesCol">
+          <div class="h2row"><h2 id="tablesTitle">Public tables</h2><span class="spacer"></span><button type="button" id="allTables" class="link-btn hidden">See all</button></div>
+          <div id="openGames" class="rows"></div>
         </section>
-
-        <section class="panel workshop-panel" aria-labelledby="workshopTitle">
-          <header class="panel-head"><h2 id="workshopTitle">Workshop</h2></header>
-          <nav class="tiles" aria-labelledby="workshopTitle">
-            <button class="tile" id="decksBtn"></button>
-            <button class="tile" id="builderBtn"></button>
-            <button class="tile" id="editorBtn"></button>
-            <button class="tile" id="reviewsBtn"></button>
-          </nav>
-        </section>
-
-        <section class="panel friends-panel" aria-labelledby="friendsTitle">
-          <header class="panel-head"><h2 id="friendsTitle">Friends</h2><span id="friendsCount" class="tile-count hidden" title="Friend requests"></span><span class="spacer"></span><button id="friendsAdd" class="btn ghost sm"></button></header>
-          <div id="friendsBody" class="friends-body"></div>
-        </section>
-
-        <section class="panel learn-panel" aria-labelledby="learnTitle">
-          <header class="panel-head"><h2 id="learnTitle">Learn to play</h2></header>
-          <div id="learnBody" class="learn-body"></div>
+        <section aria-labelledby="homeLessons" id="lessonsCol" class="hidden">
+          <div class="h2row"><h2 id="homeLessons">Short lessons</h2><span class="spacer"></span><button type="button" id="allLessons" class="link-btn"></button></div>
+          <div id="homeLessonList" class="rows"></div>
         </section>
       </div>
     </main>
-    <footer class="tavern-foot"><span id="cardStatus"></span><button id="refreshCards" class="btn ghost sm hidden" title="Download the latest Scryfall card data (host only)"></button></footer>
-    <p class="fan-note">An unofficial fan project, free to play. Not made or endorsed by Wizards of the Coast. Magic: The Gathering, its cards and its art are © Wizards of the Coast LLC.</p>
+    <footer class="home-foot">
+      <p><span id="cardStatus"></span><button id="refreshCards" class="link-btn hidden" title="Download the latest Scryfall card data (host only)"></button></p>
+      <p>An unofficial fan project, free to play. Not made or endorsed by Wizards of the Coast. Magic: The Gathering, its cards and its art are © Wizards of the Coast LLC.</p>
+    </footer>
   </section>
+
+  <!-- Learn -->
+  <section id="learn" class="screen hidden" aria-label="Learn"><main class="page" id="learnBody"></main></section>
 
   <!-- Waiting room -->
   <section id="waiting" class="screen wait hidden" aria-label="Waiting room">
-    <header class="appbar">
-      <button id="waitLeave" class="btn ghost back"></button>
-      <div class="appbar-title"><h1>Table <span id="waitCode" class="wait-code"></span></h1><span id="waitMode" class="tag brass"></span></div>
+    <header class="ownbar">
+      <button id="waitLeave" class="icon-btn" aria-label="Leave the table" title="Leave the table"></button>
+      <h1>Table <span id="waitCode"></span></h1>
       <span class="spacer"></span>
-      <div class="invite"><span id="shareLink"></span><button id="copyInvite" class="btn sm"></button></div>
-      <button id="inviteFriends" class="btn sm"></button>
-      <button class="icon-btn gear" data-open-settings aria-label="Settings" title="Settings"></button>
+      <div id="modeCards" class="seg mode-seg" role="radiogroup" aria-label="Mode"></div>
+      <span class="spacer"></span>
+      <button id="copyInvite2" class="icon-btn phone-only" aria-label="Copy the invite link"></button>
+      <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings"></button>
     </header>
     <main class="wait-main">
-      <div class="wait-left">
+      <section id="roomFull" class="room-full hidden" aria-labelledby="fullTitle">
+        <div class="page-head"><h1 id="fullTitle">The table is full</h1><span class="spacer"></span><span id="fullRules" class="muted"></span><button type="button" class="link-btn" data-rules>House rules</button></div>
+        <div id="fullSeats" class="full-seats"></div>
+      </section>
+      <section class="deck-pick" aria-labelledby="deckPickTitle">
+        <div class="h2row">
+          <h2 id="deckPickTitle">Pick your deck</h2><span id="deckCount" class="muted"></span>
+          <span class="spacer"></span>
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="deckSearch" class="input" placeholder="Search decks" spellcheck="false" aria-label="Search decks"></div>
+          <button id="randomDeck" class="btn"></button>
+        </div>
+        <div id="deckChoices" class="dp-list" role="group" aria-label="Decks legal for this mode"></div>
+        <div id="deckPreview" class="dp-preview" aria-live="polite"></div>
+      </section>
+      <aside class="wait-side" aria-labelledby="seatsTitle">
+        <div class="h2row"><h2 id="seatsTitle">Seats</h2><span class="spacer"></span><span id="seatCount" class="muted"></span><button type="button" id="seatsMore" class="link-btn phone-only" aria-expanded="false" aria-controls="seats"></button></div>
         <div id="seats" class="seats"></div>
-        <section class="panel deck-pick" aria-labelledby="deckPickTitle">
-          <header class="panel-head">
-            <h2 id="deckPickTitle">Your deck</h2><span id="deckCount" class="muted small ui"></span>
-            <span class="spacer"></span>
-            <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="deckSearch" class="input" placeholder="Search decks" spellcheck="false" aria-label="Search decks"></div>
-            <button id="randomDeck" class="btn"></button>
-          </header>
-          <div class="dp-body">
-            <div id="deckChoices" class="dp-list" role="group" aria-label="Decks legal for this mode"></div>
-            <div id="deckPreview" class="dp-preview"></div>
-          </div>
+        <div class="invite-row"><button id="inviteFriends" class="btn"></button><button id="copyInvite" class="btn"></button></div>
+        <section class="rules-box" aria-labelledby="rulesBoxTitle">
+          <div><b id="rulesBoxTitle">House rules</b><button type="button" class="link-btn" id="rulesOpen" data-rules>Change</button></div>
+          <p id="rulesLine"></p>
+          <a href="#" id="modeHowto" class="wk-link"></a>
         </section>
-      </div>
-      <aside class="panel wait-rules" aria-labelledby="modeTitle">
-        <header class="panel-head"><h2 id="modeTitle">Mode</h2><span class="spacer"></span><span id="hostOnly" class="tag" title="Only the host can change these; you see every change live">Set by the host</span></header>
-        <div id="modeCards" class="mode-cards"></div>
-        <a href="#" id="modeHowto" class="mode-howto wk-link"></a>
-        <header class="panel-head" style="padding-top:20px"><h2>House rules</h2></header>
+      </aside>
+      <div id="rulesShade" class="rules-shade" hidden></div>
+      <aside id="rulesPanel" class="rules-panel" role="dialog" aria-modal="true" aria-labelledby="rulesTitle" hidden>
+        <div class="rules-head"><h2 id="rulesTitle">House rules</h2><button type="button" class="icon-btn" data-rules-done aria-label="Close"></button></div>
         <div id="houseRules" class="rules-list"></div>
+        <div class="rules-foot"><span id="hostOnly"></span><button type="button" class="btn primary" data-rules-done>Done</button></div>
       </aside>
     </main>
     <footer class="wait-foot">
-      <div id="waitStatus" class="wait-status"></div>
+      <div id="waitStatus" class="wait-status" role="status"></div>
       <label id="allowBox" class="allow-unapproved hidden"><span class="switch"><input type="checkbox" id="allowUnapproved"><span class="track"></span></span>Allow unapproved decks</label>
-      <button id="readyBtn" class="btn ready-toggle"></button>
-      <button id="startBtn" class="btn primary lg">Start game</button>
+      <button type="button" class="btn lg phone-only" data-rules>Rules</button>
+      <button id="changeDeck" class="btn lg hidden">Change my deck</button>
+      <button id="readyBtn" class="btn lg"></button>
+      <button id="startBtn" class="btn primary lg">Start</button>
     </footer>
+    <div hidden id="shareLink"></div>
   </section>
 
   <!-- The game table (public/table/table.js mounts into #tableRoot) -->
@@ -137,11 +146,10 @@
     <div id="tableRoot"></div>
   </section>
 
-  <!-- Deck library and deckbuilder (decks.js) -->
-  <section id="decks" class="screen library hidden" aria-label="Deck library"></section>
+  <!-- Decks (library.js), one deck (deck-page.js) and the deckbuilder (builder.js) -->
+  <section id="decks" class="screen hidden" aria-label="Decks"></section>
+  <section id="deck" class="screen hidden" aria-label="Deck"></section>
   <section id="builder" class="screen builder hidden" aria-label="Deckbuilder"></section>
-  <!-- Official deck browser (official.js) -->
-  <section id="official" class="screen library official hidden" aria-label="Official decks"></section>
   <!-- Player stats (stats.js) -->
   <section id="stats" class="screen stats hidden" aria-label="Player stats"></section>
 

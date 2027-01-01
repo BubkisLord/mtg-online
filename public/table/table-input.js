@@ -17,9 +17,9 @@ export function installInput(tp, { ctx, el, onReport, root, ui }) {
     if (!pl) return;
     if (noHands(ctx)) return sayNoHands(ctx);
     const n = pl.counts?.library ?? 0;
-    if (pid === ctx.me) return ui.openMenu(libraryActions(ctx), anchor, { title: `Library · ${n}` });
+    if (pid === ctx.me) return ui.openMenu(libraryActions(ctx), anchor, { title: `Your library, ${n} cards` });
     if (pl.lost || pl.conceded || selfPlayer()?.lost) return;
-    ui.openMenu(opponentLibraryActions(ctx, pid), anchor, { title: `${pl.name}’s library · ${n}` });
+    ui.openMenu(opponentLibraryActions(ctx, pid), anchor, { title: `${pl.name}’s library, ${n} cards` });
   }
   function bumpLife(pid, d) {
     if (!ctx.me || !d) return;
@@ -44,13 +44,18 @@ export function installInput(tp, { ctx, el, onReport, root, ui }) {
     const st = ctx.state;
     if (st.phase === 'ended') { ctx.dismissed.results = false; renderOverlays(ctx); return; }
     if (st.phase !== 'playing' || performance.now() < tp.heldUntil) return;
+    const btn = el.action.querySelector('[data-act="primary"]');
+    if (st.priority?.mine) { tp.pressedAt = performance.now(); return ctx.send({ type: 'pass' }); }
+    if (btn.disabled) return;
     tp.pressedAt = performance.now();
-    switch (el.action.querySelector('[data-act="primary"]').dataset.mode) {
+    switch (btn.dataset.mode) {
       case 'combat': return ctx.send({ type: 'nextStep', to: 'attackers' });
       case 'attack': return ctx.send({ type: 'declareAttackers' });
       case 'block': return ctx.send({ type: 'declareBlockers' });
       case 'damage': return ctx.send({ type: 'combatDamage' });
-      case 'pass': return ctx.send({ type: 'pass' });
+      case 'skip': return startPassing();
+      case 'passing': return stopPassing();
+      case 'byhand': ctx.byHand = null; tp.renderAction(); return tp.renderSide();
       case 'discard': return discardDown();
       case 'next': return ctx.send({ type: st.turn.step === 'cleanup' ? 'endTurn' : 'nextStep' });
       default: return undefined;
@@ -75,6 +80,11 @@ export function installInput(tp, { ctx, el, onReport, root, ui }) {
   const kb = (id) => keyLabel(ctx.settings.keybinds?.[id]);
   // Z and the Undo button: your own last action, else ask whoever did the last thing by hand (server/game/undo.js)
   function takeBack() {
+    if (ctx.lifePending.size) { // life just clicked and not sent yet: that is the last thing I did
+      for (const v of ctx.lifePending.values()) clearTimeout(v.timer);
+      ctx.lifePending.clear();
+      return refreshPlates();
+    }
     const u = ctx.state.undo;
     if (u?.mine) ctx.send({ type: 'undo' });
     else if (u?.canAsk) { ctx.send({ type: 'requestUndo' }); ui.toast('Asked them to take it back'); }
@@ -94,7 +104,7 @@ export function installInput(tp, { ctx, el, onReport, root, ui }) {
   function shortcutsHelp() {
     ui.modal('tb-help', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: 'Keyboard and mouse' }));
-      const rows = [[kb('nextStep'), 'Next step · confirm'], [`Hold ${kb('nextStep')}`, 'Pass until your next turn (a spell or ability stops it)'], [kb('endTurn'), 'End turn'], [kb('undo'), 'Take back your last action, or ask for the last by-hand one'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], [/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', 'Search the rules wiki and tutorials'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']].filter(([, v]) => !noHands(ctx) || !/^(Draw a card|Mill a card|Scry 1|Shuffle your|Untap all|Tap or untap the card|Life ±5|Move a card)/.test(v))
+      const rows = [[kb('nextStep'), 'Press the big button: next step, confirm, pass'], [`Hold ${kb('nextStep')}`, 'Skip to your next turn (a spell, an ability or an attack stops it)'], [kb('endTurn'), 'End turn'], [kb('undo'), 'Take back your last action, or ask for the last by-hand one'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the clock while you think'], [kb('counter'), 'Counter the spell on top of the stack'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], [/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', 'Search the rules wiki and tutorials'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']].filter(([, v]) => !noHands(ctx) || !/^(Draw a card|Mill a card|Scry 1|Shuffle your|Untap all|Tap or untap the card|Life ±5|Move a card)/.test(v))
         .map(([k, v]) => (noHands(ctx) ? [k, v.replace('Tap or untap your permanent', 'Tap a land for mana').replace(', or ask for the last by-hand one', '')] : [k, v]));
       box.append(h('div.tb-keys', { html: rows.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('') }));
       box.append(h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Rebind keys…', on: { click: () => { done(); openSettings(); } } }), h('button.tb-btn.primary', { type: 'button', text: 'Close', on: { click: () => done() } })));
@@ -115,7 +125,9 @@ export function installInput(tp, { ctx, el, onReport, root, ui }) {
       if (ui.escape()) return;
       if (ctx.overlays?.escape()) return;
       if (ctx.zoomPid) { ctx.zoomPid = null; ctx.userZoom = null; tp.layout(); return; }
-      ctx.preview?.closePreviews?.();
+      if (ctx.preview?.isPreviewOpen?.()) { ctx.preview.closePreviews(); return; }
+      if (ctx.logOpen) { ctx.logOpen = false; tp.renderLog(); return; }
+      if (tp.escSecond && !document.querySelector('.tb-scrim')) tp.second(); // No attack, No blocks
       return;
     }
     if (!e.ctrlKey && !e.altKey && !document.querySelector('.tb-scrim') && ctx.overlays?.flipKey(e.key)) { e.preventDefault(); return; }
@@ -126,13 +138,15 @@ export function installInput(tp, { ctx, el, onReport, root, ui }) {
       // held down: "Pass until…" your next turn (your own turn ends first), or until something goes on the stack
       if (!e.repeat) ctx.passHeld = false;
       if (e.repeat) { if (!ctx.passHeld && st.phase === 'playing' && ctx.me && !st.players.find((p) => p.id === ctx.me)?.lost) startPassing(); return; }
-      if (st.phase === 'playing' && st.stops?.passing) { ctx.send({ type: 'stops', passing: false }); ui.toast('Stopped passing'); return; }
+      if (st.phase === 'playing' && st.stops?.passing && !st.priority?.mine) { stopPassing(); return; }
+      if (ui.confirmPick()) return;
       if (ctx.overlays?.confirm()) return;
       if (st.phase === 'playing') primary(); // in a window: Pass
       return;
     }
     if (!ctx.me || st.phase !== 'playing' || e.ctrlKey || e.altKey) return;
     if (is('hold') && st.priority?.mine) { e.preventDefault(); ctx.send({ type: 'hold' }); return; }
+    if (is('counter') && st.priority?.mine) { e.preventDefault(); tp.counterNow(e.shiftKey); return; }
     if (is('fullControl')) { e.preventDefault(); tp.toggleFull(); return; }
     if (noHands(ctx) && ['draw', 'mill', 'scry', 'shuffle', 'untapAll'].some(is)) { e.preventDefault(); sayNoHands(ctx); return; }
     if (is('endTurn')) { if (st.turn?.active === ctx.me) { e.preventDefault(); ctx.send({ type: 'endTurn' }); } }
@@ -149,8 +163,9 @@ export function installInput(tp, { ctx, el, onReport, root, ui }) {
     const st = ctx.state;
     if (st.turn?.active === ctx.me && !st.discard) ctx.send({ type: 'endTurn' });
     ctx.send({ type: 'stops', passing: true });
-    ui.toast('Passing until your next turn. A spell or ability on the stack stops it; tap Space to stop sooner.', { ms: 3600 });
+    ui.toast(`Skipping to your next turn. A spell, an ability or an attack on you stops it; ${kb('nextStep')} stops it sooner.`, { ms: 3600 });
   }
+  function stopPassing() { ctx.send({ type: 'stops', passing: false }); }
   const onKeyUp = (e) => { if (ctx.passHeld && keyName(e) === (ctx.settings.keybinds || {}).nextStep) ctx.passHeld = false; };
 
   Object.assign(tp, { clickPile, openLibraryMenu, bumpLife, primary, discardDown, openSettings, selfPlayer, kb, takeBack, reportProblem, shortcutsHelp, onKey, onKeyUp });

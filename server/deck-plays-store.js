@@ -2,6 +2,7 @@
 // apart from the deck files so that counting a game never bumps a deck's version or updatedAt, and a
 // library sync that rewrites a deck file keeps its count.
 //   { schema: 1, decks: { <deckId>: { name, plays, finished, wins, botPlays, botFinished, botWins, byMode: { <mode>: plays }, lastPlayedAt } } }
+//     and, from people's games only: won: { turns, games, quick } (the turns its wins took, added up; how many wins; the fewest), damage: { <card>: { card, n } }
 // `finished` counts the plays whose game reached its end (a win rate is wins / finished).
 // A play is one seat starting a game with the deck (a rematch is a new play); people's seats and bots'
 // seats are counted apart, so "most played" can mean by the friends at the table. Practice and lesson
@@ -14,6 +15,7 @@ const SCHEMA = 1;
 const file = () => path.join(process.env.MTG_DATA || DATA_DIR, 'deck-plays.json');
 const blank = () => ({ schema: SCHEMA, decks: {} });
 const ID_RE = /^[a-z0-9-]{1,64}$/;
+const MAX_CARDS = 150; // the cards kept for each deck's best one
 
 export function readPlays() {
   try {
@@ -63,9 +65,34 @@ export function applyEnd(data, game) {
   const winner = alive.length === 1 ? alive[0] : null;
   for (const p of seatsOf(game)) {
     const e = entry(data, p.deck, p.deckName, { rename: false }); // the name it started the game with
-    if (p.bot) { e.botFinished = (e.botFinished || 0) + 1; if (p === winner) e.botWins++; } else { e.finished = (e.finished || 0) + 1; if (p === winner) e.wins++; }
+    if (p.bot) { e.botFinished = (e.botFinished || 0) + 1; if (p === winner) e.botWins++; } else {
+      e.finished = (e.finished || 0) + 1;
+      if (p === winner) { e.wins++; noteWin(e, game.turn?.number || 0); }
+      noteDamage(e, game.tally?.[p.id]?.cards);
+    }
   }
   return data;
+}
+
+// A game over on its first turn was conceded: it says nothing about how fast the deck is.
+function noteWin(e, turn) {
+  if (turn < 2) return;
+  const w = (e.won ||= { turns: 0, games: 0, quick: turn });
+  w.turns += turn; w.games++; w.quick = Math.min(w.quick, turn);
+}
+function noteDamage(e, cards = {}) {
+  for (const [name, c] of Object.entries(cards)) {
+    if (!c.damage || name === '__proto__') continue;
+    const all = (e.damage ||= {}), x = Object.hasOwn(all, name) ? all[name] : (all[name] = { card: c.card, n: 0 });
+    x.n += c.damage;
+  }
+  const names = Object.keys(e.damage || {});
+  if (names.length > MAX_CARDS) for (const n of names.sort((a, b) => e.damage[a].n - e.damage[b].n).slice(0, names.length - MAX_CARDS)) delete e.damage[n];
+}
+// How one deck does (its page): the turn it wins on, on average and at best, and the card that has done the most damage. Null where nothing is known.
+export function recordOf(id, data = readPlays()) {
+  const e = data.decks[id], best = Object.entries(e?.damage || {}).sort((a, b) => b[1].n - a[1].n)[0];
+  return { winTurn: e?.won ? Math.round(e.won.turns / e.won.games) : null, quickWin: e?.won?.quick ?? null, best: best ? { name: best[0], card: best[1].card, damage: best[1].n } : null };
 }
 
 export function recordStart(game) {

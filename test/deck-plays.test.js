@@ -15,7 +15,7 @@ import { oracleFixture, tempDir, fixtureDb, deckOf, signUp, freePort } from './h
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const unitDir = tempDir('deck-plays-unit');
 process.env.MTG_DATA = unitDir;
-const { applyStart, applyEnd, mostPlayed, playsOf, readPlays, recordStart, recordEnd } = await import('../server/deck-plays-store.js');
+const { applyStart, applyEnd, mostPlayed, playsOf, recordOf, readPlays, recordStart, recordEnd } = await import('../server/deck-plays-store.js');
 
 const seat = (id, deck, extra = {}) => ({ id, deck, deckName: deck && `${deck} deck`, lost: false, ...extra });
 const gameOf = (players, extra = {}) => ({ players, options: { mode: '1v1' }, phase: 'playing', ...extra });
@@ -46,6 +46,17 @@ test("an end counts a win for the last deck standing, a bot's apart, and nothing
   assert.equal(playsOf('blue', data).botFinished, 1);
   assert.equal(playsOf('blue', data).botWins, 1);
   assert.equal(data.decks['practice-you'], undefined);
+});
+
+test('a deck’s record: the turn it wins on and its most damaging card, from people’s games only', () => {
+  const data = { schema: 1, decks: {} };
+  const tally = (n) => ({ a: { cards: { 'Shared Animosity': { card: 'sa', damage: n }, Mountain: { card: 'mt', damage: 0 } } }, b: { cards: { Shock: { card: 'sh', damage: 9 } } } });
+  const end = (turn, n, lost = false) => applyEnd(data, gameOf([seat('a', 'red', { lost }), seat('b', 'blue', { bot: true, lost: !lost })], { phase: 'ended', turn: { number: turn }, tally: tally(n) }));
+  assert.deepEqual(recordOf('red', data), { winTurn: null, quickWin: null, best: null });
+  end(6, 30); end(11, 12); end(3, 5, true); end(1, 0); // lost on turn 3, and won by a concession on turn 1: neither is a win's turn
+  assert.deepEqual(recordOf('red', data), { winTurn: 9, quickWin: 6, best: { name: 'Shared Animosity', card: 'sa', damage: 47 } });
+  assert.equal(data.decks.red.damage.Mountain, undefined);
+  assert.deepEqual(recordOf('blue', data), { winTurn: null, quickWin: null, best: null }, 'a bot’s seat isn’t counted');
 });
 
 test('most played: by people\'s plays, then wins, then the latest play; with bots, or one mode', () => {

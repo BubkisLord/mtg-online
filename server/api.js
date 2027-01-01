@@ -1,7 +1,7 @@
 // HTTP API (everything under /api/ except login): decks, cards, profiles, card data.
 // index.js owns the HTTP server, login gate and WebSockets; this file owns the routes.
 import { Game, MODES } from './game/engine.js';
-import { readPlays, playsOf, mostPlayed } from './deck-plays-store.js';
+import { readPlays, playsOf, recordOf, mostPlayed } from './deck-plays-store.js';
 import { listDeckObjects, summary, getDeck, saveDeck, saveCosmetics, renameDeck, deleteDeck, DeckError } from './decks-store.js';
 import { printsOf } from './scryfall/prints.js';
 import { readSleeve, saveSleeve, readPlaymat, savePlaymat, readArt, saveArt } from './profiles-store.js';
@@ -12,6 +12,7 @@ import { generateDeck } from './decks/generate.js';
 import { steer, AiError } from './decks/generate-ai.js';
 import { shelfOf } from './decks/shelves.js';
 import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
+import { nearestCard } from './decks/near.js';
 import { checkDeck, cleanDeck } from './decks/format.js';
 import { makeSims } from './sims.js';
 import { powerHints } from './cards/power-hints.js';
@@ -24,6 +25,7 @@ import { approvalFor, reviewOf, submit, review, withdraw, saveSim, forgetApprova
 import { scriptStatus, byHandCards } from './cards/status.js';
 import { paths as scryPaths } from './scryfall/index.js';
 import { DATA_DIR } from './config.js';
+import { standing } from './tables.js';
 import { clearCookie, rateLimiter } from './auth.js';
 import { publicProfile } from './profiles-store.js';
 import { makeOfficialApi } from './official-api.js';
@@ -46,7 +48,7 @@ export function makeApi({ cardRequests, getDb, auth, games, anyoneHere, sight, s
 function deckForClient(d, who) {
     const nameOf = (ref) => db.get(ref)?.name || ref;
     const mode = d.format === 'commander' ? MODES.commander : MODES['1v1'];
-    return { ...d, mine: d.owner === who.player?.id, check: checkDeck(d, mode, db), text: exportDeckText(d, nameOf), played: playsOf(d.id), requested: cardRequests.inDeck(d, db), approval: approvalFor(d, db, who.player?.id) };
+    return { ...d, mine: d.owner === who.player?.id, check: checkDeck(d, mode, db), text: exportDeckText(d, nameOf), played: { ...playsOf(d.id), ...recordOf(d.id) }, requested: cardRequests.inDeck(d, db), approval: approvalFor(d, db, who.player?.id) };
   }
   
   // What the library and the waiting room show for each deck without opening it: colour identity,
@@ -112,7 +114,7 @@ function deckForClient(d, who) {
       const r = reviewOf(deck, db, who), refs = [deck.commander, deck.partner, ...deck.main.map((e) => e.card), ...deck.sideboard.map((e) => e.card), ...(r?.since ? [...r.since.main, ...r.since.side].map((x) => x.card) : [])];
       return json(res, code, { hints: Object.fromEntries(customRefs(deck).filter((x) => db.get(x)).map((x) => [x, powerHints(db.get(x), db)])),
         sim: { no: noSim(deck), running: sims.running(id), failed: simFailed.get(id) === r?.stamp && !r?.sim },
-        deck: { ...librarySummary(deck), commander: deck.commander, partner: deck.partner || null, main: deck.main, sideboard: deck.sideboard }, review: r, cards: Object.fromEntries([...new Set(refs)].filter((x) => x && db.get(x)).map((x) => [x, publicCard(db.get(x))])) });
+        deck: { ...librarySummary(deck), commander: deck.commander, partner: deck.partner || null, main: deck.main, sideboard: deck.sideboard }, review: r, names: Object.fromEntries([deck.owner, ...(r?.reviewers || []).map((x) => x.id), ...(r?.comments || []).map((x) => x.by)].map((x) => [x, auth.players.find((p) => p.id === x)?.name || x])), cards: Object.fromEntries([...new Set(refs)].filter((x) => x && db.get(x)).map((x) => [x, publicCard(db.get(x))])) });
     };
     if (!deck || !customRefs(deck).length || !(seesDeck(who, deck) || who.host)) throw new HttpError(404, 'That deck has nothing to review');
     try {
@@ -146,7 +148,7 @@ function deckForClient(d, who) {
       const owned = me ? readCollection(me).cards : {};
       const have = Object.keys(owned).length ? (d) => { const o = ownedOf(d, owned, (ref) => db.get(ref)); return { owned: { have: o.have, total: o.total } }; } : () => ({});
       const shown = listDeckObjects().filter((d) => seesDeck(who, d)).map((d) => ({ d, approval: approvalFor(d, db, me) })).filter(({ d, approval }) => approval?.status !== 'draft' || !me || d.owner === me || (!d.owner && who.host)); // a draft is its owner's alone
-      return json(res, 200, shown.map(({ d, approval }) => ({ ...librarySummary(d), ...(approval && { approval }), ...have(d), ...cardRequests.stateOf(d, db, me), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0 })));
+      return json(res, 200, shown.map(({ d, approval }) => ({ ...librarySummary(d), ...(approval && { approval }), ...have(d), ...cardRequests.stateOf(d, db, me), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0, finished: plays.decks[d.id]?.finished || 0, lastPlayedAt: plays.decks[d.id]?.lastPlayedAt || null })));
     }
     if (req.method === 'GET' && id === 'most-played') { // ?limit=20&bots=1&mode=commander: decks ranked by plays
       const q = url.searchParams;
@@ -169,7 +171,7 @@ function deckForClient(d, who) {
       const r = resolveDeck(parsed, db, { format: body?.format || null });
       if (!r.main.length && !r.commander) throw new DeckError(db.size ? 'No cards found in that list' : 'The card index is empty: run the Scryfall import first');
       if (r.unknown.length && !body?.allowUnknown) return json(res, 422, { error: `${r.unknown.length} card name${r.unknown.length === 1 ? '' : 's'} not found`, unknown: r.unknown, lineErrors: parsed.errors });
-      return json(res, 200, { name: parsed.name || null, format: body?.format || (r.commander ? 'commander' : 'constructed'), commander: r.commander || null, partner: r.partner || null, main: r.main, sideboard: r.sideboard, unknown: r.unknown });
+      return json(res, 200, { name: parsed.name || null, format: body?.format || (r.commander ? 'commander' : 'constructed'), commander: r.commander || null, partner: r.partner || null, main: r.main, sideboard: r.sideboard, unknown: r.unknown, near: Object.fromEntries(r.unknown.slice(0, 5).map((n) => [n, nearestCard(n, db)]).filter(([, c]) => c).map(([n, c]) => [n, { id: c.id, name: c.name }])) });
     }
     if (req.method === 'POST' && id === 'generate') { // the form's choices -> a deck, saving nothing (decks/generate.js)
       return json(res, 200, generateDeck(await readBody(req), db, { owned: readCollection(me).cards }));
@@ -258,7 +260,9 @@ function deckForClient(d, who) {
         const owned = who.player ? readCollection(who.player.id).cards : {};
         only = (c) => seen(c) && (!!owned[c.id] || (!c.token && alwaysOwned(c)));
       }
-      const found = db.search(q, { limit: url.searchParams.get('owned') === '1' ? 1e6 : 4000, only });
+      const played = url.searchParams.get('sort') === 'played';
+      const found = db.search(q, { limit: played || url.searchParams.get('owned') === '1' ? 1e6 : 4000, only });
+      if (played) found.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9)); // what Commander decks run the most
       return json(res, 200, { count: db.size, found: found.length, cards: rankSearch(found, q).slice(0, limit).map(publicCard) });
     }
     if (rest === 'random') { // one random card matching a search (the tavern's decorative hand)
@@ -276,9 +280,9 @@ function deckForClient(d, who) {
   }
   
   
-  // The cards a player owns, by name: the collection dialog lists them, the deckbuilder counts them.
+  // The cards a player owns, by name (at: in the order they came): the Collection tab shows them, the deckbuilder counts them.
   const collectionOut = (c) => {
-    const cards = Object.entries(c.cards).map(([card, qty]) => ({ card, qty, name: db.get(card)?.name || card })).sort((a, b) => a.name.localeCompare(b.name));
+    const cards = Object.entries(c.cards).map(([card, qty], at) => ({ card, qty, at, name: db.get(card)?.name || card, identity: db.get(card)?.identity || [] })).sort((a, b) => a.name.localeCompare(b.name));
     return { cards, unique: cards.length, total: cards.reduce((s, x) => s + x.qty, 0), updatedAt: c.updatedAt };
   };
   async function collectionApi(req, res, who) {
@@ -366,7 +370,7 @@ return async function api(req, res, url, who, token) {
     if (socialApi.mine(p)) return socialApi.handle(req, res, url, who);
     if (p === '/api/games') { // the tables this player may see (tables.js); 'you' marks one where this account already has a seat (any browser)
       return json(res, 200, [...games.values()].filter((g) => g.game.phase !== 'ended').map((g) => [g, sight.listed(g, who.player?.id)]).filter(([g, why]) => why && (anyoneHere(g) || why === 'mine'))
-        .map(([g, why]) => ({ code: g.game.code, phase: g.game.phase, mode: g.game.options.mode, players: g.game.players.map((x) => x.name), seats: g.game.seatCount(), visibility: g.game.options.visibility === 'public' ? 'public' : 'private', why, you: why === 'mine' })));
+        .map(([g, why]) => ({ code: g.game.code, phase: g.game.phase, mode: g.game.options.mode, players: g.game.players.map((x) => x.name), seats: g.game.seatCount(), visibility: g.game.options.visibility === 'public' ? 'public' : 'private', why, you: why === 'mine', ...(why === 'mine' && { at: standing(g.game, who.player.id) }) })));
     }
     if (p === '/api/decks' || p.startsWith('/api/decks/')) return decksApi(req, res, url, who);
     if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url, who);
