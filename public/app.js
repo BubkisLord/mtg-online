@@ -827,7 +827,7 @@ async function loadPreviewHandlers() {
   initLibrary({ api, toast, show, ME, backToTavern, playDeck });
   initDeckPage({ api, toast, show, ME, playDeck, openReviews, copyText, backToTavern });
   initBuilder({ api, toast, askConfirm, show, ME, ai: !!STATIC.ai, playDeck, openReviews, openEditor, copyText, backToTavern });
-  initStats({ api, show, ME, modeName, getPreview: () => preview, watch: watchReplay });
+  initStats({ api, show, ME, modeName, getDecks, getPreview: () => preview, watch: watchReplay });
   initReviews({ api, toast, askConfirm, show, ME, openBuilder, openEditor, refreshDecks });
   initEditor({ api, toast, askConfirm, show, ME, openReviews, openBuilder, getDecks, tryCard: (card) => practise({ card }), onSetsChanged: () => { forgetCustom(); preview?.forgetCustom(); loadSetKeywords(); } });
   initReplay({ api, toast, loadPreview, close: endReplay, me: () => ME.player?.id, settings: { getSettings, onSettingsChange, openSettings } });

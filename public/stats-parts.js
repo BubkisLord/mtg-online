@@ -110,7 +110,7 @@ export function cardsPanel(box, prof, ctx) {
         ${artHTML(ctx, x.name, x.card)}<span class="sp-rank">${i + 1}</span>
         <span class="sp-cap"><span class="sp-name">${esc(x.name)}</span><span class="sp-nums"><b>${n}</b> ${unit}<em>${side}</em></span><span class="sp-line"><i style="width:${Math.max(2, (val(x) / (top || 1)) * 100)}%"></i></span></span>
       </button></li>`;
-    }).join('')}</ol>${ranked.length > 9 ? `<button type="button" class="btn sm ghost sp-more" data-n="${ranked.length}" data-more aria-expanded="${view.more}">${view.more ? 'Show fewer' : ranked.length > 60 ? 'Show the top 60' : `Show all ${ranked.length}`}</button>` : ''}`;
+    }).join('')}</ol>${ranked.length > 8 ? `<button type="button" class="btn sm ghost sp-more" data-n="${ranked.length}" data-more aria-expanded="${view.more}">${view.more ? 'Show fewer' : ranked.length > 60 ? 'Show the top 60' : `Show all ${ranked.length}`}</button>` : ''}`;
     wireArt(list);
   };
   box.onclick = (e) => {
@@ -263,28 +263,27 @@ const G = {
 };
 const FACE = { pacifist: 'dove', 'not-a-scratch': 'mirror', 'back-from-the-dead': 'grave', 'glass-half-full': 'glass', shoestring: 'coin', 'nothing-left': 'empty', 'empty-stage': 'curtain', 'full-spectrum': 'prism', 'peasants-revolt': 'fork', 'nobody-home': 'house', highlander: 'blade', 'machine-breaker': 'robot', 'double-kill': 'twin', 'stolen-thunder': 'mask', 'token-gesture': 'pawns', 'no-you': 'nope', 'storm-warning': 'cloud', 'to-the-moon': 'rocket', 'clean-sweep': 'wave', 'groundhog-day': 'loop', 'family-reunion': 'kin', 'the-horde': 'crowd', 'absolute-unit': 'giant', 'war-council': 'star3', 'grand-heist': 'sack', hoarder: 'stack', 'own-goal': 'foot', 'paper-cut': 'leaf', overkill: 'skull', 'everybody-loses': 'down', 'night-shift': 'owl', 'first-blood': 'sword', 'ten-down': 'ten', 'fifty-up': 'laurel', regular: 'mug', veteran: 'helm', 'game-night': 'moon', 'hot-hand': 'flame', unstoppable: 'comet', 'bounce-back': 'spring', 'by-a-thread': 'thread', blitz: 'bolt', marathon: 'hourglass', 'big-swing': 'fist', colossal: 'mountain', 'wrecking-ball': 'ball', 'high-life': 'heart', no: 'hand', 'absolutely-not': 'wall', 'chain-reaction': 'chain', spellslinger: 'spark', 'card-shark': 'fan', 'old-faithful': 'oak', 'clean-up': 'broom', 'all-five': 'five', toxic: 'vial', commanding: 'crown', librarian: 'book', 'old-rivals': 'duel', toolbox: 'tools', 'every-table': 'table' };
 const glyph = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${G[k] || G.spark}</svg>`;
-// A struck coin: bronze has a plain edge, silver a milled one, gold a sunburst.
-const burst = (n, r1, r2) => Array.from({ length: n * 2 }, (_, i) => { const a = (Math.PI * i) / n - Math.PI / 2, r = i % 2 ? r2 : r1; return `${(32 + r * Math.cos(a)).toFixed(1)},${(32 + r * Math.sin(a)).toFixed(1)}`; }).join(' ');
-const EDGE = { 1: '<circle cx="32" cy="32" r="28.5"/>', 2: `<polygon points="${burst(28, 30.5, 28)}"/>`, 3: `<polygon points="${burst(16, 31.5, 26)}"/>` };
-const medal = (x, quiet = false) => `<svg class="sp-medal" viewBox="0 0 64 64" aria-hidden="true"><g class="e">${EDGE[x.tier]}</g><circle class="f" cx="32" cy="32" r="22.5"/><circle class="r" cx="32" cy="32" r="22.5"/><path class="s" d="M14.5 25a19 19 0 0 1 24-11"/><g class="g" transform="translate(18.5 18.5) scale(1.125)" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${G[quiet ? 'unknown' : FACE[x.id]] || G.spark}</g></svg>`;
 const TIER = { 1: 'Bronze', 2: 'Silver', 3: 'Gold' };
+const medal = (x, quiet) => `<span class="sp-medal" aria-hidden="true">${glyph(quiet ? 'unknown' : FACE[x.id])}</span>`;
 
 export function achievementsPanel(box, prof, ctx) {
   start(box);
   const all = achievements(prof), { esc } = ctx;
-  const got = all.filter((x) => x.done).sort((a, b) => b.tier - a.tier), left = all.filter((x) => !x.done).sort((a, b) => b.at / b.need - a.at / a.need || !!b.note - !!a.note || a.tier - b.tier);
-  const next = left.find((x) => x.need > 1 && x.at);
-  const says = !got.length ? (next ? 'The first is on its way.' : 'All still to play for. The first one only takes a win.') : !left.length ? 'Every last one. Nothing left to prove.' : next ? `Next up: ${next.title}, ${nf(next.need - next.at)} to go` : `${left.length} still to find`;
-  const under = (x) => (x.done || x.kind !== 'career' ? '' : x.need > 1
-    ? `<div class="sp-prog"><span role="progressbar" aria-label="${esc(x.title)}" aria-valuemin="0" aria-valuemax="${x.need}" aria-valuenow="${x.at}"><i style="width:${(x.at / x.need) * 100}%"></i></span><em>${nf(x.at)} of ${nf(x.need)}</em></div>`
-    : `<em class="sp-hint">${esc(x.note || 'Not yet')}</em>`);
+  // what is nearly there comes first, and what is earned before that
+  const close = (x) => (x.done ? 2 : x.at / x.need || (x.note ? 0.5 : 0)), got = all.filter((x) => x.done).length;
+  const SHOW = { all: ['All', () => true], earned: ['Earned', (x) => x.done], near: ['Nearly there', (x) => !x.done && close(x) >= 0.5] };
+  let show = 'all';
   const tile = (x) => { // a secret says only its hint until it's earned
-    const quiet = x.kind === 'secret' && !x.done, title = quiet ? 'Secret' : x.title;
-    return `<li class="sp-ach t${x.tier}${x.done ? ' done' : ''}">${medal(x, quiet)}<div><b>${esc(title)}<span class="sr-only"> (${TIER[x.tier]}, ${x.done ? 'earned' : 'not yet earned'})</span></b><p>${quiet ? `<i>${esc(x.hint)}</i>` : esc(x.text)}</p>${under(x)}</div></li>`;
+    const quiet = x.kind === 'secret' && !x.done, said = x.done || x.kind !== 'career' ? '' : x.need > 1 ? (x.at ? `${nf(x.at)} of ${nf(x.need)}` : '') : x.note || '';
+    return `<li class="sp-ach t${x.tier}${x.done ? ' done' : ''}">${medal(x, quiet)}<div><b>${esc(quiet ? 'Secret' : x.title)}<span class="sr-only"> (${TIER[x.tier]}, ${x.done ? 'earned' : 'not yet earned'})</span></b><p>${esc(quiet ? x.hint : x.text)}</p>${said ? `<em>${esc(said)}</em>` : ''}</div></li>`;
   };
-  const tally = [3, 2, 1].map((t) => { const of = all.filter((x) => x.tier === t); return `<li class="t${t}"><i aria-hidden="true"></i>${TIER[t]} <b>${of.filter((x) => x.done).length}</b> of ${of.length}</li>`; }).join('');
-  const group = (h, list) => (list.length ? `<h3 class="sp-h">${h}</h3><ul class="sp-achs">${list.map(tile).join('')}</ul>` : '');
-  const kind = (k) => left.filter((x) => x.kind === k);
-  box.innerHTML = `<div class="sp-total"><p class="sp-count"><b>${got.length}</b> of ${all.length}</p><div><p>${esc(says)}</p><span class="sp-line"><i style="width:${(got.length / all.length) * 100}%"></i></span></div><ul>${tally}</ul></div>
-    ${group('Earned', got)}${group('In a single game', kind('feat'))}${group('Secrets', kind('secret'))}${group('Over time', kind('career'))}`;
+  const draw = () => {
+    const list = all.filter(SHOW[show][1]).sort((a, b) => close(b) - close(a) || b.tier * b.done - a.tier * a.done || a.tier - b.tier);
+    const group = (h, kind) => { const l = list.filter((x) => x.kind === kind); return l.length ? `<h2 class="sp-h">${h}</h2><ul class="sp-achs">${l.map(tile).join('')}</ul>` : ''; };
+    box.innerHTML = `<div class="sp-total"><p class="sp-count"><b>${got}</b> of ${all.length} earned</p><span class="sp-line"><i style="width:${(got / all.length) * 100}%"></i></span>
+        <div class="sp-show" role="group" aria-label="Show">${Object.entries(SHOW).map(([k, [l]]) => `<button type="button" class="chip${k === show ? ' on' : ''}" data-show="${k}" aria-pressed="${k === show}">${l}</button>`).join('')}</div></div>
+      ${group('In a single game', 'feat')}${group('Over time', 'career')}${group('Secrets', 'secret')}${list.length ? '' : `<p class="ps-hint">${show === 'earned' ? 'None yet. The first one only takes a win.' : 'Nothing is close yet.'}</p>`}`;
+  };
+  box.onclick = (e) => { const b = e.target.closest('[data-show]'); if (!b) return; show = b.dataset.show; draw(); box.querySelector(`[data-show=${show}]`).focus({ preventScroll: true }); };
+  draw();
 }
