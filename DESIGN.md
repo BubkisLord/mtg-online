@@ -305,7 +305,7 @@ A game goes from the Play screen → waiting room → mulligans → play → res
 
 **Play (the first screen):** Create a table and Practise against a bot, or the way back into a game you're in; Find a game and Join with a code; one plain line offering the Tutorial until it's played or dismissed; then Friends and Public tables side by side, in two equal columns whose headings, rules, rows and buttons line up.
 
-**Waiting room** (decided 1 Jan 2027): your deck comes first. The decks fill the screen as pictures, with the chosen one's details under them; the seats, the invitation and the **house rules** in a line of words are on the right. **Change** slides the house rules in over the seats, and **Done** puts them away again. Once the table is full and you've chosen, everyone's decks take the picker's place, large. There is one gold button: I'm ready, and then Start for the host.
+**Waiting room** (decided 1 Jan 2027): your deck comes first. The decks fill the screen as pictures, with the chosen one's details under them; the seats, the invitation and the **house rules** in a line of words are on the right. **Change** slides the house rules in over the seats, and **Done** puts them away again. Once you're ready and the table is full, everyone's decks take the picker's place, large; until you press I'm ready you stay on your decks, however full the table is (Mitchell, 1 Jan 2027), and **Change my deck** goes back to them. There is one gold button: I'm ready, and then Start for the host.
 
 **Who sees a table** (decided 31 Dec 2026; `server/tables.js`)
 
@@ -351,7 +351,7 @@ The table copies MTGA's layout because it already solves "lots of cards, one scr
 | Your panel | bottom left | portrait, name, life and your mana: all six kinds, always, so none has to be looked for |
 | Hand | bottom edge, overlapping the board | fanned cards, about 30% of each card hidden below the screen |
 | Sidebar | right edge | what just happened, in a few lines; while something is on the stack, the spell waiting to resolve, large, with its targets; your library, graveyard and exile |
-| Turn buttons | bottom of the sidebar, always there | the gold one does the next thing (To combat, Attack with 2, Block, Deal damage), with End turn, No attack or No blocks over it |
+| Turn buttons | bottom of the sidebar, always there | the gold one does the next thing (To combat, Attack with 2, Block, Deal damage), with End turn, No attack or No blocks over it. When nothing of yours can attack or block, the gold one is No attack or No blocks itself, so `Space` does it |
 | Answer bar | over the hand, only while the game waits for your answer | a ring counting down, **Counter it** when you can, Hold and Pass |
 | Phases | left edge | whose turn it is, then Start, Main 1, Combat, Main 2 and End; the steps inside one open when the turn reaches it or you click it, and a click on a step sets a stop |
 | Log and chat | hidden; a button at the top of the sidebar opens it (decided 23 Dec 2026) | the event log with card names you can hover, emotes and chat; a dot on the button says someone spoke |
@@ -383,7 +383,7 @@ Decided 1 January 2027, from mock-ups Mitchell went through one by one. The look
 
 - **The top bar** is on every screen outside a game: Play, Decks, Workshop, Learn and Stats, the rules wiki and your account menu (Settings, your looks, Save a recovery code, Log out). On a phone its five words are along the bottom. The waiting room, the deckbuilder and the table have bars of their own, with a way back.
 - **One gold button** on a screen: the thing most people came to do.
-- **Card art is small** (about 626 × 457 pixels), so it is never shown wider than about 330 px. Large areas are walnut with the brass emblem, or a fan of real cards.
+- **Card art is small** (about 626 × 457 pixels), so it is never shown wider than about 330 px. Large areas are walnut with the brass emblem, or a fan of real cards. A deck's page searches its cards (name, type and rules text) and orders them by type, mana cost, colour or name. A fan behaves like a hand: the card under the mouse rises and its neighbours make room, and a click, a tap or a right-click opens its preview. On Play it is a fresh mix each visit, from the deck of the game you're in if there is one.
 - **Sizes:** nothing under 13.5 px to read and nothing under 44 px to press, on a phone at least.
 - **Side by side things line up:** columns share their heading height, dividers and row height, and buttons in a column are one width.
 - **Nothing floats over the game** unless it has to be answered. What can be looked up (house rules, the log, the wiki) slides in at the side and goes again.

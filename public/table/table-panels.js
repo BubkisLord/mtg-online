@@ -284,12 +284,14 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     if (mine && step === 'attackers' && c && !c.declared) {
       const on = ofMine((o) => o.attacking), tax = st.mana?.attackCost; // Ghostly Prison and its kin
       const hurt = combatAhead(st).reduce((n, e) => n + e.damage, 0);
+      if (!on.length && !tp.canAttackAny()) return { main: 'No attack', sub: 'Nothing can attack', mode: 'noattack' };
       const second = { main: 'No attack', key: 'close', run: () => tp.noAttack() };
       return on.length ? { main: `Attack with ${on.length}`, sub: tax ? (tax.ok ? `Costs ${taxText(tax)}` : `Can’t pay ${taxText(tax)}`) : attackSplit() || `${hurt} damage`, mode: 'attack', second }
         : { main: 'Attack', sub: 'Pick a creature first', mode: 'attack', off: true, second };
     }
     if (step === 'blockers' && c?.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me)) {
       const n = ofMine((o) => o.blocking).length, hurt = combatAhead(st).find((e) => e.pid === ctx.me)?.damage || 0;
+      if (!n && !tp.canBlockAny()) return { main: 'No blocks', sub: hurt ? `Take ${hurt} damage` : 'Nothing can block', mode: 'noblocks' };
       const second = { main: 'No blocks', key: 'close', run: () => tp.noBlocks() };
       return n ? { main: `Block with ${n}`, sub: hurt ? `Take ${hurt} damage` : 'Take no damage', mode: 'block', second } : { main: 'Block', sub: 'Pick a creature first', mode: 'block', off: true, second };
     }
@@ -343,7 +345,9 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
       setText(two.firstChild, now.second.main);
       setText(two.lastChild, now.second.key === 'close' ? 'Esc' : tp.kb(now.second.key));
     }
-    tp.escSecond = now.second?.key === 'close';
+    // with nothing able to attack or block, the big button is "No attack" or "No blocks" itself; Esc still does it too
+    if (mode === 'noattack' || mode === 'noblocks') secondRun = mode === 'noattack' ? tp.noAttack : tp.noBlocks;
+    tp.escSecond = now.second?.key === 'close' || mode === 'noattack' || mode === 'noblocks';
     const c = st.combat;
     el.action.querySelector('.tb-adjdmg').hidden = !(ctx.me && st.phase === 'playing' && st.turn?.step === 'damage' && c?.damage && !c.damage.final && !tp.selfPlayer()?.lost && !noHands(ctx));
     root.classList.toggle('tb-out', st.phase === 'playing' && !!(tp.selfPlayer()?.lost || tp.selfPlayer()?.conceded));

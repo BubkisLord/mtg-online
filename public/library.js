@@ -6,7 +6,7 @@
 //   redrawCollection()            the same for the cards you own, after an import
 //   tileHTML(tile)                one deck as a tile, for every list of decks
 import { esc, icon, pips, sym, COLOUR_NAME } from './settings.js';
-import { rose, fanCards, emptyArt } from './kit.js';
+import { heroArt, fanCards, emptyArt } from './kit.js';
 import { normName } from './names.js';
 import { closeMenu, openMenu } from './deck-menu.js';
 import { loadCollection, buildCollection, drawCollection, facts } from './collection.js';
@@ -192,7 +192,7 @@ function drawYours() {
   if (last) heroFan(last);
 }
 const heroHTML = (d) => `<section class="hero lib-hero" data-hero="${esc(d.id)}-${d.version}">
-    <div class="lib-hero-art">${rose()}<div class="card-fan" aria-hidden="true"></div></div>
+    <div class="lib-hero-art">${heroArt()}</div>
     <div class="lib-hero-text"><span class="brassy">Last played ${esc(sinceText(d.lastPlayedAt))}</span><h2><button type="button" data-deck="${esc(d.id)}">${esc(d.name)}</button></h2>
       <p class="line">${pips(d.identity)}<span>${esc([`${d.cards} cards`, wonText(d).replace(/^W/, 'w').replace(/^P/, 'p')].filter(Boolean).join(', '))}</span></p>
       <div class="acts"><button type="button" class="btn primary" data-play="${esc(d.id)}">Play it</button><button type="button" class="btn" data-edit="${esc(d.id)}">Edit</button></div></div></section>`;

@@ -137,6 +137,16 @@ const settled = async (what) => {
 const account = async (page, label) => { await page.click('#whoami'); await page.locator('.menu').getByText(label, { exact: true }).click(); };
 // The house rules slide in over the seats: do something in them, then Done.
 const houseRules = async (page, fn) => { await page.locator('[data-rules]:visible').first().click(); await settled(page.locator('#rulesPanel')); await fn(); await page.locator('.rules-foot [data-rules-done]').click(); await page.locator('#rulesPanel').waitFor({ state: 'hidden' }); };
+// A deck's page: find a card in it, put the cards in another order, and back.
+const deckSearch = async (page) => {
+  const heads = page.locator('#deckCards h3'), shown = page.locator('#deckCards .deck-pic');
+  await heads.filter({ hasText: 'Creatures' }).waitFor();
+  await page.fill('#deckFind', 'bears'); await page.waitForFunction(() => document.querySelectorAll('#deckCards .deck-pic').length === 1);
+  await page.fill('#deckFind', 'no such card'); await page.getByText('No card in this deck matches that.').waitFor();
+  await page.press('#deckFind', 'Escape'); await shown.nth(3).waitFor();
+  await page.selectOption('#deckSort', 'colour'); await heads.filter({ hasText: 'Green' }).waitFor();
+  await page.selectOption('#deckSort', 'type'); await heads.filter({ hasText: 'Lands' }).waitFor();
+};
 const home = async (page) => { await page.goto(URL); await page.waitForSelector('#decksBtn:visible'); };
 // the whole table fits its panel: nothing on the right rail sticks out past the window
 const railFits = async (page) => {
@@ -313,7 +323,7 @@ smoke: try {
     });
     if (ink !== 'rgb(21, 18, 15)') throw new Error(`rules text is ${ink}`);
   });
-  await step('a deck’s page, and the deckbuilder', async () => { await ann.locator('.deck-tile', { hasText: 'Smoke Duel' }).click(); await ann.locator('#deck h1', { hasText: 'Smoke Duel' }).waitFor(); await ann.locator('#deck .mtg-card').first().waitFor(); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'deck-page.png') }); await ann.click('[data-do=copy]'); await ann.click('[data-do=edit]'); /* a ready-made deck is changed as a copy of your own */ await ann.fill('#bq', 'bears'); await ann.locator('#bResults .mtg-card').first().waitFor(); });
+  await step('a deck’s page, and the deckbuilder', async () => { await ann.locator('.deck-tile', { hasText: 'Smoke Duel' }).click(); await ann.locator('#deck h1', { hasText: 'Smoke Duel' }).waitFor(); await deckSearch(ann); await ann.locator('#deck .mtg-card').first().waitFor(); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'deck-page.png') }); await ann.click('[data-do=copy]'); await ann.click('[data-do=edit]'); /* a ready-made deck is changed as a copy of your own */ await ann.fill('#bq', 'bears'); await ann.locator('#bResults .mtg-card').first().waitFor(); });
   await step('collection', async () => {
     await ann.locator('[data-owned]').click(); await ann.locator('.col-dlg').waitFor(); await ann.keyboard.press('Escape'); // nothing imported yet: it opens the import
     await ann.click('#bBack'); await ann.click('#decksBtn'); await ann.click('#libTab-collection'); await ann.click('#colImport');
@@ -859,10 +869,23 @@ smoke: try {
     await eve.locator('.replay-head [data-close]').click(); await eve.locator('#tableRoot .tb-res-title', { hasText: 'Victory' }).waitFor();
     await button(eve, 'Swap decks').click();
     for (const p of [eve, fay]) await p.waitForSelector('#waiting:not(.hidden)');
-    // the table is still full, so both see everyone's decks at once: passed across
+    // a rematch keeps both ready, so both see everyone's decks at once: passed across
     for (const p of [eve, fay]) for (const [who, deck] of [['eve', 'Smoke Duel'], ['fay', 'Smoke Triggers']]) await p.locator('.full-seat', { hasText: who }).filter({ hasText: deck }).waitFor();
     if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'table-full.png') });
-    await button(eve, 'Change my deck').click(); await eve.locator('[data-deck=smoke-duel][aria-pressed=true]').waitFor(); await button(eve, 'Back to the table').click(); await eve.locator('.full-seat').first().waitFor();
+    await button(eve, 'Change my deck').click(); await eve.locator('[data-deck=smoke-duel][aria-pressed=true]').waitFor(); await eve.locator('.full-seat').first().waitFor({ state: 'detached' }); // full, but she isn't ready: back to the picker
+  });
+  await step('a fan of cards, like a hand', async () => {
+    shown = eve;
+    await eve.evaluate(() => sessionStorage.removeItem('mtg.game'));
+    await eve.route(/cards\/named\?name=/, (r) => r.continue({ url: r.request().url().replace(/name=.*/, 'name=Grizzly%20Bears') })); // the fan's own cards aren't among these
+    await home(eve); await eve.click('#learnBtn');
+    const fan = eve.locator('.learn-hero .card-fan > *'), up = eve.locator('.learn-hero .card-fan > .up');
+    await fan.first().waitFor(); await eve.waitForTimeout(700);
+    const r = await fan.first().boundingBox(); await eve.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await up.waitFor();
+    await eve.mouse.move(20, 780); await up.waitFor({ state: 'detached' });
+    await eve.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await up.waitFor(); await up.click(); await eve.locator('.pv-layer .pv-panel').waitFor();
+    await eve.keyboard.press('Escape'); await eve.locator('.pv-layer .pv-panel').waitFor({ state: 'detached' });
+    await eve.unroute(/cards\/named\?name=/);
   });
   await step('player stats', async () => {
     shown = eve;

@@ -5,23 +5,27 @@ import { esc, icon, pips, avatar } from './settings.js';
 import { rose } from './kit.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { isBasic } from './copies.js';
-import { deckAct, getDecks, groupedCards, hideHover, hoverCard, loadCards, playerName } from './decks.js';
+import { CARD_SORTS, deckAct, getDecks, hideHover, hoverCard, loadCards, playerName, sortedCards } from './decks.js';
 import { openBuilder } from './builder.js';
 import { deckTag, openLibrary, sinceText, wonText } from './library.js';
 import { deckActions } from './deck-menu.js';
 
 const $ = (id) => document.getElementById(id);
-const VIEW = 'mtg.deck.view';
+const VIEW = 'mtg.deck.view', SORT = 'mtg.deck.sort';
 let ctx = null, deck = null, seq = 0, cards = new Map(), fromTable = false; // opened from the waiting room: back goes there
 const back = () => (fromTable ? ctx.backToTavern() : openLibrary());
 const BACK = () => (fromTable ? 'Back to the table' : 'All decks');
 let view = (() => { try { return localStorage.getItem(VIEW) === 'list' ? 'list' : 'pictures'; } catch { return 'pictures'; } })();
+let sort = (() => { try { const s = localStorage.getItem(SORT); return CARD_SORTS[s] ? s : 'type'; } catch { return 'type'; } })(), find = '';
+const pics = new Map();
 
 export function initDeckPage(c) {
   ctx = c;
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && open() && !document.querySelector('dialog[open], .menu')) back(); });
+  addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !open() || document.querySelector('dialog[open], .menu')) return; if (e.target.id === 'deckFind' && find) { find = e.target.value = ''; drawCards(); } else back(); });
   const box = $('deck');
   box.onclick = onClick;
+  box.addEventListener('input', (e) => { if (e.target.id === 'deckFind') { find = e.target.value; drawCards(); } });
+  box.addEventListener('change', (e) => { if (e.target.id !== 'deckSort') return; sort = e.target.value; try { localStorage.setItem(SORT, sort); } catch { /* private mode */ } drawCards(); });
   const ref = (e) => e.target.closest('.mtg-card, .deck-row[data-card-ref]');
   box.addEventListener('mouseover', (e) => { const el = ref(e); if (el && !el.closest('.deck-lead') && !el.contains(e.relatedTarget)) hoverCard(el, el.dataset.cardRef || el.dataset.card); });
   box.addEventListener('mouseout', (e) => { const el = ref(e); if (el && !el.contains(e.relatedTarget)) hideHover(); });
@@ -32,7 +36,7 @@ export const drawDeckPage = () => { if (open() && deck) load(deck.id); };
 export async function openDeck(id) {
   hideHover();
   if (!open()) fromTable = !$('waiting').classList.contains('hidden') || (fromTable && !$('builder').classList.contains('hidden'));
-  if (deck?.id !== id) { deck = null; $('deck').innerHTML = '<main class="page"><div class="skel deck-skel"></div><div class="skel deck-skel tall"></div></main>'; }
+  if (deck?.id !== id) { deck = null; find = ''; $('deck').innerHTML = '<main class="page"><div class="skel deck-skel"></div><div class="skel deck-skel tall"></div></main>'; }
   ctx.show('deck');
   await load(id);
 }
@@ -43,7 +47,7 @@ async function load(id) {
     const refs = [...new Set([d.commander, d.partner, ...d.main.map((e) => e.card), ...d.sideboard.map((e) => e.card)].filter(Boolean))];
     const got = await loadCards(refs);
     if (n !== seq) return;
-    deck = d; cards = new Map(refs.map((r, i) => [r, got[i]]));
+    deck = d; pics.clear(); cards = new Map(refs.map((r, i) => [r, got[i]]));
     draw();
   } catch (e) {
     if (n !== seq) return;
@@ -79,7 +83,10 @@ function draw() {
       </header>
       <div class="deck-cols">
         <div class="deck-lead"></div>
-        <section class="deck-cards"><div class="h2row"><h2>Cards</h2><span class="spacer"></span><div class="seg" role="radiogroup" aria-label="Show the cards as">${[['list', 'List'], ['pictures', 'Pictures']].map(([v, l]) => `<button type="button" role="radio" data-view="${v}" aria-checked="${v === view}" class="${v === view ? 'on' : ''}">${l}</button>`).join('')}</div></div><div id="deckCards"></div></section>
+        <section class="deck-cards"><div class="h2row"><h2>Cards</h2><span class="spacer"></span>
+          <div class="search">${icon('search')}<input class="input" id="deckFind" value="${esc(find)}" placeholder="Search this deck" spellcheck="false" autocomplete="off" aria-label="Search this deck"></div>
+          <select class="input" id="deckSort" aria-label="Order">${Object.entries(CARD_SORTS).map(([v, l]) => `<option value="${v}"${v === sort ? ' selected' : ''}>${l}</option>`).join('')}</select>
+          <div class="seg" role="radiogroup" aria-label="Show the cards as">${[['list', 'List'], ['pictures', 'Pictures']].map(([v, l]) => `<button type="button" role="radio" data-view="${v}" aria-checked="${v === view}" class="${v === view ? 'on' : ''}">${l}</button>`).join('')}</div></div><div id="deckCards"></div></section>
         <aside class="deck-does"><div class="h2row"><h2>How it does</h2></div>${factsHTML(n)}
           <div class="deck-links">${link('rename', 'Rename')}${d.mine ? link('clone', 'Copy') : ''}${link('export', 'Export')}${link('customise', 'Customise')}${link('automate', summary().requested ? 'Automation requested' : 'Ask for automation')}${link('delete', 'Delete', ' danger')}</div></aside>
       </div>
@@ -110,27 +117,32 @@ function factsHTML(n) {
 }
 
 function drawCards() {
-  const box = $('deckCards'), groups = groupedCards(deck.main, (r) => cards.get(r));
-  const side = deck.sideboard.length ? groupedCards(deck.sideboard, (r) => cards.get(r)).flatMap((g) => g.list) : [];
+  const box = $('deckCards'), of = (r) => cards.get(r), groups = sortedCards(deck.main, of, { sort, q: find });
+  const side = sortedCards(deck.sideboard, of, { sort, q: find }).flatMap((g) => g.list), total = (list) => list.reduce((s, e) => s + e.qty, 0);
   hideHover();
-  if (!groups.length) { box.innerHTML = '<div class="empty"><p>There is nothing in this deck yet.</p></div>'; return; }
+  if (!groups.length && !side.length) { box.className = ''; box.innerHTML = `<div class="empty"><p>${find.trim() && deck.main.length ? 'No card in this deck matches that.' : 'There is nothing in this deck yet.'}</p></div>`; return; }
   if (view === 'list') {
     const row = (e) => { const c = cards.get(e.card); return `<div class="deck-row" data-card-ref="${esc(e.card)}"><b class="num">${e.qty}</b><span>${esc(c?.name || e.name || e.card)}</span>${c ? symbolsHTML((c.cost ?? c.faces?.[0]?.cost ?? '').split(' // ')[0]) : ''}</div>`; };
-    const group = (title, list) => `<section><h3>${esc(title)}<span class="num">${list.reduce((s, e) => s + e.qty, 0)}</span></h3>${list.map(row).join('')}</section>`;
+    const group = (title, list) => `<section>${title ? `<h3>${esc(title)}<span class="num">${total(list)}</span></h3>` : ''}${list.map(row).join('')}</section>`;
     box.className = 'deck-list';
     box.innerHTML = groups.map((g) => group(g.title, g.list)).join('') + (side.length ? group('Sideboard', side) : '');
     return;
   }
-  const pic = (e) => {
+  const pic = (e) => { // kept between searches and orders, so its art doesn't load again
+    const key = `${side.includes(e) ? 's' : 'm'}${e.card}`; if (pics.has(key)) return pics.get(key);
     const c = cards.get(e.card), el = document.createElement('div');
     el.className = 'deck-pic';
     if (c) el.append(renderCard(c, { size: 'hand' })); else el.innerHTML = `<div class="own-missing">${esc(e.name || e.card)}</div>`;
     if (e.qty > 1) el.insertAdjacentHTML('beforeend', `<span class="own-n num">×${e.qty}</span>`);
+    pics.set(key, el);
     return el;
   };
   box.className = 'deck-pics';
-  box.replaceChildren(...groups.flatMap((g) => g.list).map(pic));
-  if (side.length) { box.insertAdjacentHTML('beforeend', '<h3>Sideboard</h3>'); box.append(...side.map(pic)); }
+  box.replaceChildren();
+  for (const g of [...groups, ...(side.length ? [{ title: 'Sideboard', list: side }] : [])]) {
+    if (g.title) box.insertAdjacentHTML('beforeend', `<h3>${esc(g.title)}<span class="num">${total(g.list)}</span></h3>`);
+    box.append(...g.list.map(pic));
+  }
 }
 
 async function onClick(e) {
