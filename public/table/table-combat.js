@@ -3,6 +3,7 @@
 import { h, cardOf, isCreatureObj, typeOf, cantAttackReason, effectivePT, cardName, plural, whoAttacks } from './util.js';
 import { noHands } from './actions.js';
 import { stackTargetLinks } from './feedback.js';
+import { laneOrder } from './lanes.js';
 
 export function installCombat(tp, { ctx, el, root, ui }) {
   // ---------- combat ----------
@@ -196,7 +197,7 @@ export function installCombat(tp, { ctx, el, root, ui }) {
   // Solid, with a dark edge, over the cards: red from an attacker to who it attacks, blue from a blocker to what it
   // blocks, gold from a spell or ability to what it is aimed at. A line to a player ends at the middle of the edge of their panel that
   // faces the table. Drawn where the cards are headed, so a line never chases a card that is still moving.
-  const LIFT = { mine: -0.43, theirs: 0.1 }; // how far an attacker steps forward, in card widths (table.css .attacking)
+  const LIFT = { mine: -0.43, theirs: 0.1, ffa: 0.16 }; // how far an attacker steps forward, in card widths (table.css .attacking; against several, their panels reach the middle, so mine make room for the lines)
   const LINE = { attack: '#f0705a', block: '#7fb4ff', spell: '#ecd08a' };
   const SVGNS = 'http://www.w3.org/2000/svg';
   const RATIO = 88 / 63;
@@ -206,7 +207,7 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     if (!m) return null;
     const cw = parseFloat(n.style.getPropertyValue('--cw')) || 0;
     const ch = cw * RATIO;
-    const lift = n.classList.contains('attacking') ? (n.classList.contains('mirror') ? LIFT.theirs : LIFT.mine) * cw : 0;
+    const lift = n.classList.contains('attacking') ? (n.classList.contains('mirror') ? LIFT.theirs : n.closest('.ffa') ? LIFT.ffa : LIFT.mine) * cw : 0;
     const tapped = n.classList.contains('tapped');
     return { x: Number(m[1]) + cw / 2, y: Number(m[2]) + ch / 2 + lift, hw: (tapped ? ch : cw) / 2, hh: (tapped ? cw : ch) / 2 };
   }
@@ -223,7 +224,11 @@ export function installCombat(tp, { ctx, el, root, ui }) {
   function lineSvg(a, b, colour, { out = null, into = null, cls = '', ghost = false } = {}) {
     const len = Math.hypot(b.x - a.x, b.y - a.y), k = Math.max(0.6, Math.min(1.15, ctx.uc / 0.8));
     if (len < 14) return '';
-    const reach = Math.min(len * 0.45, 190 * k);
+    let reach = Math.min(len * 0.45, 190 * k);
+    if (out && into && !out.x && out.y === into.y) { // straight up (or down) at both ends with little room between: bend within it, not out of it
+      const room = (b.y - a.y) * out.y;
+      if (room < 90 * k) reach = Math.min(reach, Math.max(room * 0.8, 14 * k));
+    }
     const straight = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
     const o = out || straight, i = into || straight;
     const c1 = { x: a.x + o.x * reach, y: a.y + o.y * reach }, c2 = { x: b.x - i.x * reach, y: b.y - i.y * reach };
@@ -236,11 +241,34 @@ export function installCombat(tp, { ctx, el, root, ui }) {
       + `<path class="case" d="${d}" stroke-width="${fx(sw + edge * 2)}"/><circle class="case" cx="${fx(a.x)}" cy="${fx(a.y)}" r="${fx(r0 + edge)}"/><polygon class="headcase" points="${head(3 * k)}"/>`
       + `<path class="body" d="${d}" stroke-width="${fx(sw)}"/><circle class="start" cx="${fx(a.x)}" cy="${fx(a.y)}" r="${fx(r0)}"/><polygon class="head" points="${head(0)}"/></g>`;
   }
+  // Attackers close under the panels of those they attack: one line for each player attacked, gathering its attackers on
+  // a level of its own and ending in one arrow. The levels are ordered so that the lines cross as little as they can.
+  function laneSvg(groups) {
+    if (!groups.length) return '';
+    const k = Math.max(0.6, Math.min(1.15, ctx.uc / 0.8)), L = 19 * k, W = 11 * k, sw = 4.5 * k, r0 = 6 * k, edge = 2.5 * k;
+    const spans = groups.map((g) => { const xs = [g.end.x, ...g.from.map((a) => a.x)]; return { ...g, lo: Math.min(...xs), hi: Math.max(...xs) }; });
+    const order = laneOrder(spans);
+    const top = Math.max(...groups.map((g) => g.end.y)) + L + 5 * k, bottom = Math.max(top, Math.min(...groups.flatMap((g) => g.from.map((a) => a.y))) - 13 * k);
+    return order.map((i, at) => {
+      const { end, from, lo, hi } = spans[i], y = order.length > 1 ? top + (bottom - top) * at / (order.length - 1) : (top + bottom) / 2;
+      // from each card up to the level, round the corner and along it; then from the level up to the arrow's head
+      const bend = (x, y0, toX) => { const dir = Math.sign(toX - x), r = Math.min(9 * k, Math.abs(toX - x), Math.abs(y0 - y)); return `M${fx(x)} ${fx(y0)} L${fx(x)} ${fx(y + Math.sign(y0 - y) * r)} Q${fx(x)} ${fx(y)} ${fx(x + dir * r)} ${fx(y)}`; };
+      const neck = end.y + L * 0.76, left = from.some((a) => a.x < end.x - 1), right = from.some((a) => a.x > end.x + 1);
+      const d = [
+        ...from.map((a) => `${bend(a.x, a.y, end.x)} L${fx(end.x + Math.sign(a.x - end.x) * Math.min(9 * k, Math.abs(a.x - end.x)))} ${fx(y)}`),
+        ...(left ? [bend(end.x, neck, lo)] : []), ...(right ? [bend(end.x, neck, hi)] : []), ...(left || right ? [] : [`M${fx(end.x)} ${fx(y)} L${fx(end.x)} ${fx(neck)}`]),
+      ].join(' ');
+      const head = (g) => `${fx(end.x)},${fx(end.y - g)} ${fx(end.x - W - g)},${fx(end.y + L + g * 0.7)} ${fx(end.x + W + g)},${fx(end.y + L + g * 0.7)}`;
+      const dots = (cls, r) => from.map((a) => `<circle class="${cls}" cx="${fx(a.x)}" cy="${fx(a.y)}" r="${fx(r)}"/>`).join('');
+      return `<g class="tb-arrow attack" style="--line:${LINE.attack}"><path class="case" d="${d}" stroke-width="${fx(sw + edge * 2)}"/>${dots('case', r0 + edge)}<polygon class="headcase" points="${head(3 * k)}"/>`
+        + `<path class="body" d="${d}" stroke-width="${fx(sw)}"/>${dots('start', r0)}<polygon class="head" points="${head(0)}"/></g>`;
+    }).join('');
+  }
   // where a line to this player's panel ends: the middle of its bottom edge, or of its top edge for mine
   function playerEnd(pid) {
     const p = tp.panelOf(pid);
     if (!p?.isConnected || !p.getClientRects().length) return null;
-    const r = relRect(p), mine = pid === tp.selfId(), side = ctx.small && !ctx.tall;
+    const r = relRect(p), mine = pid === tp.selfId(), side = ctx.small && !ctx.tall && r.x + r.hw < ctx.root.clientWidth * 0.4;
     if (side && !mine) return { x: r.x + r.hw + 2, y: r.y, into: { x: -1, y: 0 } }; // a phone held sideways: the panel is at the left edge
     return mine ? { x: r.x, y: r.y - r.hh - 3, into: { x: 0, y: 1 } } : { x: r.x, y: r.y + r.hh + 3, into: { x: 0, y: -1 } };
   }
@@ -256,6 +284,7 @@ export function installCombat(tp, { ctx, el, root, ui }) {
       }
     }
     let svg = '';
+    const lanes = new Map(); // player -> { end, from: [points] }, for lines with little room to get there
     // each attacker nobody blocks, to the player (or planeswalker, or battle) it attacks; a blocked one has its blockers' lines instead
     const live = st.combat && !st.combat.damage && st.phase === 'playing';
     if (live) for (const uid of st.zones.battlefield) {
@@ -268,8 +297,14 @@ export function installCombat(tp, { ctx, el, root, ui }) {
       if (!end) continue;
       const up = end.y < f.y;
       const a = { x: f.x, y: f.y + (up ? -1 : 1) * (f.hh - 2) };
+      if (end.into?.y === -1 && up && n.closest('.ffa') && a.y - end.y < 130 * ctx.uc) {
+        if (!lanes.has(o.attacking)) lanes.set(o.attacking, { end, from: [] });
+        lanes.get(o.attacking).from.push(a);
+        continue;
+      }
       svg += lineSvg(a, end, LINE.attack, { out: { x: 0, y: up ? -1 : 1 }, into: end.into, cls: 'attack' });
     }
+    svg += laneSvg([...lanes.values()]);
     for (const [auid, blockers] of byAttacker) {
       const an = ctx.nodes.get(auid);
       const af = an && !an.classList.contains('parked') && footprint(an);

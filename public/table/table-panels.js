@@ -10,6 +10,9 @@ import { combatAhead, combatWords, stackWords, logWords, capital } from './say.j
 
 const taxText = (t) => [t.n && `${t.n} mana`, t.pips].filter(Boolean).join(' and '); // what attacking costs: "2 mana", "{W/P}{W/P}" (Norn's Annex)
 const HOLD = 350; // ms the big button takes no press after a window ran out by itself
+// The list on the left: five phases, each with its steps.
+export const PHASES = [['Start', ['untap', 'upkeep', 'draw']], ['Main 1', ['main1']], ['Combat', ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat']], ['Main 2', ['main2']], ['End', ['end', 'cleanup']]];
+export const LADDER_LABEL = { ...STEP_LABEL, beginCombat: 'Start of combat', main1: 'Main 1', main2: 'Main 2', end: 'End step' };
 export function installPanels(tp, { ctx, el, ensureNode, root }) {
   // The stack: the card on top large, with what it will do in a line; the rest under it in the order they will happen.
   function renderStack(live) {
@@ -195,8 +198,6 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
   const toggleSkip = () => { if (ctx.state.stops) ctx.send({ type: 'stops', skip: !ctx.state.stops.skip }); };
   // The turn in five parts, down the left. The part you are in shows its step under it; click Start, Combat or End to see
   // their steps and choose where the game stops for you.
-  const PHASES = [['Start', ['untap', 'upkeep', 'draw']], ['Main 1', ['main1']], ['Combat', ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat']], ['Main 2', ['main2']], ['End', ['end', 'cleanup']]];
-  const LADDER_LABEL = { ...STEP_LABEL, beginCombat: 'Start of combat', main1: 'Main 1', main2: 'Main 2', end: 'End step' };
   let phaseOpen = null;
   function openPhase(name) { phaseOpen = phaseOpen === name ? null : name; renderLadder(); tp.layout(); }
   const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6"/><g stroke-linecap="round">' + [0, 45, 90, 135, 180, 225, 270, 315].map((d) => `<line x1="12" y1="2.6" x2="12" y2="5.2" transform="rotate(${d} 12 12)"/>`).join('') + '</g></svg>';

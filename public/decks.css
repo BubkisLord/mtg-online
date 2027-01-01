@@ -284,7 +284,7 @@ dialog.dlg.customise-dlg { width: min(1040px, 100vw - 32px); }
 @media (max-height: 560px) { .b-query { position: static; } .b-note { display: none; } .b-curve { display: none; } .sample { --sample-w: 96px; --sample-sm: 84px; padding: 8px; } .sample-hand { min-height: 150px; padding-top: 14px; } .sample-foot { padding: 8px 20px 12px; } }
 @media (max-width: 760px) { .cz-tabs { margin-bottom: 0; } }
 @media (max-width: 700px) {
-  .lib-bar, .lib-tools, .off-tools { align-items: stretch; flex-direction: column; } .lib-bar { gap: 14px; flex-wrap: nowrap; }
+  .lib-bar, .lib-tools { align-items: stretch; flex-direction: column; } .lib-bar { gap: 14px; flex-wrap: nowrap; }
   .lib-tools { order: -1; } .lib-tools .search, .col-tools .search { width: 100%; }
   .lib-tools .colour-pips, #libFormat { display: none; } #offSet { width: 100% !important; }
   .lib-tabs { display: flex; gap: 8px; margin: 0 -18px; padding: 0 18px; border: 0; border-radius: 0; background: none; overflow-x: auto; scrollbar-width: none; flex: none; }

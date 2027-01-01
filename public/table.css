@@ -223,7 +223,10 @@
 .tb-obj.tapped .tb-face > * { filter: brightness(.78) saturate(.9); }
 /* an attacker steps over the middle line, mine further than theirs (table-combat.js LIFT knows these distances) */
 .tb-obj.attacking { --lift: -.43; z-index: 25; }
-.tb-obj.attacking.mirror { --lift: .1; }
+.ffa .tb-obj.attacking { --lift: .16; }
+.tb-obj.attacking[data-at]::before { content: '→ ' attr(data-at); position: absolute; left: 50%; bottom: calc(var(--cw) * (0 - var(--lift, 0)) - var(--u) * 29); transform: translateX(-50%); z-index: 5; max-width: calc(var(--cw) * 1.1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  padding: calc(var(--u) * 3.75) calc(var(--u) * 11); border-radius: 999px; border: 1px solid #f0705a; background: #2a1410; color: #ffd9d0; font: 600 max(11px, calc(var(--ut) * 15)) / 1.2 var(--tb-sans); }
+.tb-obj.attacking.mirror, .ffa .tb-obj.attacking.mirror { --lift: .1; }
 .tb-obj.attacking .tb-tilt, .tb-obj.attacking .tb-upright { transform: translateY(calc(var(--cw) * var(--lift))); }
 .tb-obj.attacking.tapped .tb-tilt { transform: translateY(calc(var(--cw) * var(--lift))) rotate(90deg); }
 .tb-obj.attacking .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3.75) #e0735e, 0 0 calc(var(--u) * 27.5) rgba(224, 115, 94, .6), 0 calc(var(--cw) * .06) calc(var(--cw) * .16) rgba(0,0,0,.5); }
@@ -790,14 +793,13 @@ textarea.tb-input, .tb-report textarea { padding: calc(var(--u) * 12.5) calc(var
 /* reduced motion / animations off */
 .tb-reduce .tb-obj, .tb-reduce .tb-tilt, .tb-reduce .tb-handlayer .tb-obj { transition-duration: 0ms !important; }
 .tb-reduce .tb-coin-face, .tb-reduce .tb-plate.active .tb-ring { animation: none; }
-@media (prefers-reduced-motion: reduce) { .tb-root .tb-coin-face, .tb-root .tb-mull-coin, .tb-root .tb-ring { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .tb-root .tb-coin-face, .tb-root .tb-ring { animation: none !important; } }
 
 .tb-root[data-phase="mulligan"] .tb-handlayer, .tb-root[data-phase="lobby"] .tb-handlayer { visibility: hidden; }
 .spectator .tb-emotes, .spectator .tb-chat { display: none; }
 
 /* "Concede?": offered when the engine sees you have lost; never blocks the board */
 .tb-losscard { position: absolute; left: 50%; bottom: calc(var(--myb) + calc(var(--u) * 17.5)); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: calc(var(--u) * 20); max-width: min(92vw, calc(var(--u) * 900)); padding: calc(var(--u) * 17.5) calc(var(--u) * 20); border-radius: calc(var(--u) * 17.5); background: #2a1712; border: 1px solid #e0735e; box-shadow: 0 calc(var(--u) * 25) calc(var(--u) * 62.5) rgba(0, 0, 0, .6); }
-.tb-loss-crest { flex: none; display: grid; place-items: center; width: calc(var(--u) * 52.5); height: calc(var(--u) * 52.5); border-radius: 50%; font-size: max(13px, calc(var(--ut) * 21.74)); color: #f2a796; border: 1px solid rgba(240, 160, 142, .5); }
 .tb-loss-text { display: flex; flex-direction: column; gap: calc(var(--u) * 3.75); min-width: 0; }
 .tb-loss-text b { font: 700 max(13px, calc(var(--ut) * 17.39)) / 1.3 var(--tb-sans); color: #ffe6dc; }
 .tb-loss-text span { font: 400 max(12px, calc(var(--ut) * 15.22)) / 1.4 var(--tb-sans); color: var(--tb-soft); }
@@ -854,7 +856,6 @@ textarea.tb-input, .tb-report textarea { padding: calc(var(--u) * 12.5) calc(var
 .tb-dmgname small { color: var(--tb-muted); font-size: max(11px, calc(var(--ut) * 14.13)); }
 .tb-dmgrow .tb-input { width: calc(var(--u) * 90); text-align: center; }
 
-.tb-starget { font-size: max(11px, calc(var(--ut) * 14.13)); color: #9cc4ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-dlg-wrap { flex-wrap: wrap; justify-content: flex-start; }
 
 /* combat: damage to a player floats up from their plate */

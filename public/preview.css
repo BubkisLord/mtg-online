@@ -132,7 +132,7 @@
 .pv-kwnotes { display: flex; flex-direction: column; gap: 6px; }
 .pv-kwnote { padding: 9px 12px; border-radius: 10px; background: var(--pv-panel); border: 1px solid var(--pv-line-2); box-shadow: 0 8px 20px rgba(0, 0, 0, .5); font: 400 13.5px/1.4 var(--pv-ui); color: var(--pv-soft); }
 .pv-kwnote b { display: inline-block; margin-right: 6px; font-weight: 600; font-size: 14.5px; color: var(--pv-brass); }
-.pv-kwnote span { display: block; margin-top: 2px; }
+.pv-kwnote > span { display: block; margin-top: 2px; }
 .pv-kwnote.gained { border-color: var(--pv-brass); }
 .pv-kwnote .ms { width: 1em; height: 1em; vertical-align: -.12em; }
 

@@ -154,7 +154,7 @@ button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 /* Keyboard focus: an outline (not a box-shadow), so components with their own shadows keep the ring. */
 :focus-visible { outline: 2px solid var(--brass-hi); outline-offset: 2px; }
-.input:focus-visible, textarea:focus-visible, select:focus-visible, .code-join input:focus-visible, .deck-name:focus-visible { outline: none; }
+.input:focus-visible, textarea:focus-visible, select:focus-visible, .deck-name:focus-visible { outline: none; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -285,16 +285,11 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 }
 .avatar.sm { --size: 34px; }
 .avatar.lg { --size: 62px; }
-.avatar.xl { --size: 84px; }
 .avatar .dot { position: absolute; right: -3px; bottom: -2px; width: 14px; height: 14px; border: 2px solid #15120f; }
 .avatar.lg .dot { width: 16px; height: 16px; right: 0; bottom: 0; }
 
 /* panels */
 .panel { position: relative; background: var(--box); border: 1px solid var(--line); border-radius: var(--r-lg); }
-.panel-head { display: flex; align-items: center; gap: 14px; padding: 14px 20px 10px; min-height: 44px; }
-.panel-head h2 { font-size: 20px; white-space: nowrap; }
-.panel-head .spacer { flex: 1; }
-.panel-body { padding: 4px 20px 20px; }
 .rule { height: 1px; border: 0; margin: 0; background: var(--line); }
 /* a section's heading with what goes beside it, and the ruled rows under it */
 .h2row { display: flex; align-items: center; gap: 14px; min-height: 44px; }
@@ -322,12 +317,6 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 /* numbers, small lists and thin meters */
 .stat b { display: block; font: 700 26px/1 var(--font-ui); color: var(--text); }
 .stat span { display: block; margin-top: 7px; font-size: 14px; color: var(--muted); }
-.mini-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.mini-list li { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.mini-list .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-list .num { color: var(--muted); font-size: 13.5px; }
-.wl { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font: 700 12px/1 var(--font-ui); flex: none; }
-.wl.w { background: rgba(134, 195, 154, .18); color: var(--ok); } .wl.l { background: rgba(234, 133, 113, .14); color: var(--err); }
 .bar { height: 5px; border-radius: 4px; background: var(--bg-4); overflow: hidden; width: 54px; flex: none; }
 .bar i { display: block; height: 100%; background: var(--brass); }
 .thumb { position: relative; width: 54px; height: 40px; border-radius: 7px; overflow: hidden; background: #2c241b center 25% / cover no-repeat; }
@@ -584,7 +573,6 @@ button.key-btn:hover { border-color: var(--line-3); }
 .seat.add-seat svg { width: 26px; height: 26px; }
 .seat.open { position: relative; }
 .seat.add-seat { min-width: 0; padding: 10px 4px; text-align: center; }
-.seat.add-seat .seat-open-t { font-size: 13px; line-height: 1.2; }
 
 /* ---------- between the games of a match (app.js renderSideboarding) ---------- */
 .deck-pick.in-match .search, .deck-pick.in-match #randomDeck { display: none; }

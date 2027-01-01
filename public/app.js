@@ -161,7 +161,7 @@ async function friendsChanged() {
 
 function leaveLocal() {
   teardownTable();
-  state = null; me = null; wantRoom = false;
+  state = null; me = null; wantRoom = false; picking = false;
   sessionStorage.removeItem('mtg.game');
   history.replaceState(null, '', '/');
   show('lobby');
@@ -374,7 +374,7 @@ function setupWaiting() {
     toast(`Random deck: ${d.name}`);
   };
   $('deckSearch').oninput = () => renderDeckChoices(true);
-  $('readyBtn').onclick = () => { const p = mine(); if (p) act({ type: 'ready', ready: !p.ready }); };
+  $('readyBtn').onclick = () => { const p = mine(); if (!p) return; if (!p.ready) picking = false; act({ type: 'ready', ready: !p.ready }); };
   $('startBtn').onclick = () => send({ type: 'start' });
 }
 
@@ -528,8 +528,8 @@ function renderWaiting() {
   if (keepSeat) $('seats').querySelector(`[${keepSeat}="${CSS.escape(keepVal)}"]`)?.focus({ preventScroll: true });
 
   // The table is full and my deck is picked: everyone's decks, large, in place of the picker.
-  const full = !match && seated >= Math.max(n, m.minPlayers) && (!mine() || (!!mine().deck && !picking));
   if (seated < n) picking = false;
+  const full = !match && seated >= Math.max(n, m.minPlayers) && (!mine() || (!!mine().deck && !picking));
   document.querySelector('.wait-main').classList.toggle('is-full', full);
   $('roomFull').classList.toggle('hidden', !full);
   $('changeDeck').classList.toggle('hidden', !mine() || match || (!full && !picking));

@@ -4,7 +4,7 @@
 //   barFor(screen)    shows the bar with the right name lit, or hides it
 //   enterHome(), refreshTables(), drawHero(), renderLearn()
 import { esc, icon, SIGIL, avatar, openSettings } from './settings.js';
-import { rose, fanCards } from './kit.js';
+import { rose, fanCards, lightBar } from './kit.js';
 import { openMenu } from './deck-menu.js';
 import { WIKI_KEY } from './wiki.js';
 import { reviewsWaiting } from './reviews.js';
@@ -26,7 +26,8 @@ const BAR = { lobby: 'lobby', decks: 'decks', deck: 'decks', editor: 'workshop',
 export function barFor(name) {
   const at = BAR[name];
   $('topbar').classList.toggle('hidden', !at);
-  for (const b of document.querySelectorAll('#topbar [data-nav]')) { if (b.dataset.nav === at) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  $('topbar').dataset.at = at || '';
+  lightBar();
   backToTable();
 }
 // Looking at decks while your table waits: the way back to it.
@@ -166,7 +167,7 @@ export function drawHero() {
 const FAN = ['t:creature -t:legendary f:commander', 't:planeswalker f:commander', '-t:legendary -t:land -t:creature f:commander', 't:legendary t:creature f:commander'];
 async function heroFan(el, g) {
   let cards = null;
-  if (g?.at?.deck) {
+  if (g?.at?.deck && !g.at.deck.startsWith('practice-')) { // a practice game's deck isn't in anybody's library
     const d = await ctx.api(`/api/decks/${encodeURIComponent(g.at.deck)}`).catch(() => null);
     const refs = [...new Set([d?.commander, d?.partner, ...(d?.main || []).map((c) => c.card)])].filter(Boolean);
     const all = (await Promise.all(refs.slice(0, 40).map((r) => cardData(r).catch(() => null)))).filter((c) => c && !/\bLand\b/.test(c.type || ''));

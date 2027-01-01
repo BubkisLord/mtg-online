@@ -11,6 +11,7 @@
 // never reach the table's shortcuts. Cards open in the usual preview (preview.js) above it.
 
 import { raise } from './top-layer.js';
+import { lightBar } from './kit.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { searchWiki, resolveLink, browse, entryByKey, KINDS } from './wiki-data.js';
 import { TUTORIALS, GROUPS } from './tutorial-data.js';
@@ -132,10 +133,8 @@ export function openWiki({ query = null, open = null, tab = null, topics = null 
     addEventListener('resize', place);
     if (!game) { // a page of its own: Learn is where you are until it closes
       document.documentElement.classList.add('wk-open');
-      W.nav = document.querySelector('#topbar [data-nav][aria-current]');
-      el.classList.toggle('covers', W.nav?.dataset.nav !== 'learn'); // opened over another screen: a cross goes back to it
-      W.nav?.removeAttribute('aria-current');
-      document.querySelector('#topbar [data-nav=learn]')?.setAttribute('aria-current', 'page');
+      el.classList.toggle('covers', document.getElementById('topbar')?.dataset.at !== 'learn'); // opened over another screen: a cross goes back to it
+      lightBar('learn');
     }
     if (!reduce()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' });
   }
@@ -154,12 +153,12 @@ export function openWiki({ query = null, open = null, tab = null, topics = null 
 
 export function closeWiki() {
   if (!W) return;
-  const { el, restore, nav } = W;
+  const { el, restore } = W;
   removeEventListener('resize', place);
   clearTimeout(W.cardTimer);
   W = null;
   document.documentElement.classList.remove('wk-open');
-  if (nav) { document.querySelector('#topbar [aria-current]')?.removeAttribute('aria-current'); nav.setAttribute('aria-current', 'page'); }
+  lightBar();
   if (reduce()) el.remove();
   else el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: 'ease-in' }).finished.then(() => el.remove(), () => el.remove());
   if (restore?.isConnected && typeof restore.focus === 'function') restore.focus({ preventScroll: true });

@@ -17,9 +17,9 @@ npm start                            # http://localhost:3000
 ```
 
 The server refreshes Scryfall data weekly on its own (`"scryfall": { "autoRefresh": false }` turns that off),
-and the host can force a refresh from the tavern.
+and the host can force a refresh from the bottom of the Play screen.
 
-To add one official precon without the bulk download, open the deck library and press **Official decks**: it browses
+To add one official precon without the bulk download, open **Decks** and its **Official** tab: it browses
 every deck MTGJSON lists and imports the one you pick (fetching any cards the index lacks from Scryfall).
 
 ## Playing over the internet
@@ -60,12 +60,12 @@ A restore keeps what was there before in a `before-restore-….zip` beside the b
 
 ## Player stats
 
-**All your stats** on the main screen shows a player's record: decks, cards, counterspells, rivals and achievements. It is kept in
+**Stats** in the top bar shows a player's record: decks, cards, counterspells, rivals and achievements. It is kept in
 `data/profiles/`, one file per player, and is part of the nightly backup. The cards and rivals count from 22 December 2026 on.
 
 ## Generating decks
 
-**Generate** in the deck library builds a legal deck from a format, colours, a play style and a theme. It scores cards by how often
+**Generate** under **Decks** builds a legal deck from a format, colours, a play style and a theme. It scores cards by how often
 people play them, which needs card data from 22 December 2026 on: the server fetches it by itself at the next start.
 [docs/ai.md](docs/ai.md) adds an optional AI box, run by a small model on the host's PC.
 
@@ -119,7 +119,7 @@ The same seed gives the same games until the cards, bots or rules change.
 
 ## Custom sets
 
-Design your own cards in the **Card editor** on the main screen. Each set is a folder, `data/sets/<set-id>/`, with a `set.json` (the
+Design your own cards in the **Workshop**. Each set is a folder, `data/sets/<set-id>/`, with a `set.json` (the
 format is in DESIGN.md, "Custom set") and its pictures; to share one, copy the folder. Files changed by hand are read when the server
 starts, which prints any card it had to leave out, and why. In the deckbuilder, `is:custom` finds them all.
 

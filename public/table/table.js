@@ -573,7 +573,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; ctx.userZoom = ctx.zoomPid; layout(); return;
       case 'settings': return openSettings();
       case 'table-menu': return ui.openMenu([
-        ...(ctx.me && st.phase === 'playing' ? [{ label: st.undo?.canAsk && !st.undo.mine ? 'Ask to take back' : 'Take back last action', icon: ICON.back, key: tp.kb('undo'), disabled: !(st.undo?.mine || st.undo?.canAsk), run: () => takeBack() }] : []),
+        ...(ctx.me && st.phase === 'playing' ? [{ label: st.undo?.canAsk && !st.undo.mine && !ctx.lifePending.size ? 'Ask to take back' : 'Take back last action', icon: ICON.back, key: tp.kb('undo'), disabled: !(ctx.lifePending.size || st.undo?.mine || st.undo?.canAsk), run: () => takeBack() }] : []),
         { label: 'Settings', icon: ICON.gear, run: () => openSettings() },
         { label: 'Keyboard shortcuts', icon: ICON.keys, run: () => shortcutsHelp() },
         { label: 'Rules wiki', icon: ICON.book, run: () => import('../wiki.js').then((m) => m.openWiki({ tab: 'search' })) },

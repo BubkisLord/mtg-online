@@ -38,7 +38,7 @@ class Learner {
     this.page = page; this.doing = 'starting'; this.faults = []; this.at = 0; // how many states have come in
     page.on('pageerror', (e) => this.faults.push(`page error: ${e.message}`));
     // art and symbols can't be fetched here, and the fixture has no planeswalker for the main screen's picture; anything else on the console is a fault
-    page.on('console', (m) => { if (m.type() === 'error' && !/\/(art|symbols|seticons)\/|\/api\/cards\/random/.test(m.location().url)) this.faults.push(`console: ${m.text()} ${m.location().url}`); });
+    page.on('console', (m) => { if (m.type() === 'error' && !/\/(art|symbols|seticons)\/|\/api\/cards\/(random|named)/.test(m.location().url)) this.faults.push(`console: ${m.text()} ${m.location().url}`); });
     page.on('websocket', (ws) => {
       ws.on('framesent', ({ payload }) => { const m = JSON.parse(payload); if (m.type === 'action') this.note(`sent ${m.action.type}`); });
       ws.on('framereceived', ({ payload }) => {
@@ -103,8 +103,11 @@ class Learner {
   // The big button, when it offers this (combat, attack, block, damage, pass, next).
   async press(mode) {
     this.doing = `pressing the big button to ${mode}`;
+    // a window asks its question in the bar over the hand; attacking or blocking with nothing is the quiet button over the big one
+    const none = (mode === 'attack' && !this.creatures(this.me).some((o) => o.attacking)) || (mode === 'block' && !this.creatures(this.me).some((o) => o.blocking != null));
+    const button = mode === 'pass' ? '.tb-wpass' : none ? '.tb-second' : `[data-act="primary"][data-mode="${mode}"]:not([data-held])`;
     const before = this.at, windowOf = (st) => (st.priority?.mine ? `${st.turn.number} ${st.turn.step} ${st.zones.stack.length} ${st.priority.uid}` : ''), was = windowOf(this.st);
-    await this.page.locator(`[data-act="primary"][data-mode="${mode}"]:not([disabled]):not([data-held])`).click();
+    await this.page.locator(`${button}:not([disabled]):visible`).click();
     // a pass has landed once that window is no longer mine: a state already on its way would have me press again, and that is To combat by then
     await this.until('the table answering the button', (st) => this.at > before && (mode !== 'pass' || windowOf(st) !== was || st.phase === 'ended'));
   }
@@ -268,8 +271,8 @@ class Learner {
   }
   async glows(a, tip) {
     this.doing = `“${tip.title}”: looking for the glow`;
-    const what = a.type === 'endTurn' ? '.tb-endturn' : ['move', 'cast', 'attack'].includes(a.type) ? `.tb-obj[data-uid="${a.uid}"]` : '[data-act="primary"]';
-    await this.page.locator(`${what}.tb-guide-glow`).waitFor({ timeout: 3000 }).catch(() => { throw new Error(`the guide says “${tip.title}”, and ${what} doesn't glow`); });
+    const what = a.type === 'endTurn' ? '.tb-endturn' : ['move', 'cast', 'attack'].includes(a.type) ? `.tb-obj[data-uid="${a.uid}"]` : '[data-act="primary"], .tb-wpass, .tb-second';
+    await this.page.locator(what.split(', ').map((w) => `${w}.tb-guide-glow`).join(', ')).waitFor({ timeout: 3000 }).catch(() => { throw new Error(`the guide says “${tip.title}”, and ${what} doesn't glow`); });
   }
 }
 
@@ -286,15 +289,16 @@ export async function playTutorials({ ids, player, report, shots }) {
     t.faults.length = 0;
     return !error;
   }
-  const sit = async (name) => { const page = await player(name); page.setDefaultTimeout(20000); /* four tables share the machine */ const t = new Learner(page); await page.reload(); await page.locator('.learn-list').waitFor(); return t; };
-  const home = async (t) => { await t.page.evaluate(() => sessionStorage.removeItem('mtg.game')); await t.page.goto(new URL('/', t.page.url()).href); await t.page.locator('.learn-list').waitFor(); };
+  const learn = async (page) => { await page.locator('#learnBtn').click(); await page.locator('.learn-list').waitFor(); };
+  const sit = async (name) => { const page = await player(name); page.setDefaultTimeout(20000); /* four tables share the machine */ const t = new Learner(page); await page.reload(); await learn(page); return t; };
+  const home = async (t) => { await t.page.evaluate(() => sessionStorage.removeItem('mtg.game')); await t.page.goto(new URL('/', t.page.url()).href); await learn(t.page); };
 
   // the server's first shuffle is the one picked for the Tutorial, so the others sit down once it is on the table
   let begun; const first = new Promise((ok) => { begun = ok; });
   async function whole() {
     const t = await sit('tutor');
     await play(t, 'tutorial', 'Tutorial, the whole game', async () => {
-      await t.page.locator('.learn-hero[data-tutorial]').click();
+      await t.page.locator('.learn-hero [data-tutorial]').click();
       await t.until('the Tutorial on the table', (st) => st.tutorial); begun();
       for (let game = 1; !await t.tutorial(); game++) {
         if (game === GAMES) throw new Error(`lost ${GAMES} games in a row`);
@@ -304,7 +308,7 @@ export async function playTutorials({ ids, player, report, shots }) {
       }
       t.doing = 'going back to the main screen';
       await t.page.locator('.tb-results button', { hasText: 'Back to lobby' }).click();
-      await t.page.locator('.learn-hero.done').waitFor();
+      await learn(t.page); await t.page.locator('.learn-hero.done').waitFor();
     });
     begun(); // even if it never got that far
     await t.page.context().close();
@@ -323,7 +327,7 @@ export async function playTutorials({ ids, player, report, shots }) {
       if (ok) won.push(l.id);
       onward = ok && LESSONS[LESSONS.indexOf(l) + 1] === list[list.indexOf(l) + 1];
     }
-    await play(t, `${name}-ticks`, `Tutorials ticked on the main screen (${won.length})`, async () => {
+    await play(t, `${name}-ticks`, `Tutorials ticked on the Learn page (${won.length})`, async () => {
       t.doing = 'looking for the ticks'; await home(t);
       for (const id of won) await t.page.locator(`.learn-item.done[data-lesson="${id}"]`).waitFor();
     });

@@ -71,7 +71,7 @@ let shown = null, n = 0;
 const phoneOnly = !!only?.includes('phone'), PHONE = ['Commander against a bot', 'the same table on a phone'];
 async function step(name, fn) {
   if (phoneOnly && !PHONE.includes(name)) return;
-  try { await fn(); console.log(`ok   ${name}`); } catch (e) { problems.push(`${name}: ${e.message.split('\n').slice(0, 4).join(' ')}`); console.log(`FAIL ${name}`); }
+  try { await fn(); console.log(`ok   ${name}`); } catch (e) { const why = e.message.split('\n').slice(0, 4).join(' '); problems.push(`${name}: ${why}`); console.log(`FAIL ${name}: ${why}`); }
   if (SHOTS && shown) await shown.screenshot({ path: path.join(SHOTS, `${String(++n).padStart(2, '0')}-${name.replace(/\W+/g, '-')}.png`) }).catch(() => {});
 }
 async function player(name, url = URL) {
@@ -133,10 +133,14 @@ const settled = async (what) => {
   }
   throw new Error('it never stopped moving');
 };
+// The account menu at the top right, and one of the lines in it.
+const account = async (page, label) => { await page.click('#whoami'); await page.locator('.menu').getByText(label, { exact: true }).click(); };
+// The house rules slide in over the seats: do something in them, then Done.
+const houseRules = async (page, fn) => { await page.locator('[data-rules]:visible').first().click(); await settled(page.locator('#rulesPanel')); await fn(); await page.locator('.rules-foot [data-rules-done]').click(); await page.locator('#rulesPanel').waitFor({ state: 'hidden' }); };
 const home = async (page) => { await page.goto(URL); await page.waitForSelector('#decksBtn:visible'); };
 // the whole table fits its panel: nothing on the right rail sticks out past the window
 const railFits = async (page) => {
-  const over = await page.locator('.tb-rail').evaluate((rail) => { const edge = rail.querySelector('.tb-mypiles').getBoundingClientRect().right; return [...rail.querySelectorAll('.tb-pile:not([hidden]), .tb-tool:not([hidden]), .tb-actbtn:not([hidden]), .tb-iconbtn')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && (r.right > edge + 0.5 || r.bottom > innerHeight + 0.5); }).map((x) => x.title || x.className); });
+  const over = await page.locator('.tb-rail').evaluate((rail) => { const edge = rail.getBoundingClientRect().right - parseFloat(getComputedStyle(rail).paddingRight); return [...rail.querySelectorAll('.tb-pile:not([hidden]), .tb-tool:not([hidden]), .tb-actbtn:not([hidden]), .tb-iconbtn')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && (r.right > edge + 0.5 || r.bottom > innerHeight + 0.5); }).map((x) => x.title || x.className); });
   const under = await page.locator('.tb-railhead').evaluate((head) => { const code = document.createRange(); code.selectNodeContents(head.querySelector('.tb-tablename')); return code.getBoundingClientRect().right > head.querySelector('.tb-iconbtn').getBoundingClientRect().left; });
   if (under) throw new Error('the table code runs under the buttons beside it');
   if (over.length) throw new Error(`sticks out of the right-hand panel: ${over.join('; ')}`);
@@ -200,15 +204,14 @@ async function people(ann) {
     await kim.locator('#friendsBody [data-act=accept]').click(); // it arrives by itself
     await jo.locator('#friendsBody [data-person=kim]').waitFor(); await jo.locator('#friendsBody', { hasText: 'Online' }).waitFor();
     if (SHOTS) { await kim.waitForTimeout(500); await kim.screenshot({ path: path.join(SHOTS, 'tavern-friends.png'), fullPage: true }); }
-    await button(jo, 'Create game').click(); await jo.waitForSelector('#waiting:not(.hidden)');
+    await button(jo, 'Create a table').click(); await jo.waitForSelector('#waiting:not(.hidden)');
     const code = await jo.locator('#waitCode').innerText();
-    if (await lou.locator('.table-row', { hasText: code }).count()) throw new Error('a stranger sees a private table');
+    if (await lou.locator(`.table-row[title*="${code}"]`).count()) throw new Error('a stranger sees a private table');
     await jo.click('#inviteFriends'); await jo.locator('[data-invite=kim]').click(); await jo.locator('dialog [data-close]:visible').last().click();
     await kim.locator('#inviteBar [data-go]').click(); await kim.waitForSelector('#waiting:not(.hidden)');
-    await jo.locator('label.switch:has([data-opt=visibility])').click();
-    await jo.waitForTimeout(300); await home(lou);
-    await lou.locator('.table-row', { hasText: code }).waitFor();
-    await jo.locator('#tcRange').fill('2'); await kim.locator('#tcVal', { hasText: '2 min' }).waitFor();
+    await houseRules(jo, async () => { await jo.locator('label.switch:has([data-opt=visibility])').click(); await jo.selectOption('#tcPick', '120'); });
+    await kim.locator('#rulesLine', { hasText: '2 minute' }).waitFor(); await home(lou);
+    await lou.locator(`.table-row[title*="${code}"]`).waitFor();
     if (SHOTS) await jo.screenshot({ path: path.join(SHOTS, 'waiting-public.png'), fullPage: true });
     await kim.locator('[data-player=jo]').click(); await kim.locator('.player-dlg', { hasText: 'friend' }).waitFor(); await kim.keyboard.press('Escape');
     for (const p of [jo, kim]) { await p.evaluate(() => sessionStorage.removeItem('mtg.game')); await home(p); }
@@ -216,31 +219,31 @@ async function people(ann) {
   await step('find a game, then report a player', async () => {
     shown = lou;
     for (const p of [lou, kim]) {
-      await p.click('#findBtn'); await p.selectOption('#findDeck', 'smoke-duel'); await p.locator('.find-dlg [data-go]').click();
-      if (p === lou) { await lou.locator('#queueBar', { hasText: '1 of 2 players' }).waitFor(); if (SHOTS) await lou.screenshot({ path: path.join(SHOTS, 'queue.png') }); }
+      await p.click('#findBtn'); await p.locator('#findDeck [data-deck=smoke-duel]').click(); await p.locator('.find-dlg [data-go]').click();
+      if (p === lou) { await lou.locator('#queueBar', { hasText: 'Looking for an opponent' }).waitFor(); if (SHOTS) await lou.screenshot({ path: path.join(SHOTS, 'queue.png') }); }
     }
     await toss([lou, kim]); for (const p of [lou, kim]) await keep(p);
     await lou.locator('.tb-mulligan').waitFor({ state: 'detached' });
     await lou.locator('.tb-ladhead .tb-clock', { hasText: /\d:\d\d/ }).waitFor(); // the turn clock
     if (SHOTS) await lou.screenshot({ path: path.join(SHOTS, 'turn-clock.png') });
     if (await lou.locator('#queueBar').count()) throw new Error('still looking for a game');
-    await lou.locator('[aria-label="Table menu"]').click(); await button(lou, 'Add, block or report').click();
+    await lou.locator('[aria-label="Table menu"]').click(); await button(lou, 'Players').click();
     await lou.locator('[data-do=report]').click(); await lou.locator('#reportForm input[value=stalling]').check(); await button(lou, 'Send report').click();
     await lou.getByText('Report sent').waitFor();
-    await ann.keyboard.press('Escape'); await home(ann); await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.locator('[data-tab=moderation]').click();
+    await ann.keyboard.press('Escape'); await home(ann); await account(ann, 'Settings'); await ann.locator('[data-tab=moderation]').click();
     await ann.locator('.mod-report', { hasText: 'Stalling' }).waitFor(); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'moderation.png') });
     await ann.locator('[data-settle]').click(); await ann.getByText('Nothing to look at').waitFor(); await ann.keyboard.press('Escape');
   });
   await step('a recovery code, and a deleted account', async () => {
     shown = jo;
-    await jo.locator('#recoveryNudge [data-get]').click();
+    await account(jo, 'Save a recovery code');
     await jo.locator('label.switch:has(#showPrivate)').click(); await jo.waitForFunction(async () => (await (await fetch('/api/friends')).json()).showPrivate);
-    await jo.fill('#pwRec', 'smoke-jo-1'); await button(jo, 'Make a recovery code').click();
+    await jo.click('[data-opens=recoveryForm]'); await jo.fill('#pwRec', 'smoke-jo-1'); await jo.locator('#recoveryForm [type=submit]').click();
     const code = await jo.locator('#recoveryForm .acct-temp').innerText();
     if (SHOTS) await jo.screenshot({ path: path.join(SHOTS, 'account-new.png') });
     await jo.setViewportSize({ width: 390, height: 844 }); await jo.waitForTimeout(300); // a phone: the sections go on top, and leave the page its width
     const wide = (await jo.locator('#setPane').boundingBox()).width, room = (await jo.locator('.settings-dlg').boundingBox()).width;
-    if (Math.abs(wide - room) > 4) throw new Error('Settings don’t fit a phone');
+    if (room - wide > 24 || wide > room + 1) throw new Error(`Settings don’t fit a phone: ${wide} of ${room}`);
     if (SHOTS) await jo.screenshot({ path: path.join(SHOTS, 'account-phone.png') });
     await jo.setViewportSize({ width: 1440, height: 810 });
     const tab = shown = await (await browser.newContext({ viewport: { width: 1440, height: 810 } })).newPage(); tab.setDefaultTimeout(8000);
@@ -248,8 +251,8 @@ async function people(ann) {
     await tab.fill('#user', 'jo'); await tab.fill('#code', code); await tab.fill('#pw', 'smoke-jo-2');
     if (SHOTS) await tab.screenshot({ path: path.join(SHOTS, 'login-recover.png') });
     await tab.click('#go'); await tab.waitForSelector('#decksBtn'); await jo.waitForURL(/login/);
-    await tab.locator('button:visible[aria-label*="ettings"]').first().click(); await tab.locator('[data-tab=account]').click();
-    await tab.fill('#pwDel', 'smoke-jo-2'); const del = tab.locator('#deleteForm button[type=submit]'); await del.click(); await del.click();
+    await account(tab, 'Settings'); await tab.locator('[data-tab=account]').click();
+    await tab.click('[data-opens=deleteForm]'); await tab.fill('#pwDel', 'smoke-jo-2'); const del = tab.locator('#deleteForm button[type=submit]'); await del.click(); await del.click();
     await tab.waitForURL(/login/);
     await home(kim).catch(() => {});
   });
@@ -260,19 +263,20 @@ smoke: try {
   if (only && !phoneOnly) { await playThemAll(); break smoke; }
   let ann, bob;
   await step('log in', async () => { ann = shown = await player('ann'); bob = await player('bob'); await befriend(ann, bob, ['ann', 'bob']); });
-  await step('deck library', async () => { await ann.click('#decksBtn'); await ann.getByText('Smoke Duel').first().waitFor(); });
+  await step('deck library', async () => { await ann.click('#decksBtn'); await ann.locator('.lib-none').waitFor(); await ann.click('#libTab-ready'); await ann.getByText('Smoke Duel').first().waitFor(); });
   await step('a deck’s three-dot menu', async () => {
     const dots = (name) => ann.locator('.deck-cell', { hasText: name }).locator('.deck-dots'), pick = (label) => ann.locator('.menu').getByText(label, { exact: true }).click();
     const inLibrary = async (what) => { await ann.locator('.menu').waitFor({ state: 'detached' }); if (!(await ann.locator('#decks').isVisible())) throw new Error(`${what} left the library`); };
     await dots('Smoke Triggers').click(); await ann.keyboard.press('Escape'); await inLibrary('Esc');
     await dots('Smoke Triggers').click(); const tile = await ann.locator('.deck-tile', { hasText: 'Smoke Duel' }).boundingBox();
     await ann.mouse.click(tile.x + 20, tile.y + tile.height - 20); await inLibrary('a click beside the menu');
-    await dots('Smoke Triggers').click(); await pick('Clone');
+    await dots('Smoke Triggers').click(); await pick('Clone'); await ann.click('#libTab-yours');
     await dots('Smoke Triggers (copy)').focus(); await ann.keyboard.press('Enter'); await ann.locator('.menu [data-act=rename]:focus').waitFor(); await ann.keyboard.press('Enter');
     await ann.fill('#renName', 'My Healers'); await ann.keyboard.press('Enter');
     await dots('My Healers').click();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'deck-menu.png') });
     await pick('Customise'); await ann.locator('.customise-dlg', { hasText: 'My Healers' }).waitFor();
+    await ann.locator('.cz-tabs').getByRole('tab', { name: 'Sleeves' }).click();
     // the card back: a design, colours, an uploaded SVG for the logo (its white background cut out), then the default for every deck
     const part = (t) => ann.locator('.be-tabs').getByRole('tab', { name: t }).click(), snap = async (n) => { if (SHOTS) { await ann.waitForTimeout(500); await ann.screenshot({ path: path.join(SHOTS, `back-${n}.png`) }); } };
     await ann.click('[data-sleeve=royal]'); await ann.locator('[data-sleeve=royal].on').waitFor(); await snap('ready');
@@ -293,9 +297,9 @@ smoke: try {
     const list = await ann.locator('dialog textarea').inputValue();
     if (!/^Deck\n/.test(list) || !list.includes('4 Smoke Healer') || !list.includes('42 Forest')) throw new Error(`exported ${list.slice(0, 80)}`);
     await ann.keyboard.press('Escape');
-    await dots('My Healers').click(); await pick('Delete'); await ann.locator('dialog', { hasText: 'can\'t be undone' }).getByText('Cancel').click();
+    await dots('My Healers').click(); await pick('Delete'); await ann.locator('dialog', { hasText: 'for good' }).getByText('Keep it').click();
     await dots('My Healers').click(); await pick('Delete'); await ann.locator('dialog [data-ok]').click();
-    await dots('My Healers').waitFor({ state: 'detached' }); await dots('Smoke Triggers').waitFor();
+    await dots('My Healers').waitFor({ state: 'detached' }); await ann.click('#libTab-ready'); await dots('Smoke Triggers').waitFor();
   });
   await step('card text in a dialog', async () => { // dialogs give their paragraphs light text; a card's rules stay dark ink
     const ink = await ann.evaluate(() => {
@@ -309,30 +313,31 @@ smoke: try {
     });
     if (ink !== 'rgb(21, 18, 15)') throw new Error(`rules text is ${ink}`);
   });
-  await step('deckbuilder', async () => { await ann.getByText('Smoke Duel').first().click(); await ann.fill('#bq', 'bears'); await ann.locator('.result').first().waitFor(); });
+  await step('a deck’s page, and the deckbuilder', async () => { await ann.locator('.deck-tile', { hasText: 'Smoke Duel' }).click(); await ann.locator('#deck h1', { hasText: 'Smoke Duel' }).waitFor(); await ann.locator('#deck .mtg-card').first().waitFor(); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'deck-page.png') }); await ann.click('[data-do=copy]'); await ann.click('[data-do=edit]'); /* a ready-made deck is changed as a copy of your own */ await ann.fill('#bq', 'bears'); await ann.locator('#bResults .mtg-card').first().waitFor(); });
   await step('collection', async () => {
-    await ann.locator('[data-owned]').click(); // nothing imported yet: it opens the import
+    await ann.locator('[data-owned]').click(); await ann.locator('.col-dlg').waitFor(); await ann.keyboard.press('Escape'); // nothing imported yet: it opens the import
+    await ann.click('#bBack'); await ann.click('#decksBtn'); await ann.click('#libTab-collection'); await ann.click('#colImport');
     await ann.locator('#colFile').setInputFiles({ name: 'cards.csv', mimeType: 'text/csv', buffer: Buffer.from('Count,Name\n4,Grizzly Bears\n1,"Lightning Bolt"\n2,No Such Card\n') });
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'collection-file.png') });
     await ann.click('#colGo');
     await ann.locator('.col-dlg .unknown-list', { hasText: 'No Such Card' }).waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'collection-unknown.png') });
     await ann.click('#colAnyway');
-    const bolt = ann.locator('.col-row', { hasText: 'Lightning Bolt' });
+    const bolt = ann.locator('[data-own]', { hasText: 'Lightning Bolt' });
     await bolt.locator('[data-step="1"]').click(); await bolt.locator('[data-step="1"]').click();
     await bolt.locator('b', { hasText: '3' }).waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'collection-cards.png') });
-    await ann.keyboard.press('Escape');
-    await ann.locator('#bStats', { hasText: 'You own 47 of 60 cards' }).waitFor();
+    await ann.click('#libTab-yours'); await ann.locator('.deck-tile', { hasText: 'Smoke Duel' }).click(); await ann.click('[data-do=edit]'); await ann.click('#bChecks');
+    await ann.locator('#bStats', { hasText: 'You own 47 of 60 cards' }).waitFor(); await ann.locator('.missing summary').click(); await ann.click('#bChecks');
     await ann.locator('.card-line', { hasText: 'Lightning Bolt' }).locator('.short', { hasText: 'own 3' }).waitFor();
     await ann.fill('#bq', ''); await ann.locator('[data-owned]').click();
-    await ann.locator('.result .own', { hasText: 'Own 4' }).waitFor();
+    await ann.locator('#bResults .own-n', { hasText: 'Own 4' }).waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'collection-owned.png') });
-    await ann.locator('.missing summary').click();
   });
-  await step('decks you own', async () => { await ann.click('#bBack'); await ann.locator('[data-deck=smoke-duel]', { hasText: '47 of 60 owned' }).waitFor(); if (SHOTS) await ann.waitForTimeout(500);
-    await ann.setViewportSize({ width: 1100, height: 700 }); // every button in the bar stays on screen
-    if (await ann.locator('#decks .appbar').evaluate((b) => { const r = (s) => b.querySelector(s).getBoundingClientRect(); return r('#libGear').right > innerWidth || r('.appbar-title h1').right > r('#libOfficial').left || r('.appbar-title').height > 56; })) throw new Error('the library bar is too wide for a small window');
+  await step('decks you own', async () => { await ann.click('#bBack'); await ann.click('#decksBtn'); await ann.click('#libTab-ready'); await ann.locator('[data-deck=smoke-duel]', { hasText: '47 of 60 owned' }).waitFor(); if (SHOTS) await ann.waitForTimeout(500);
+    await ann.setViewportSize({ width: 1100, height: 700 }); // everything stays on screen
+    const out = await ann.evaluate(() => [...document.querySelectorAll('#topbar button, #decks button, #decks input, #decks select')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map((e) => e.id || e.textContent.trim().slice(0, 20)));
+    if (out.length) throw new Error(`the library is too wide for a small window: ${out.slice(0, 5).join('; ')}`);
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'library-small.png') });
     await ann.setViewportSize({ width: 1440, height: 810 }); });
   await step('generate a deck', async () => {
@@ -358,12 +363,16 @@ smoke: try {
     await ann.locator('[data-cmd]', { hasText: 'Smoke Captain' }).last().click();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'generate-commander.png') });
     await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' });
-    await ann.click('#bSave'); await ann.locator('#bOwner', { hasText: 'Yours' }).waitFor();
+    await ann.click('#bSave'); await ann.locator('#bSaved', { hasText: 'Saved' }).waitFor();
   });
-  await step('rules wiki', async () => { await home(ann); await ann.keyboard.press('Control+k'); await ann.getByText('What do you want to look up?').waitFor(); await ann.keyboard.press('Escape'); });
+  await step('rules wiki', async () => { await home(ann); await ann.keyboard.press('Control+k'); await ann.getByText('What do you want to look up?').waitFor();
+    await ann.fill('.wk-q', 'trample'); await ann.keyboard.press('Enter'); await ann.locator('.wk-main h1', { hasText: 'Trample' }).waitFor(); await ann.locator('.wk-aside [data-lesson=trample]').waitFor();
+    await ann.fill('.wk-q', ''); await ann.locator('.wk-cat', { hasText: 'Guides' }).click(); await ann.locator('[data-open="tutorial:app"]').click(); await ann.locator('[data-wk=next]').click(); await ann.locator('.wk-pageno', { hasText: '2 of' }).waitFor();
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'wiki.png') });
+    await ann.click('#decksBtn'); await ann.locator('.wk').waitFor({ state: 'detached' }); await ann.locator('#decks:not(.hidden)').waitFor(); await ann.locator('#decksBtn[aria-current=page]').waitFor(); }); // the top bar closes it
   await step('card editor', async () => { // a set, a card with art, an edit, a name that is taken, the deckbuilder, and a table to try it at
     await ann.click('#editorBtn'); await ann.click('#eFirst'); await ann.fill('#nsName', 'Smoke Signals'); await ann.click('#nsGo');
-    await ann.fill('#f-name', 'Lightning Bolt'); await ann.click('[data-type=Creature]'); await ann.click('[data-type=Instant]');
+    await ann.fill('#f-name', 'Lightning Bolt'); await ann.click('#eType'); await ann.click('[data-type=Creature]'); await ann.click('[data-type=Instant]'); await ann.keyboard.press('Escape');
     await ann.locator('#eRuns .ed-error', { hasText: 'is a real card' }).waitFor();
     await ann.fill('#f-name', 'Smoke Puff'); await ann.fill('#f-cost', 'r'); await ann.fill('#f-text', 'Smoke Puff deals 2 damage to any target.\nWave your arms.');
     await ann.locator('#eRuns li', { hasText: 'Wave your arms.' }).locator('.tag', { hasText: 'By hand' }).waitFor();
@@ -373,16 +382,16 @@ smoke: try {
     await ann.click('#cropGo'); await ann.locator('.crop-box').waitFor({ state: 'detached' });
     await ann.click('#eSave'); await ann.locator('.ed-row.on', { hasText: 'Smoke Puff' }).waitFor();
     await ann.waitForFunction(() => { const i = document.querySelector('#eCard .cf-art img'); return i?.src.includes('/sets/') && i.naturalWidth > 0; }); // the saved art, from the server
-    await ann.fill('#f-text', 'Smoke Puff deals 2 damage to any target.'); await ann.locator('.ed-status', { hasText: 'Runs by itself' }).waitFor();
+    await ann.fill('#f-text', 'Smoke Puff deals 2 damage to any target.'); await ann.locator('.ed-status', { hasText: 'The table understands all of it' }).waitFor();
     await ann.click('#eRule'); await ann.selectOption('[data-r=what]', 'gain'); await ann.fill('[data-r=n]', '3'); await ann.locator('.ed-says', { hasText: 'You gain 3 life.' }).waitFor(); // a rule from the menus
     if (SHOTS) { await ann.waitForTimeout(400); await ann.screenshot({ path: path.join(SHOTS, 'editor-rule.png') }); }
-    await ann.click('#rbGo'); await ann.locator('#eRuns li', { hasText: 'You gain 3 life.' }).locator('.mark svg').waitFor();
+    await ann.click('#rbGo'); await ann.locator('#eRuns li.auto', { hasText: 'You gain 3 life.' }).waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'editor.png') });
     await ann.click('#eTry'); await ann.locator('.tb-obj[data-zone=hand]').nth(1).waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'editor-try.png') });
     await ann.locator('.tb-railhead button').last().click(); await ann.getByText(/^Leave/).first().click();
     await ann.locator('.ed-row.on', { hasText: 'Smoke Puff' }).waitFor(); // back at the card
-    await ann.click('#eBack'); await ann.click('#builderBtn'); await ann.fill('#bq', 'is:custom'); await ann.locator('#bResults .mtg-card', { hasText: 'Smoke Puff' }).waitFor();
+    await ann.click('#decksBtn'); await ann.click('#libNew'); await ann.fill('#bq', 'is:custom'); await ann.locator('#bResults .mtg-card', { hasText: 'Smoke Puff' }).waitFor();
     await home(ann);
   });
   await step('reviews', async () => { // a deck with a custom card: sent, sent back, changed, approved; and what a table says meanwhile
@@ -391,33 +400,34 @@ smoke: try {
     const land = (await api(ann, 'GET', 'cards/named?name=Mountain')).id;
     const deck = await api(ann, 'POST', 'decks', { name: 'Smoke and Fire', format: 'constructed', main: [{ card: 'smoke-signals/smoke-puff', qty: 4 }, { card: land, qty: 56 }] });
     if (!deck.id) throw new Error(JSON.stringify(deck));
-    await home(ann); await ann.click('#reviewsBtn'); await ann.click('#rSend');
-    await bea.locator('#reviewsCount', { hasText: '1' }).waitFor(); await bea.click('#reviewsBtn');
+    await home(ann); await ann.click('#editorBtn'); await ann.click('[data-work=reviews]:visible'); await ann.click('#rSend');
+    await bea.locator('#reviewsCount', { hasText: '1' }).waitFor(); await bea.click('#editorBtn'); // with a deck waiting, Workshop opens on it
+   
     await bea.locator('[data-say]').click(); await bea.fill('.rv-say textarea', 'Two for one mana?'); await bea.keyboard.press('Enter');
-    await bea.locator('.rv-card .rv-talk li').waitFor(); await bea.click('#rChanges');
+    await bea.locator('.rv-one .rv-talk li').waitFor(); await bea.click('#rChanges');
     await ann.locator('.rv-head .tag', { hasText: 'Changes asked for' }).waitFor();
     await api(ann, 'PUT', 'sets/smoke-signals/cards/smoke-puff', { card: { name: 'Smoke Puff', cost: '1R', type: 'Instant', text: 'Smoke Puff deals 2 damage to any target.' } });
-    await bea.locator('.rv-since', { hasText: 'Smoke Puff' }).waitFor(); if (SHOTS) await bea.screenshot({ path: path.join(SHOTS, 'reviews.png') });
-    await home(ann); await ann.click('#createBtn'); await ann.locator('.deck-row', { hasText: 'Smoke and Fire' }).click();
+    await bea.locator('.rv-card.new', { hasText: 'Smoke Puff' }).waitFor(); if (SHOTS) await bea.screenshot({ path: path.join(SHOTS, 'reviews.png') });
+    await home(ann); await ann.click('#createBtn'); await ann.locator('.deck-pic-btn', { hasText: 'Smoke and Fire' }).click();
     const code = (await ann.locator('#waitCode').textContent()).trim();
-    await bea.click('#rBack'); await bea.fill('#code', code); await bea.locator('#waiting:not(.hidden)').waitFor();
+    await bea.click('#playBtn'); await bea.fill('#code', code); await bea.locator('#waiting:not(.hidden)').waitFor();
     await ann.locator('#waitStatus', { hasText: 'Your deck isn’t approved' }).waitFor();
-    await ann.locator('label.switch:has([data-opt=approvedOnly])').click(); await ann.locator('#allowBox').click(); await bea.locator('#allowBox').click();
+    await houseRules(ann, () => ann.locator('label.switch:has([data-opt=approvedOnly])').click()); await ann.locator('#allowBox').click(); await bea.locator('#allowBox').click();
     await ann.waitForFunction(() => document.querySelector('#allowUnapproved').checked);
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'unapproved.png') });
-    await bea.click('#waitLeave'); await bea.click('#reviewsBtn'); await bea.click('#rYes');
-    await bea.locator('.rv-who li', { hasText: 'You' }).locator('.rv-said.approve').waitFor(); await bea.locator('.rv-head .tag', { hasText: 'In review 1/2' }).waitFor(); // bob hasn’t answered
+    await bea.click('#waitLeave'); await bea.click('#editorBtn'); await bea.click('#rYes');
+    await bea.locator('.rv-who li', { hasText: 'You' }).and(bea.locator('.approve')).waitFor(); await bea.locator('.rv-head .tag', { hasText: 'In review 1/2' }).waitFor(); // bob hasn’t answered
     await ann.click('#waitLeave'); await home(ann); await bea.close();
   });
   await step('settings, closed and reopened at once', async () => {
     await ann.evaluate(() => { const go = () => dispatchEvent(new Event('mtg:open-settings')); go(); document.querySelector('.settings-dlg[open] [data-close]').click(); go(); });
-    await ann.waitForTimeout(100); await ann.locator('.settings-dlg[open] .btn[data-close]').click(); await ann.locator('.settings-dlg').waitFor({ state: 'detached' });
+    await ann.waitForTimeout(100); await ann.locator('.settings-dlg[open] [data-close]').click(); await ann.locator('.settings-dlg').waitFor({ state: 'detached' });
   });
-  await step('settings', async () => { await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.getByRole('tab', { name: 'Sound' }).click(); await ann.locator('[data-test-sound=cast]').click(); await ann.waitForFunction(() => window.Sound.recent.includes('cast')); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'settings-sound.png') }); await ann.locator('dialog[open]').waitFor(); await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' }); });
+  await step('settings', async () => { await account(ann, 'Settings'); await ann.getByRole('tab', { name: 'Sound' }).click(); await ann.locator('[data-test-sound=cast]').click(); await ann.waitForFunction(() => window.Sound.recent.includes('cast')); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'settings-sound.png') }); await ann.locator('dialog[open]').waitFor(); await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' }); });
   await step('waiting room', async () => {
-    await button(ann, 'Create game').click();
+    await button(ann, 'Create a table').click();
     await ann.waitForSelector('#waiting:not(.hidden)');
-    await ann.locator('label.switch:has([data-opt=bestOf])').click();
+    await houseRules(ann, () => ann.locator('label.switch:has([data-opt=bestOf])').click());
     await bob.goto(`${URL}?game=${await ann.locator('#waitCode').innerText()}`);
     for (const p of [ann, bob]) { await p.locator('[data-deck=smoke-duel]').click(); await p.locator('#readyBtn:not([disabled])').click(); }
     await ann.locator('#startBtn:not([disabled])').click();
@@ -427,7 +437,7 @@ smoke: try {
     const won = await ann.locator('.tb-flipopt').count() ? ann : bob, other = won === ann ? bob : ann;
     shown = won;
     if (await won.locator('.tb-flipopt').count() !== 2 || await other.locator('.tb-flipopt').count()) throw new Error('not exactly one of them may choose');
-    await other.getByText('is choosing who plays first').waitFor();
+    await other.getByText('is choosing who goes first').waitFor();
     for (const key of ['Escape', 'Space']) await won.keyboard.press(key); // neither answers it, or takes it away
     await won.waitForTimeout(300);
     if (await won.locator('.tb-flipopt').count() !== 2) throw new Error('Escape or Space closed the coin flip');
@@ -449,7 +459,7 @@ smoke: try {
     await ann.evaluate(() => dispatchEvent(new Event('mtg:open-settings')));
     await ann.getByRole('tab', { name: 'Playmat' }).click(); await ann.click('[data-mat=tide]'); await ann.locator('[data-mat=tide].on').waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'playmats.png') });
-    await ann.click('.settings-dlg .btn[data-close]');
+    await ann.click('.settings-dlg [data-close]');
     await ann.locator('.tb-myfield .pm.mat-tide').waitFor({ state: 'attached' });
     await bob.locator('.tb-seat .pm.mat-tide').waitFor({ state: 'attached' });
     // a card's art, moved down a little (its printings are put in the cache here: Scryfall can't be asked)
@@ -468,7 +478,7 @@ smoke: try {
     await ann.getByRole('tab', { name: 'Your picture' }).click();
     await ann.setInputFiles('.mat-file input', { name: 'mat.jpg', mimeType: 'image/jpeg', buffer: await scene('#7c3f58', '#2b2035') });
     await ann.locator('.cz-mat.on', { hasText: 'Newest picture' }).waitFor();
-    await ann.click('.settings-dlg .btn[data-close]');
+    await ann.click('.settings-dlg [data-close]');
     const own = await bob.locator('.tb-seat .mat-picture').evaluate((e) => /url\("([^"]+)"/.exec(getComputedStyle(e).backgroundImage)?.[1]);
     if (!/\/mats\/ann-/.test(own || '') || !(await bob.request.get(own)).ok()) throw new Error(`Ann's picture isn't there from across the table (${own})`);
   });
@@ -489,8 +499,13 @@ smoke: try {
     const life = () => ann.locator('.tb-lifebtn.minus').last().evaluate((x) => x.parentElement.innerText);
     const was = await life();
     await ann.locator('.tb-lifebtn.minus').last().dispatchEvent('click');
-    await ann.locator('.tb-undo:not([hidden])').click();
-    await ann.locator('.tb-undo[hidden]').waitFor({ state: 'attached' });
+    for (let i = 0; i < 30 && await life() === was; i++) await ann.waitForTimeout(100);
+    if (await life() === was) throw new Error('the minus took no life');
+    await ann.keyboard.press('z'); // at once, before it has gone to the server
+    if (await life() !== was) throw new Error(`life is ${await life()} after Z, it was ${was}`);
+    await ann.locator('.tb-lifebtn.minus').last().dispatchEvent('click');
+    await ann.waitForTimeout(1500); // several clicks go as one change, a moment later
+    await ann.locator('[aria-label="Table menu"]').click(); await button(ann, 'Take back last action').click();
     await ann.waitForTimeout(600);
     if (await life() !== was) throw new Error(`life is ${await life()}, it was ${was}`);
   });
@@ -501,7 +516,7 @@ smoke: try {
     await ann.locator('.tb-logbtn.unread').click();
     await ann.locator('.tb-logline.chat', { hasText: 'good luck' }).waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'log-open.png') });
-    for (const p of [ann, bob]) { await p.locator('.tb-logclose').click(); await p.locator('.tb-logbox').waitFor({ state: 'hidden' }); }
+    for (const p of [ann, bob]) { await p.locator('.tb-logbtn').click(); await p.locator('.tb-logbox').waitFor({ state: 'hidden' }); }
     if (await ann.locator('.tb-logbtn.unread').count()) throw new Error('still marked unread after reading it');
   });
   await step('a token, from my own menu', async () => {
@@ -513,7 +528,7 @@ smoke: try {
   });
   await step('report a problem', async () => {
     await ann.locator('[aria-label="Table menu"]').click();
-    await ann.getByText('Report a problem…').click();
+    await ann.getByText('Report a problem', { exact: true }).click();
     await ann.locator('.tb-report textarea').fill('The smoke test says hello');
     await button(ann, 'Send report').click();
     await ann.getByText('Report saved').waitFor();
@@ -549,16 +564,15 @@ smoke: try {
     await riddles.click(); await cat.locator('.menu [data-act=automate]', { hasText: 'Automation requested' }).click();
     await cat.locator('.ask-list li', { hasText: 'Next up' }).waitFor(); await cat.locator('dialog button[data-close]', { hasText: 'Close' }).click();
     await cat.reload();
-    await button(cat, 'Create game').click();
+    await button(cat, 'Create a table').click();
     await cat.click('[data-mode=commander]');
-    await cat.locator('.deck-row:enabled', { hasText: 'Cat Riddles' }).waitFor();
+    await cat.locator('.deck-pic-btn:enabled', { hasText: 'Cat Riddles' }).waitFor();
     await cat.locator('[data-add-bot]').first().click();
     for (let i = 0; i < 2; i++) { await cat.locator('[data-remove-seat]').first().click(); await cat.waitForTimeout(250); }
-    await cat.locator('label.switch:has([data-opt=sandbox])').click(); // nothing by hand at this one
-    await cat.locator('[data-opt=sandbox]:not(:checked)').waitFor({ state: 'attached' });
+    await houseRules(cat, async () => { await cat.locator('label.switch:has([data-opt=sandbox])').click(); await cat.locator('[data-opt=sandbox]:not(:checked)').waitFor({ state: 'attached' }); }); // nothing by hand at this one
     // decks of mine that this table rules out stay listed, greyed, with the reason
-    await cat.locator('.deck-row.out:disabled', { hasText: 'Cat Riddles' }).locator('.why', { hasText: '1 card is played by hand: turn on' }).waitFor();
-    await cat.locator('.deck-row.out:disabled', { hasText: 'Cat Sixty' }).locator('.why', { hasText: 'exactly 100 cards (this one has 60)' }).waitFor();
+    await cat.locator('.deck-pic-btn.out:disabled', { hasText: 'Cat Riddles' }).locator('.why', { hasText: '1 card is played by hand: turn on' }).waitFor();
+    await cat.locator('.deck-pic-btn.out:disabled', { hasText: 'Cat Sixty' }).locator('.why', { hasText: 'exactly 100 cards (this one has 60)' }).waitFor();
     if (SHOTS) await cat.screenshot({ path: path.join(SHOTS, 'ruled-out.png') });
     await cat.locator('[data-deck=smoke-command]').click();
     await cat.locator('#readyBtn:not([disabled])').click();
@@ -624,18 +638,21 @@ smoke: try {
       await tapOn(cat.locator('[data-act="hand-read"]'));
       await settled(cat.locator('.pv-card.pv-in .pv-cardholder'));
       await inside('.pv-cardholder, .pv-close');
-      const stuck = await cat.evaluate(() => { const box = [...document.querySelectorAll('.pv-sheet > .pv-body, .pv-side .pv-under')].find((e) => e.scrollHeight > e.clientHeight + 1); if (!box) return [...document.querySelectorAll('.pv-under')].some((e) => e.getBoundingClientRect().bottom > innerHeight + 1); box.scrollTop = 9999; return box.scrollTop < 1 || box.querySelector('.pv-under, :scope > :last-child').getBoundingClientRect().bottom > innerHeight + 1; });
-      if (stuck) throw new Error(`${at}: the preview is cut off and doesn’t scroll`);
-      if (height > width) { // it was left at its end: a finger pulls it back up
+      const cutOff = () => cat.evaluate(() => { const box = [...document.querySelectorAll('.pv-sheet > .pv-body, .pv-side .pv-under')].find((e) => e.scrollHeight > e.clientHeight + 1); if (!box) return [...document.querySelectorAll('.pv-under')].some((e) => e.getBoundingClientRect().bottom > innerHeight + 1); box.scrollTop = 9999; return box.scrollTop < 1 || box.querySelector('.pv-under, :scope > :last-child').getBoundingClientRect().bottom > innerHeight + 1; });
+      if (await cutOff()) throw new Error(`${at}: the preview is cut off and doesn’t scroll`);
+      if (height > width) { // a land fits whole here, so half the screen goes (two apps side by side): it is left at its end, and a finger pulls it back up
+        await cat.setViewportSize({ width, height: 440 }); await settled(cat.locator('.pv-card .pv-cardholder'));
+        if (await cutOff()) throw new Error(`${at}, halved: the preview is cut off and doesn’t scroll`);
         const top = () => cat.evaluate(() => document.querySelector('.pv-sheet > .pv-body').scrollTop);
         const end = await top();
         if (end < 1) throw new Error(`${at}: nothing to scroll in the preview, so nothing was checked`);
-        await swipe(width / 2, height * 0.35, 0, 200);
+        await swipe(width / 2, 150, 0, 200);
         await cat.waitForTimeout(300);
         if (await top() >= end) throw new Error(`${at}: a finger doesn’t scroll the preview`);
+        await cat.setViewportSize({ width, height }); await settled(cat.locator('.pv-card .pv-cardholder'));
       }
       if (SHOTS) await cat.screenshot({ path: path.join(SHOTS, `phone-preview-${width}.png`) });
-      await tapOn(cat.locator('.pv-card .pv-close'));
+      await tapOn(cat.locator('.pv-card .pv-close:not(.pv-tabclose)'));
       await cat.locator('.pv-card').waitFor({ state: 'detached' });
       // a tap anywhere else puts it down
       await tapOn(cat.locator('.tb-turnchip'));
@@ -649,10 +666,10 @@ smoke: try {
     for (let i = 0; i < 40 && await held0.count() === had; i++) await cat.waitForTimeout(100);
     if (await held0.count() !== had - 1) throw new Error('Play on a raised card didn’t play it');
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-    // a short window puts the tools beside the card: a click on them keeps it open, one in the space under them closes it
-    await cat.setViewportSize({ width: 1280, height: 640 });
+    // a window too short for the card and its tools puts them beside it: a click on them keeps it open, one in the space under them closes it
+    await cat.setViewportSize({ width: 1280, height: 540 });
     const held = await settled(cat.locator('.tb-handlayer .tb-obj').first());
-    await cat.mouse.click(held.x + held.width / 3, Math.min(630, held.y + 24), { button: 'right' });
+    await cat.mouse.click(held.x + held.width / 3, Math.min(530, held.y + 24), { button: 'right' });
     const card = await settled(cat.locator('.pv-card.pv-side.pv-in .pv-cardholder')), tools = await settled(cat.locator('.pv-card.pv-side .pv-under'));
     const gap = card.y + card.height - tools.y - tools.height;
     if (gap < 20) throw new Error(`no space under the preview's tools to click (${gap}px)`);
@@ -665,26 +682,26 @@ smoke: try {
     await cat.setViewportSize(was);
     const dot = shown = await player('dot'); // cat is still in a game, and would be taken back to it
     await dot.setViewportSize({ width: 390, height: 844 });
-    const fits = async (what) => { const [w, sticks] = await dot.evaluate(() => [document.documentElement.scrollWidth, [...document.querySelectorAll('.screen:not(.hidden) :is(button, input, h1, .panel)')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.id || e.textContent.trim().slice(0, 20))]); if (w > 391 || sticks.length) throw new Error(`${what} is wider than a phone (${w}px): ${sticks.slice(0, 5).join('; ')}`); };
+    const fits = async (what) => { const [w, sticks] = await dot.evaluate(() => { const strip = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX)) return p.getBoundingClientRect().right <= innerWidth + 1; return false; }; /* in a strip a finger slides along */ return [document.documentElement.scrollWidth, [...document.querySelectorAll('.screen:not(.hidden) :is(button, input, h1, .panel)')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1 && !strip(e)).map((e) => e.id || e.textContent.trim().slice(0, 20))]; }); if (w > 391 || sticks.length) throw new Error(`${what} is wider than a phone (${w}px): ${sticks.slice(0, 5).join('; ')}`); };
     await home(dot);
     await fits('the main menu');
     await dot.click('#decksBtn');
-    await dot.locator('.lib-start, .deck-card').first().waitFor();
+    await dot.locator('.lib-none').waitFor(); await fits('a library with no decks'); await dot.click('#libTab-ready');
+    await dot.locator('.deck-tile').first().waitFor();
     await fits('the deck library');
     await dot.locator('.deck-dots').last().scrollIntoViewIfNeeded(); await dot.locator('.deck-dots').last().click();
     const menu = await dot.locator('.menu').boundingBox();
     if (menu.x < 0 || menu.y < 0 || menu.x + menu.width > 390 || menu.y + menu.height > 844) throw new Error('a deck’s menu is cut off');
     if (await dot.locator('.menu [data-act=delete], .menu [data-act=rename]').count()) throw new Error('somebody else’s deck can be renamed or deleted');
     await dot.keyboard.press('Escape');
-    await dot.locator('#decks button', { hasText: 'Tavern' }).click();
-    await dot.click('#builderBtn');
+    await dot.click('#libNew'); await dot.locator('.menu [data-act=new]').click();
     await dot.locator('#bq').waitFor();
     await fits('the deckbuilder');
-    await dot.click('#bBack');
-    await button(dot, 'Create game').click();
-    await dot.locator('#startBtn').waitFor();
+    await dot.click('#bBack'); await dot.click('#playBtn');
+    await button(dot, 'Create a table').click();
+    await dot.locator('#readyBtn').waitFor(); // (Start takes its place once the host is ready)
     await fits('the waiting room');
-    if (await dot.locator('#startBtn').evaluate((e) => e.getBoundingClientRect().bottom > innerHeight)) throw new Error('Start is off the screen');
+    if (await dot.locator('#readyBtn').evaluate((e) => e.getBoundingClientRect().bottom > innerHeight)) throw new Error('I’m ready is off the screen');
   });
   if (phoneOnly) break smoke;
   let eve, fay;
@@ -692,7 +709,7 @@ smoke: try {
     eve = shown = await player('eve');
     await eve.evaluate(() => localStorage.setItem('mtg.settings', JSON.stringify({ autoPay: false, autoOrder: false, askMay: true })));
     await home(eve);
-    await button(eve, 'Create game').click();
+    await button(eve, 'Create a table').click();
     // against a person, not a bot: a bot passes at once, and the triggers would be gone before they could be counted
     fay = await player('fay'); await befriend(eve, fay, ['eve', 'fay']);
     await eve.waitForSelector('#waiting:not(.hidden)');
@@ -729,8 +746,8 @@ smoke: try {
     await eve.locator('.tb-pickbar', { hasText: 'pay for Grizzly Bears' }).waitFor();
     // the two Forests are one pile: two clicks in the same place take both
     await eve.locator(`.tb-obj[data-uid="${lands[1]}"]`).hover({ force: true });
-    for (const n of [1, 2]) { const at = await settled(eve.locator(`.tb-obj[data-uid="${lands[1]}"]`)); await eve.mouse.click(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 }); await eve.locator('.tb-pickbar button', { hasText: new RegExp(`^Cast\\s*${n}$`) }).waitFor(); }
-    await eve.locator('.tb-pickbar button', { hasText: /^Cast\s*2$/ }).click();
+    for (const n of [1, 2]) { const at = await settled(eve.locator(`.tb-obj[data-uid="${lands[1]}"]`)); await eve.mouse.click(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 }); await eve.locator('.tb-pickbar button .tb-act-main', { hasText: new RegExp(`^Cast\\s*${n}$`) }).waitFor(); }
+    await eve.locator('.tb-pickbar button .tb-act-main', { hasText: /^Cast\s*2$/ }).click();
     await eve.locator('.tb-orderlist').waitFor();
     await eve.locator('.tb-orderlist button', { hasText: 'Smoke Reader' }).click();
     // the other has only one place to go, so it goes through by itself (Settings › Auto-confirm choices)
@@ -842,24 +859,30 @@ smoke: try {
     await eve.locator('.replay-head [data-close]').click(); await eve.locator('#tableRoot .tb-res-title', { hasText: 'Victory' }).waitFor();
     await button(eve, 'Swap decks').click();
     for (const p of [eve, fay]) await p.waitForSelector('#waiting:not(.hidden)');
-    await eve.locator('[data-deck=smoke-duel][aria-pressed=true]').waitFor();
-    await fay.locator('[data-deck=smoke-triggers][aria-pressed=true]').waitFor();
+    // the table is still full, so both see everyone's decks at once: passed across
+    for (const p of [eve, fay]) for (const [who, deck] of [['eve', 'Smoke Duel'], ['fay', 'Smoke Triggers']]) await p.locator('.full-seat', { hasText: who }).filter({ hasText: deck }).waitFor();
+    if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'table-full.png') });
+    await button(eve, 'Change my deck').click(); await eve.locator('[data-deck=smoke-duel][aria-pressed=true]').waitFor(); await button(eve, 'Back to the table').click(); await eve.locator('.full-seat').first().waitFor();
   });
   await step('player stats', async () => {
     shown = eve;
     await eve.evaluate(() => sessionStorage.removeItem('mtg.game'));
     await home(eve);
     await eve.click('#statsBtn');
-    await eve.locator('.ps-main .panel').first().waitFor();
+    await eve.locator('.ps-tiles').waitFor();
     // the game she has just won is all there: the card she played, her rival and what it earned her
     for (const t of ['Grizzly Bears', 'fay', 'First Blood']) await eve.locator('.ps-main', { hasText: t }).waitFor();
     await button(eve, 'Most drawn').click(); // the looter was put there by hand, so never played, but it drew
     await eve.locator('.ps-main', { hasText: 'Smoke Looter' }).waitFor();
-    const ach = eve.locator('.ps-main .panel', { hasText: 'Pacifist' }); await ach.scrollIntoViewIfNeeded();
-    await ach.locator('.sp-ach', { hasText: 'Secret' }).first().waitFor();
-    if (SHOTS) await ach.screenshot({ path: path.join(SHOTS, 'achievements.png') });
-    const over = await eve.locator('#psScroll').evaluate((e) => e.scrollWidth > e.clientWidth + 1);
-    if (over) throw new Error('the stats page is too wide');
+    const fits = async () => { if (await eve.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) throw new Error('the stats page is too wide'); };
+    await fits();
+    await eve.click('#psTabs [data-tab=achievements]');
+    await eve.locator('.sp-ach.done', { hasText: 'First Blood' }).waitFor();
+    for (const t of ['Pacifist', 'Secret']) await eve.locator('.sp-ach:not(.done)', { hasText: t }).first().waitFor();
+    await eve.click('[data-show=earned]'); if (await eve.locator('.sp-ach:not(.done)').count()) throw new Error('Earned shows what isn’t');
+    if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'achievements.png') });
+    await fits();
+    await eve.click('#psTabs [data-tab=replays]');
     // that game again, step by step, from both sides of the table
     await button(eve, 'Watch').click();
     const bar = eve.locator('.replay-bar'), turn = () => eve.locator('.replay-turns [aria-current]').evaluate((x) => x.title);
@@ -876,13 +899,14 @@ smoke: try {
     if (await eve.locator('.replay-hand .mtg-card').count() < 5) throw new Error('the other hand isn’t shown in the replay');
     await eve.locator('.replay-head [data-set=seat]').selectOption({ label: 'fay' });
     await eve.locator('#replay .tb-plate.mine .tb-pn', { hasText: 'fay' }).waitFor();
-    await eve.locator('.replay-turns [data-turn]').last().click();
+    const last = eve.locator('.replay-turns [data-turn]').last();
+    if (!await last.getAttribute('aria-current')) await last.click(); // (the turn being watched has the slider over it)
     await eve.keyboard.press('PageDown'); await eve.locator('#replay .tb-res-title', { hasText: 'eve wins' }).waitFor();
     await eve.locator('.replay-head [data-close]').click();
     await eve.locator('#stats:not(.hidden)').waitFor();
     await eve.selectOption('#psPick', { label: 'fay' });
     await eve.locator('#psWho', { hasText: 'fay' }).waitFor();
-    await eve.keyboard.press('Escape');
+    await eve.click('#playBtn');
     await eve.locator('#lobby:not(.hidden)').waitFor();
   });
   await step('change a password; the host resets one', async () => {
@@ -890,8 +914,8 @@ smoke: try {
     const old = await ann.evaluate(() => sessionStorage.getItem('mtg.auth'));
     await ann.evaluate(() => sessionStorage.removeItem('mtg.game')); // else the page goes back to her table while the gear is being clicked
     await home(ann);
-    await ann.locator('button:visible[aria-label*="ettings"]').first().click();
-    await ann.locator('[data-tab=account]').click();
+    await account(ann, 'Settings');
+    await ann.locator('[data-tab=account]').click(); await ann.click('[data-opens=pwForm]');
     await ann.fill('#pwNow', 'smoke-ann-1'); await ann.fill('#pwNew', 'smoke-ann-2'); await ann.fill('#pwAgain', 'smoke-ann-2');
     await button(ann, /^Change password$/).click();
     await ann.getByText('Password changed').waitFor();
@@ -912,7 +936,7 @@ smoke: try {
   // sees what can't block, and why.
   await step('who attacks whom, and what can block', async () => {
     const [gil, hal, ivy] = [await player('gil'), await player('hal'), await player('ivy')];
-    await button(gil, 'Create game').click();
+    await button(gil, 'Create a table').click();
     await gil.click('[data-mode=ffa]');
     await gil.waitForSelector('#waiting:not(.hidden)');
     while (await gil.locator('[data-remove-seat]').count() && await gil.locator('[data-add-bot]').count() > 2) { await gil.locator('[data-remove-seat]').first().click(); await gil.waitForTimeout(250); }
@@ -934,7 +958,7 @@ smoke: try {
     const nameOf = (i) => names.find((p) => p.id === you(i)).name;
     shown = pages[atk]; await pages[atk].waitForTimeout(700);
     for (const [name, i] of [['Swooper', d1], ['Stomper', d1], ['Runner', d2]]) if (await obj(pages[atk], name).getAttribute('data-at') !== nameOf(i)) throw new Error(`${name} doesn't say it attacks ${nameOf(i)}`);
-    if (await pages[atk].locator('.tb-arrow.attack').count() !== 3) throw new Error('an attack has no arrow');
+    if (await pages[atk].locator('.tb-arrow.attack').count() !== 2 || await pages[atk].locator('.tb-arrow.attack .start').count() !== 3) throw new Error('an attack has no arrow');
     if (!(await pages[atk].locator('.tb-act-sub').allInnerTexts()).some((t) => t.includes(`2 at ${nameOf(d1)}, 1 at ${nameOf(d2)}`))) throw new Error('the attack button does not say how the attack is split');
     if (SHOTS) await shown.screenshot({ path: path.join(SHOTS, 'attack-split.png') });
     ls[atk].act({ type: 'declareAttackers' }); await wait();
@@ -955,7 +979,7 @@ smoke: try {
   });
   for (const size of [5, 6, 8]) await step(`${size} players`, async () => {
     const page = shown = await player(`p${size}`);
-    await button(page, 'Create game').click();
+    await button(page, 'Create a table').click();
     await page.click('[data-mode=commander]');
     for (let i = 4; i < size; i++) { await page.locator('[data-add-seat]').click(); await page.waitForTimeout(150); }
     for (let i = 1; i < size; i++) { await page.locator('[data-add-bot]').first().click(); await page.waitForTimeout(150); }

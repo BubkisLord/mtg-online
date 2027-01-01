@@ -76,7 +76,7 @@ async function leave(go) {
 function setDirty(on) {
   E.dirty = on;
   const said = $('eSaid');
-  if (said) { said.className = `ed-said${on ? ' wait' : ''}`; said.innerHTML = on ? 'Not saved yet' : `${icon('check')}Saved`; said.classList.toggle('hidden', !on && !E.id); }
+  if (said) { said.className = `ed-said${on ? ' wait' : ''}`; said.innerHTML = on ? 'Not saved yet' : `${icon('check')}Saved`; said.classList.toggle('hidden', !on && (!E.id || !editable())); }
   $('eSave').classList.toggle('hidden', !editable() || (!on && !!E.id));
   $('eAdd').classList.toggle('hidden', !ctx.ME.player || !E.id || on);
 }

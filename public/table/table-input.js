@@ -80,6 +80,11 @@ export function installInput(tp, { ctx, el, onReport, root, ui }) {
   const kb = (id) => keyLabel(ctx.settings.keybinds?.[id]);
   // Z and the Undo button: your own last action, else ask whoever did the last thing by hand (server/game/undo.js)
   function takeBack() {
+    if (ctx.lifePending.size) { // life just clicked and not sent yet: that is the last thing I did
+      for (const v of ctx.lifePending.values()) clearTimeout(v.timer);
+      ctx.lifePending.clear();
+      return refreshPlates();
+    }
     const u = ctx.state.undo;
     if (u?.mine) ctx.send({ type: 'undo' });
     else if (u?.canAsk) { ctx.send({ type: 'requestUndo' }); ui.toast('Asked them to take it back'); }

@@ -39,3 +39,8 @@ export function emptyArt(name) {
   }).catch(() => {});
   return `<span class="empty-art" id="${id}" hidden aria-hidden="true"></span>`;
 }
+
+// The top bar: which of its words is lit (home.js barFor says which screen it is)
+export function lightBar(at = document.getElementById('topbar')?.dataset.at) { // the rules wiki lights Learn while it covers a screen (wiki.js), and then the screen's own again
+  for (const b of document.querySelectorAll('#topbar [data-nav]')) { if (b.dataset.nav === at) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+}
