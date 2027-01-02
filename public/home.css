@@ -8,7 +8,7 @@
 .login-side .card-fan { left: 50%; top: calc(50% - 105px); --fw: 210px; --step: 98px; --tilt: 9deg; }
 .login-brand { position: absolute; z-index: 2; left: 70px; top: 70px; margin: 0; display: flex; align-items: center; gap: 16px; font: 600 26px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: #fff0cf; }
 .login-brand .sigil { width: 44px; height: 44px; color: var(--brass-hi); }
-.login-main { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 20px; min-height: 100vh; box-sizing: border-box; padding: 60px 40px 120px 70px; }
+.login-main { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 20px; min-height: 100vh; box-sizing: border-box; padding: 60px 40px 120px 70px; animation: screen-in var(--dur) var(--ease) backwards; }
 .login-main h1 { font-size: 42px; line-height: 1.1; white-space: nowrap; }
 .login-form { display: flex; flex-direction: column; gap: 20px; width: min(440px, 100%); }
 .login-tabs { align-self: flex-start; margin-top: 6px; }

@@ -47,6 +47,7 @@ import { makeApi } from './api.js';
 import { backFile, dropBackPictures } from './back-pictures.js';
 import { uploadsIn, withoutUploads } from '../public/sleeves.js';
 import { warmUp } from './decks/generate.js';
+import { makeFan } from './fan.js';
 import { matchLive } from './game/match.js';
 import { isApproved, customRefs } from './approvals.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
@@ -223,7 +224,7 @@ async function resetPassword(req, res, who) {
 async function refreshCards({ force = false } = {}) {
   if (importing) return importing;
   importing = importScryfall({ dataDir: DATA_DIR, force, log: (m) => console.log(m) })
-    .then(() => { db = CardDB.load(DATA_DIR); warmUp(db); })
+    .then(() => { db = CardDB.load(DATA_DIR); warmUp(db); fan.warm().catch((e) => console.error('Cards for Play:', e)); })
     .finally(() => { importing = null; });
   return importing;
 }
@@ -257,7 +258,13 @@ function onDelete(id) {
   onSocial(friends);
 }
 const socialApi = makeSocialApi({ accounts, social, invites, reports: playerReports, games, signup: config.signup, json, readBody, HttpError, isOnline, tableOf, onSocial, onBan, onDelete, dropPictures });
-const api = makeApi({ cardRequests, sight, social, accounts, socialApi, getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, reloadSets, onReview, onPlaymat, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
+// The cards fanned on Play, their art (and set icons) fetched before anyone asks
+const soon = (url, opts) => fetch(url, { ...opts, signal: AbortSignal.timeout(15000) });
+const fan = makeFan({ getDb: () => db, fetchArt: async (c) => {
+  const [art] = await Promise.all([cachedArt(DATA_DIR, db, `${c.id}${c.faces?.[0]?.art ? '-0' : ''}.jpg`, soon), cachedSetIcon(DATA_DIR, `${c.set}.svg`, soon).catch(() => null)]);
+  return !!art;
+} });
+const api = makeApi({ fan, cardRequests, sight, social, accounts, socialApi, getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, reloadSets, onReview, onPlaymat, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -1007,6 +1014,7 @@ function maybeRefresh() {
 }
 setTimeout(maybeRefresh, 2000).unref();
 setTimeout(() => warmUp(db), 3000).unref();
+setTimeout(() => fan.warm().catch((e) => console.error('Cards for Play:', e)), 500).unref();
 setInterval(maybeRefresh, 12 * 3600 * 1000).unref();
 
 server.listen(PORT, HOST, () => {

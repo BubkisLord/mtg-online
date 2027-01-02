@@ -14,7 +14,8 @@ import { installWiki, closeWiki } from './wiki.js';
 import { normName } from './names.js';
 import { setCustomTerms } from './glossary-data.js';
 import { initPeople, refreshPeople, openPlayer, pickPlayer, inviteFriends, invited, onQueued, offQueue, requeue } from './people.js';
-import { initHome, barFor, backToTable, enterHome, refreshTables, drawHero, renderLearn, cardStatus, tables } from './home.js';
+import { initHome, barFor, backToTable, enterHome, refreshTables, drawHero, dealFan, renderLearn, cardStatus, tables } from './home.js';
+import { arrive } from './kit.js';
 import { installLongPress } from './long-press.js';
 
 const $ = (id) => document.getElementById(id);
@@ -71,7 +72,7 @@ function show(name) {
     const el = $(s);
     const on = s === name;
     el.classList.toggle('hidden', !on);
-    if (on) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
+    if (on) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); arrive(el.querySelector(':scope > .page')); }
   }
   document.title = name === 'waiting' && state ? `Table ${state.code} · MTG Online` : name === 'lobby' ? 'MTG Online' : `${TITLES[name]} · MTG Online`;
   barFor(name);
@@ -803,9 +804,9 @@ async function loadPreviewHandlers() {
 }
 
 (async () => {
+  dealFan();
   try {
-    ME = await api('/api/me');
-    STATIC = await api('/api/static');
+    [ME, STATIC] = await Promise.all([api('/api/me'), api('/api/static')]);
     setHost(ME.host);
   } catch (e) {
     if (e.message !== 'Logged out') { document.body.insertAdjacentHTML('beforeend', `<div class="banner">${esc(e.message)}</div>`); }

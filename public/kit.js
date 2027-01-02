@@ -94,3 +94,13 @@ export function lightBar(at = document.getElementById('topbar')?.dataset.at) { /
   for (const b of words) { if (b.dataset.nav === at) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   glideLine(was, words.find((b) => b.dataset.nav === at));
 }
+
+// What is inside `el` rises into place, one thing just after another (style.css .arriving): a page as it opens, or its content once
+// that has loaded. The class goes again at once, so drawing the page anew later doesn't play it again.
+const arriving = new WeakMap();
+export function arrive(el) {
+  if (!el) return;
+  clearTimeout(arriving.get(el));
+  el.classList.remove('arriving'); void el.offsetWidth; el.classList.add('arriving');
+  arriving.set(el, setTimeout(() => el.classList.remove('arriving'), 400));
+}

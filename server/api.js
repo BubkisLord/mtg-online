@@ -37,7 +37,7 @@ const requestLimit = rateLimiter(20, 60000);
 const MAX_DECKS = 300; // per player
 const matUploads = rateLimiter(30, 60000); // playmat and card back pictures: each is redrawn, which takes the server a moment
 
-export function makeApi({ cardRequests, getDb, auth, games, anyoneHere, sight, social, accounts, socialApi, refreshCards, reloadSets, onReview, onPlaymat, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
+export function makeApi({ fan, cardRequests, getDb, auth, games, anyoneHere, sight, social, accounts, socialApi, refreshCards, reloadSets, onReview, onPlaymat, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
   // Decks and custom sets are seen by their owner and the owner's friends (tables.js); the host can open any by id.
   const seesDeck = (who, d) => sight.seesOwned(who.player?.id, d.owner);
@@ -265,10 +265,7 @@ function deckForClient(d, who) {
       if (played) found.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9)); // what Commander decks run the most
       return json(res, 200, { count: db.size, found: found.length, cards: rankSearch(found, q).slice(0, limit).map(publicCard) });
     }
-    if (rest === 'random') { // one random card matching a search (the tavern's decorative hand)
-      const pool = db.search(url.searchParams.get('q') || '', { limit: 1e6, only: seesCard(who) }).filter((c) => !c.faces?.length || c.layout === 'transform' || c.layout === 'modal_dfc');
-      return pool.length ? json(res, 200, publicCard(pool[Math.floor(Math.random() * pool.length)])) : json(res, 404, { error: 'No card matches' });
-    }
+    if (rest === 'fan') return json(res, 200, { cards: fan.deal().map(publicCard) }); // the cards fanned on Play (fan.js)
     if (rest === 'named') { const c = db.named(url.searchParams.get('name') || ''); return c ? json(res, 200, publicCard(c)) : json(res, 404, { error: 'No card with that name' }); }
     const pm = /^([0-9a-f-]{36})\/prints$/.exec(rest);
     if (pm) { // art variations: every printing with its own art
