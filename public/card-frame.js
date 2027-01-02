@@ -172,6 +172,8 @@ export function faceOf(card, i = 0) {
 }
 // Where a card's art lives: a chosen printing (artPrint, the deck's art variation) or the default one.
 export const artBase = (card) => (card.artPrint && !card.artId ? `/art/p/${card.id}/${card.artPrint}` : `/art/${card.artId || card.id}`);
+// The picture a card shows first, to load ahead of drawing it.
+export const frontArt = (card) => faceOf(card, 0).artUrl;
 
 /* ---------- shared SVG artwork (our own drawings) ---------- */
 

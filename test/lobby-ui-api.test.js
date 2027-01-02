@@ -95,11 +95,11 @@ test('card search ranks a typed name: exact, then starts-with, then word-start, 
   assert.deepEqual(await names('t:basic t:land'), ['Forest', 'Island', 'Mountain', 'Plains', 'Swamp']);
 });
 
-test('random card endpoint returns a card matching the search, or 404', async () => {
-  const r = await call(`/api/cards/random?q=${encodeURIComponent('t:creature')}`, BO);
+test('the fan on Play is dealt in one request, whether or not art can be fetched', async () => {
+  const r = await call('/api/cards/fan', BO);
   assert.equal(r.status, 200);
-  assert.match((await r.json()).type, /Creature/);
-  assert.equal((await call(`/api/cards/random?q=${encodeURIComponent('t:nosuchtype')}`, BO)).status, 404);
+  const { cards } = await r.json();
+  assert.ok(cards.some((c) => /Creature/.test(c.type)) && cards.every((c) => c.id && !/^Basic Land/.test(c.type)));
 });
 
 test('a 100-card singleton Commander deck is also a legal 60+ constructed deck', async () => {

@@ -5,7 +5,7 @@
 // colours, bests and achievements. Charts are plain HTML and SVG: brass is you, blue whoever beat you.
 import { esc, icon, avatar } from './settings.js';
 import { deckThumb } from './decks.js';
-import { emptyArt } from './kit.js';
+import { emptyArt, arrive } from './kit.js';
 import { achievements } from './achievements.js';
 
 const $ = (id) => document.getElementById(id);
@@ -114,7 +114,7 @@ async function load(id) {
     if (n !== seq) return;
     prof = { ...p, name: name === 'Player' ? p.name || name : name, games: p.games || 0, wins: p.wins || 0, recent: p.recent || [] };
     more = {}; rival = null;
-    draw();
+    draw(); arrive(main);
   } catch (e) {
     if (n !== seq) return;
     main.innerHTML = `<div class="oops"><b>${icon('alert')}${id === ctx.ME?.player?.id ? 'Your' : 'These'} stats didn’t load</b><span>${esc(e.message)}</span><button type="button" class="btn" data-retry>${icon('refresh')}Try again</button></div>`;
