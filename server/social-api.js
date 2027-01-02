@@ -21,11 +21,11 @@ export function makeSocialApi({ accounts, social, invites, reports, games, signu
   const asks = rateLimiter(30, 60000), reportLimit = rateLimiter(10, 3600000), passwords = rateLimiter(10, 60000);
   const word = (v) => (typeof v === 'string' ? v : '');
 
-  // The people in their last games, newest first, that they aren't friends with yet
+  // The people in their last games, newest first, whom they could ask to be friends: the Replays tab offers it
   function recent(me, view) {
-    const known = new Set([me, ...view.friends.map((f) => f.id), ...view.blocked.map((f) => f.id)]), out = new Map();
+    const known = new Set([me, ...['friends', 'incoming', 'outgoing', 'blocked'].flatMap((k) => view[k].map((f) => f.id))]), out = new Map();
     for (const g of readProfile(me)?.recent || []) for (const p of g.with || []) if (!known.has(p.id) && !out.has(p.id) && accounts.get(p.id)) out.set(p.id, { id: p.id, name: accounts.get(p.id).name });
-    return [...out.values()].slice(0, 8);
+    return [...out.values()].slice(0, 50);
   }
   function friendsView(me) {
     const v = social.view(me);

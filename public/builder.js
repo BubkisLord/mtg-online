@@ -169,7 +169,7 @@ function buildBuilder() {
   $('bFilters').onclick = (e) => { e.stopPropagation(); moreFilters($('bMoreFilters').hidden); };
   let t;
   $('bq').oninput = () => { clearTimeout(t); t = setTimeout(search, 220); };
-  $('bq').onkeydown = (e) => { if (e.key === 'Enter' && B.results.length) { add(B.results[0]); e.preventDefault(); } };
+  $('bq').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(t); search(); } }; // searches now; only a click adds a card
   const on = (attr, fn) => { for (const b of $('bChips').querySelectorAll(`[data-${attr}]`)) b.onclick = () => { fn(b.dataset[attr]); search(); }; };
   on('c', (c) => { if (!B.colours.delete(c)) B.colours.add(c); });
   on('t', (x) => { B.type = B.type === x ? null : x; });

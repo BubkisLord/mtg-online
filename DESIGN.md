@@ -313,7 +313,7 @@ A game goes from the Play screen → waiting room → mulligans → play → res
 - **Private:** joined with its code or link, or by a friend the host invites (**Invite friends**), who sees it among their open tables. An account setting, **Friends see my private tables** (off by default), lists the private tables you host for all your friends, who can then sit down or watch without an invitation. Practice games are never listed.
 - **Public:** listed for everybody. Uploaded playmat pictures aren't shown at public or matchmade tables.
 
-**Friends** (`server/social-store.js`): asked for by username, or from a player's seat, the table menu or **Played with recently**, and accepted by the other. Friends see each other's decks, custom sets, full stats and replays; other people see only a name, games and wins. A **block** works both ways and isn't told: no matching, no requests, neither sees the other's tables, and the blocker's codes don't work for the blocked. A server from before friends existed starts with its players (12 at most) as each other's friends.
+**Friends** (`server/social-store.js`): asked for by username, or from a player's seat, the table menu (**Players and friends**), a replay's bar or the Replays tab (**Add … as a friend**, beside the last game with them), and accepted by the other. Friends see each other's decks, custom sets, full stats and replays; other people see only a name, games and wins. A **block** works both ways and isn't told: no matching, no requests, neither sees the other's tables, and the blocker's codes don't work for the blocked. A server from before friends existed starts with its players (12 at most) as each other's friends.
 
 **Find a game** (`server/matchmaking.js`): pick a mode and a deck that is legal, fully automated and without custom cards. Two players for 1v1; the other modes wait for four, or start with the mode's minimum once someone has waited 45 seconds. The game starts by itself, sandbox off, unlisted.
 
@@ -1223,6 +1223,8 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] The cards on Play appear at once (2 January 2027, `server/fan.js`, `test/fan.test.js`): the server keeps four random hands ready with their art already fetched, and the page asks for one as it starts. Pages open with a quick rise.
 - [x] Your chosen art is used outside games too (2 January 2027, `public/my-art.js`, `test/my-art.test.js`): deck pages, the deckbuilder, your collection, sample hands and your decks' pictures; a new choice shows at once. Borderless and full-art printings come as Scryfall's JPEG (`-large.jpg`), with the PNG only in a preview, and our own frame shows until they are here. Cards on those screens lift under the mouse. The win-rate line on Stats is the rate over every game so far, so it moves a little with each one (`public/rate-axis.js`).
 - [x] The fan on the login page has its art again, and its cards open previews (2 January 2027; `npm run smoke`).
+- [x] The Friends panel lists only friends and requests (2 January 2027, `test/social.test.js`): people you played with are offered on the Replays tab and in a replay instead, and not once you have asked them.
+- [x] Enter in the deckbuilder's card search runs the search; it no longer adds the first card (2 January 2027; `npm run smoke`).
 
 ## Risks and decisions
 
