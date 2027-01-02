@@ -14,6 +14,7 @@ import { LESSONS, lessonsDone } from './lesson-data.js';
 import { tutorialGameDone } from './guide-data.js';
 import { refreshPeople, friendsOnline } from './people.js';
 import { cardData } from './decks.js';
+import { openBuilder } from './builder.js';
 
 const $ = (id) => document.getElementById(id);
 let ctx;
@@ -157,8 +158,8 @@ export function drawHero() {
     const hello = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     const sub = !ME.player ? 'You’re watching as a guest. Log in to sit down and play.' : n === null ? '' : n.friends === 0 ? 'Create a table, or find a game with whoever is waiting.' : n.online ? `${words[n.online] || n.online} friend${n.online === 1 ? ' is' : 's are'} online.` : 'None of your friends are online right now.';
     box.innerHTML = `<h1>${ME.player ? `${hello}, ${esc(ME.player.name)}` : 'Welcome'}</h1><p class="hero-sub">${sub}&nbsp;</p>
-      <div class="hero-acts">${ME.player ? `<button class="btn primary lg" id="createBtn">Create a table</button><button class="btn lg dark" data-practice>${icon('play')}Practise against a bot</button>` : '<button class="btn primary lg" id="heroLogin">Log in</button>'}</div>`;
-    if ($('createBtn')) $('createBtn').onclick = () => ctx.create();
+      <div class="hero-acts">${ME.player ? `<button class="btn primary lg" id="createBtn">Create a table</button><button class="btn lg dark" id="buildBtn">${icon('plus')}Build a deck</button>` : '<button class="btn primary lg" id="heroLogin">Log in</button>'}</div>`;
+    if ($('createBtn')) { $('createBtn').onclick = () => ctx.create(); $('buildBtn').onclick = () => openBuilder(null); }
     if ($('heroLogin')) $('heroLogin').onclick = () => location.assign('/login.html');
   }
   if (first) arrive(box);
