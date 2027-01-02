@@ -123,6 +123,7 @@ export function modeCount(game, script, pid, kicked = false) {
   let most = script.choose || 1;
   // "Choose one. If this spell was kicked, choose any number instead." (Inscription of Abundance)
   if (script.kickedChooseAny && kicked) return [1, script.modes.length];
+  if (script.entwine && kicked) return [script.modes.length, script.modes.length]; // "Choose both if you pay the entwine cost."
   if (script.commanderBoth && game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.isCommander && x.controller === pid; })) most = 2;
   if (script.moreModes && checkIf(game, script.moreModes.if, { controller: pid })) most = script.moreModes.choose; // "If you control a Wizard as you cast this spell, you may choose two instead." (Flame of Anor)
   return [script.chooseMin ?? (script.commanderBoth ? 1 : most), most];
@@ -306,6 +307,7 @@ export const SANDBOX = {
     if (alt?.alt === 'mutate') script = { ...script, aura: MUTATES_ONTO };
     if (alt?.alt === 'fuse') { script = fusedScript(card); if (!script) throw new GameError(`${name}: one of its halves is played by hand, so cast them one at a time`); }
     if (script?.overload && alt?.alt === 'overload') script = { ...script, spell: script.overload }; // "each", no targets
+    if (script?.cleaved && alt?.alt === 'cleave') script = { ...script, spell: script.cleaved }; // the words in square brackets left out
     if (script?.kickedSpell && a.kicked) script = { ...script, spell: script.kickedSpell }; // Wear Down with its gift promised: two targets
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
     let modes = null;
@@ -340,7 +342,7 @@ export const SANDBOX = {
     // "Flashback—Sacrifice three creatures.": the ones named (a.sacrificeMany), else the tokens and cheapest first
     if (alt?.sacrificeAlt) {
       const { n, label, can } = alt.sacrificeAlt, named = [...new Set([].concat(a.sacrificeMany ?? []))];
-      if (named.length && (named.length !== n || named.some((u) => !can.includes(u)))) throw new GameError(`${name}: choose ${n} ${label} you control to sacrifice`);
+      if (named.length && (named.length !== n || named.some((u) => !can.includes(u)))) throw new GameError(`${name}: choose ${n} ${label} you control to ${alt.sacrificeAlt.bounce ? 'return' : 'sacrifice'}`);
       sacrificedMany = named.length ? named : [...can].sort((u, v) => { const s = game.objects.get(u), t = game.objects.get(v); return !!t.token - !!s.token || manaValueOf(game, s) - manaValueOf(game, t); }).slice(0, n);
     }
     let tapped = [];
@@ -614,6 +616,12 @@ export const SANDBOX = {
     }
     for (const u of sacrificedMany) {
       const s = game.objects.get(u);
+      if (alt?.sacrificeAlt?.bounce) { // Daze
+        const was = game.cardName(s);
+        moveObject(game, s, 'hand', { by: p.id, quiet: true });
+        game.emit('bounce', { uid: u, text: `${p.name} returned ${was} to ${game.playerName(s.owner)}'s hand to cast ${name}.` }, { by: p.id });
+        continue;
+      }
       moveObject(game, s, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
       game.emit('sacrifice', { uid: u, text: `${p.name} sacrificed ${game.cardName(s)} to cast ${name}.` }, { by: p.id });
     }
@@ -686,6 +694,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'bestow') obj.bestowed = true;
     if (obj && alt?.alt === 'mutate') obj.mutating = true;
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
+    if (obj && alt?.alt === 'cleave') obj.cleaved = true;
     if (obj && alt?.alt === 'fuse') obj.fused = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes
     // (copies aren't cast; each ceases to exist as it leaves the stack).

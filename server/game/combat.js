@@ -12,6 +12,7 @@
 // loyalty or defence counters.
 import { inklings } from './effects-widen4.js';
 import { palmFor, palmed } from './effects-widen5.js';
+import { comeuppance, comeuppanceFor } from './effects-batch-e.js';
 import { vigorOver, arbiterHolds } from './effects-widen6.js';
 import { crawlHolds, attackersSafe, hazed } from './effects-widen7.js';
 import { hostSafe } from './effects-widen8.js';
@@ -95,7 +96,7 @@ export function cantAttack(game, o, defender) {
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'defender') && !hasKeyword(game, o, 'ignoredefender') && !defenderMayAttack(game, o, defender)) return 'it has defender'; // "as though it didn't have defender" (drafter-triggers.js)
   if (hasKeyword(game, o, 'cantAttack')) return "it can't attack";
-  if (lockHolds(game, o)) return "it can't attack or block"; // Opportunistic Dragon
+  if (lockHolds(game, o) && !o.lockFights) return "it can't attack or block"; // Opportunistic Dragon (lockFights: Tishana's Tidebinder)
   // "Gadrak can't attack unless you control four or more artifacts": { cantAttackUnless: { filter, n } }
   const cu = scriptOf(game, o)?.cantAttackUnless;
   if (cu && game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && matches(game, cu.filter, x, { controller: o.controller, source: o.uid }); }).length < cu.n) return `it can't attack unless you control ${cu.n} or more ${cu.what || 'of them'}`;
@@ -134,7 +135,7 @@ export function cantBlock(game, o, attacker) {
   if (o.counters?.['+1/+1'] > 0 && hasKeyword(game, o, 'unleash')) return "it's unleashed: it can't block while it has a +1/+1 counter";
   if (attacker) for (const k of characteristics(game, o).keywords || []) if (String(k).startsWith('blockOnly:') && !matches(game, `creature.${k.slice(10)}`, attacker, {})) return `it can block only ${k.slice(10)}s`; // Realm of Koh's Spirits
   if (attacker && hasKeyword(game, o, 'blockOnlyFlyers') && !hasKeyword(game, attacker, 'flying')) return 'it can block only creatures with flying'; // Ascending Aven
-  if (lockHolds(game, o)) return "it can't attack or block";
+  if (lockHolds(game, o) && !o.lockFights) return "it can't attack or block";
   // "This creature can't block creatures with power 2 or greater." (Brassclaw Orcs): { cantBlockFilter }
   const cbf = scriptOf(game, o)?.cantBlockFilter;
   if (attacker && cbf && matches(game, cbf.filter, attacker, { controller: o.controller, source: o.uid })) return `it can't block ${cbf.label}`;
@@ -429,6 +430,7 @@ export function autoDamage(game) {
     // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
     if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;
     if (n > 0 && !free && !muted(src) && game.turn?.inkshield?.[pid]) { (out.inkshield ||= {})[pid] = (out.inkshield[pid] || 0) + n; return; } // Inkshield: prevented, and a token for each
+    if (n > 0 && !free && !muted(src) && comeuppanceFor(game, pid, src.controller)) { (out.comeuppance ||= []).push({ pid, uid: src.uid, n }); return; }
     if (n > 0 && !free && !muted(src) && palmFor(game, pid, src.uid) && !(out.palmed || []).some((x) => x.pid === pid && x.uid === src.uid)) { (out.palmed ||= []).push({ pid, uid: src.uid, n }); return; } // Deflecting Palm
     if (n <= 0 || muted(src) || (!free && (playerShielded(game, pid, n) || playerProtectedFrom(game, pid, src)))) return;
     if (!free && src.controller !== pid) n -= staticsOf(game, pid).filter((s) => s.preventOneFromFoes).length; // Heart-Shaped Herb
@@ -445,6 +447,7 @@ export function autoDamage(game) {
   };
   const toPermanent = (src, o, n) => {
     n = twice(src, n, o);
+    if (n > 0 && !free && !muted(src) && comeuppanceFor(game, o, src.controller)) { (out.comeuppance ||= []).push({ pid: o.controller, uid: src.uid, n }); return; }
     if (n <= 0 || muted(src) || (!free && (damageShielded(game, o) || protectedFrom(game, o, src)))) return;
     n = shield(o.uid, n);
     if (!free) n = altisaurCap(game, o, n); // Temple Altisaur
@@ -612,6 +615,7 @@ function applyDamage(game, p, next, { mode, first }) {
     for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
     inklings(game, next.inkshield);
     for (const x of next.palmed || []) palmed(game, x.pid, x.uid, x.n);
+    for (const x of next.comeuppance || []) { const o = game.objects.get(x.uid); comeuppance(game, x.pid, o, o?.controller, x.n); }
     // toxic N: combat damage to a player also gives them N poison counters ({ toxic: n } in the creature's script)
     for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? toxicOf(game, x) : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + playerCountersAfter(game, x.controller, tox, d.player); }
     // infect: the damage to players was poison counters

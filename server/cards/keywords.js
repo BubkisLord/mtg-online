@@ -208,6 +208,8 @@ export const KEYWORDS = {
   evoke: { glossary: 'evoke', rules: 'casting', alt: (text) => altCost(text, 'Evoke') },
   // Overload: cast for this cost, "target" reads "each" (the script's overload part, effects.js scriptFor)
   overload: { glossary: 'overload', rules: 'casting', alt: (text) => altCost(text, 'Overload') },
+  // Cleave: cast for this cost, the words in square brackets go (the script's cleaved part, effects.js scriptFor)
+  cleave: { glossary: 'cleave', rules: 'casting', alt: (text) => altCost(text, 'Cleave') },
   // Web-slinging: also return a tapped creature you control to its owner's hand (sandbox.js cast; obj.webSlung)
   'web-slinging': { glossary: 'web-slinging', rules: 'casting', alt: (text) => altCost(text, 'Web-slinging'), if: 'tappedCreature' },
   // Sneak: during your declare blockers step, also return an unblocked attacker of yours to hand; it enters tapped and attacking what that one attacked

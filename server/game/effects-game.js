@@ -194,10 +194,10 @@ export function gameEffects() { return {
     if (!spell || spell.zone !== 'stack') return null;
     const p = game.playerById(spell.controller);
     // "Ward—Discard a card." (Westgate Regent), "Ward—Sacrifice a creature." …: that player chooses what to give up, or lets it be countered
-    const other = p && !granted && /^Ward—(?:(Discard) (a|two|three) cards?|Sacrifice (a|an|two|three) (legendary artifact or legendary creature|nonland permanent|creature|permanent|artifact|land|enchantment)s?)\.?(?: \(|$)/m.exec(characteristics(game, src || {}).text || '');
+    const other = p && !granted && /^Ward—(?:(Discard) (a|two|three) cards?|Sacrifice (a|an|two|three) (legendary artifact or legendary creature|nonland permanent|creature|permanent|artifact|land|enchantment|Food)s?)\.?(?: \(|$)/m.exec(characteristics(game, src || {}).text || '');
     if (other) {
       const n = { a: 1, an: 1, two: 2, three: 3 }[other[2] || other[3]];
-      const pool = other[1] ? [...zoneList(game, 'hand', p.id)] : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && sacOk(game, other[4].replace(/legendary (\w+)/g, '$1.Legendary').replace('nonland permanent', 'permanent.nonland'), o, { controller: p.id }); });
+      const pool = other[1] ? [...zoneList(game, 'hand', p.id)] : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && sacOk(game, other[4].replace(/legendary (\w+)/g, '$1.Legendary').replace('nonland permanent', 'permanent.nonland').replace('Food', 'permanent.Food'), o, { controller: p.id }); });
       const what = other[1] ? `discard ${n === 1 ? 'a card' : `${n} cards`}` : `sacrifice ${n === 1 ? `${other[3]} ${other[4]}` : `${n} ${other[4]}s`}`;
       if (pool.length >= n) {
         const r = game.objects.get(ctx.stackUid)?.resolving || {};
@@ -229,6 +229,7 @@ export function gameEffects() { return {
   // pay, the spell's controller is asked whether to (the log says what they chose). { counterUnless: '{2}' }
   counterUnless(game, ctx, cost, eff) {
     const out = [];
+    if (eff?.to === 'target2') ctx = { ...ctx, targets: who(game, ctx, 'target2') }; // the spell of a two-target part (Repulsive Mutation)
     for (const uid of ctx.targets) {
       const spell = game.objects.get(uid);
       if (!spell || spell.zone !== 'stack') continue;

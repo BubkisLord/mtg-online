@@ -140,6 +140,7 @@ function enterStep(game, step) {
   emptyPools(game, step);
   turn.step = step;
   if (step === 'end') turn.endSteps = (turn.endSteps || 0) + 1;
+  if (step === 'upkeep') turn.upkeeps = (turn.upkeeps || 0) + 1;
   const who = game.playerName(turn.active);
   game.emit('step', { step, active: turn.active, text: `${who}: ${stepName(step)}.` }, { by: turn.active });
   record(game, { type: 'step', step, active: turn.active });
@@ -259,7 +260,7 @@ function beginTurn(game, pid) {
   turn.grantedStatics = []; turn.redirect = {}; turn.elsewhere = {}; turn.castLog = {}; turn.castOnlyOne = {}; // effects-played.js
   turn.preventCombat = false; turn.preventCombatExcept = null; turn.attackedPlayers = {}; turn.nonlandDiscarded = {}; turn.stripHexShroud = [];
   dayNight(game, lastActive, turn.spellsCast || {});
-  turn.extraPhases = []; turn.extraEnds = 0; turn.endSteps = 0; turn.inBeginning = false; turn.veils = []; turn.inkshield = {}; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.muck = 0; turn.noLifeLoss = false; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; newTurn(turn); turn.creatureCast = {}; turn.stripHexInd = [];
+  turn.extraPhases = []; turn.extraEnds = 0; turn.endSteps = 0; turn.extraUpkeeps = 0; turn.upkeeps = 0; turn.comeuppance = []; turn.toYard = {}; turn.inBeginning = false; turn.veils = []; turn.inkshield = {}; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.muck = 0; turn.noLifeLoss = false; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; newTurn(turn); turn.creatureCast = {}; turn.stripHexInd = [];
   emptyPools(game);
   // goad lasts until the goading player's next turn: this is it
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o?.goadedBy?.includes(pid)) { o.goadedBy = o.goadedBy.filter((x) => x !== pid); if (!o.goadedBy.length) delete o.goadedBy; } }
@@ -440,6 +441,12 @@ function extraPhaseNext(game) {
     game.emit('extraPhase', { phase: 'end', text: `${game.playerName(t.active)}: an additional end step.` }, { by: null, manual: false });
     return 'end';
   }
+  // "that player gets an additional upkeep step after this step" (Paradox Haze)
+  if (step === 'upkeep' && t.extraUpkeeps > 0) {
+    t.extraUpkeeps--; t.freshCombat = true;
+    game.emit('extraPhase', { phase: 'upkeep', text: `${game.playerName(t.active)}: an additional upkeep step.` }, { by: null, manual: false });
+    return 'upkeep';
+  }
   const beginningOver = step === 'draw' && t.inBeginning;
   if (beginningOver) t.inBeginning = false;
   const kind = step === 'endCombat' ? 'combat' : step === 'main1' || step === 'main2' ? 'main' : null;
@@ -556,7 +563,7 @@ export function finishCombatEnd(game) {
     for (const u of [...game.zones.stack]) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
     for (const o of game.zones.battlefield.map((u) => game.objects.get(u))) { delete o.attacking; delete o.attackPerm; delete o.blocking; }
     game.combat = null; game.pendingTriggers = []; game.trig = []; delete game.endingCombat;
-    Object.assign(game.turn, { ending: true, extraEnds: 0, inBeginning: false, extraPhases: [], queue: [], resumeTo: null });
+    Object.assign(game.turn, { ending: true, extraEnds: 0, extraUpkeeps: 0, inBeginning: false, extraPhases: [], queue: [], resumeTo: null });
     goToStep(game, 'cleanup');
     return true;
   }

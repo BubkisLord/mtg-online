@@ -35,6 +35,7 @@ import { widen10Triggers, fitsSlots, slotFill, withinSum } from './effects-widen
 import { widen11Triggers, unlockDoor } from './effects-widen11.js';
 import { widen12Triggers, printedPower } from './effects-widen12.js';
 import { batchBNotes, loyaltyLimit } from './effects-batch-b.js';
+import { batchENotes, lengPicked, lengPut } from './effects-batch-e.js';
 import { colorsLess } from './effects-widen13.js';
 import { loadedIf, loadedTriggers, zoneAbilities, foreignAbilities, loadedLess } from './effects-loaded.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
@@ -701,6 +702,7 @@ function collectNow(game, ev, memo) {
   widen11Triggers(game, ev, { each });
   widen12Triggers(game, ev, { each });
   batchBNotes(game, ev);
+  batchENotes(game, ev);
   
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
   laneCTriggers(game, ev, { each }); // one-off deck cards (effects-lanec.js)
@@ -1061,9 +1063,11 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
       const { of, cards, then } = c.resume;
       const picks = values.map((u) => game.objects.get(u)).filter((o) => o?.zone === 'hand' && o.owner === of && handCardFits(game, o, cards));
       const names = picks.map((o) => game.cardName(o));
+      game.lengMoved = [];
       for (const o of picks) moveObject(game, o, then === 'exile' ? 'exile' : 'graveyard', { by: then === 'exile' ? p.id : of, quiet: true });
       if (then !== 'exile' && picks.length) (game.trig ||= []).push({ type: 'discards', pid: of, n: picks.length });
       game.emit('byHand', { text: names.length ? `${p.name} chose ${names.join(', ')} from ${game.playerName(of)}'s hand: ${then === 'exile' ? 'exiled' : 'discarded'} (${source}).` : `${p.name} chose nothing from ${game.playerName(of)}'s hand (${source}).` }, { by: p.id });
+      { const q = lengPicked(game); if (q) ask(game, q); }
       return;
     }
     const ok = (o) => (act === 'discard' ? o?.zone === 'hand' && o.owner === p.id : o?.zone === 'battlefield' && o.controller === p.id);
@@ -1072,7 +1076,8 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     for (const o of picks) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: act !== 'discard' });
     if (act === 'discard' && picks.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: picks.length });
     game.emit('byHand', { text: `${p.name} ${act === 'discard' ? 'discarded' : 'sacrificed'} ${names.join(', ') || 'nothing'} for ${source}.` }, { by: p.id });
-  } else if (c.kind === 'castTransformed') {
+  } else if (c.kind === 'leng') lengPut(game, c.resume.uids, values); // Library of Leng
+  else if (c.kind === 'castTransformed') {
     const o = game.objects.get(c.resume.uid);
     if (!o || o.zone !== 'exile') return;
     if (values[0] === 'cast') {
@@ -1353,6 +1358,7 @@ function printedManaCost(game, o, def, targets) {
   // Bruenor, Kíli: the first equip ability its controller activates each turn may cost {0}
   if (def.equip && (freeEquip(game, o.controller) || equipFree(game, o.controller))) return parseCost(''); // equipFree: Puresteel Paladin (abilities.js)
   if (def.plot) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.plotLess && s.controller === o.owner).reduce((n, s) => n + s.plotLess, 0)); // Doc Aurlock, Grizzled Genius
+  if (def.unlock != null) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.unlockLess && s.controller === o.controller).reduce((n, s) => n + s.unlockLess, 0)); // Inquisitive Glimmer
   // Cosmos Charger: "Foretelling cards from your hand costs {1} less"
   if (def.foretell) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.foretellLess && s.controller === o.owner).reduce((n, s) => n + s.foretellLess, 0));
   // "The first card you foretell each turn costs {0} to foretell." (Ranar)

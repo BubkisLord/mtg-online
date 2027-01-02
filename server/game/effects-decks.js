@@ -189,7 +189,9 @@ export const DECK_EFFECTS = {
   adapt(game, ctx, v) {
     const o = game.objects.get(ctx.source), n = v === 'X' ? game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0 : v;
     if (!o || o.zone !== 'battlefield') return null;
-    if (o.counters?.['+1/+1'] > 0) return `${game.cardName(o)} already has a +1/+1 counter, so it doesn't adapt`;
+    const fresh = !!o.temp?.adaptFresh;
+    if (fresh) delete o.temp.adaptFresh; // Biomancer's Familiar: once, whatever counters it has
+    if (o.counters?.['+1/+1'] > 0 && !fresh) return `${game.cardName(o)} already has a +1/+1 counter, so it doesn't adapt`;
     const put = putCounters(game, o, '+1/+1', n, ctx.controller);
     return `${game.cardName(o)} adapted: ${put} +1/+1 counter${put === 1 ? '' : 's'}`;
   },

@@ -14,6 +14,7 @@ import { late } from './loaded-kit.js';
 import { yardShut } from './effects-widen11.js';
 import { millTimes } from './effects-widen12.js';
 import { cagedIn } from './effects-widen13.js';
+import { lengOf } from './effects-batch-e.js';
 import { cascadeEnds } from './cascade.js';
 
 
@@ -109,6 +110,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (from === 'stack' && to === 'graveyard' && old.timeAfter && !old.token) to = 'exile'; // "Exile ~ with three time counters on it" (Rousing Refrain)
   if (from === 'stack' && to === 'graveyard' && old.toBottomAfter && !old.token) { to = 'library'; index = -1; } // "Put ~ on the bottom of its owner's library" as it resolves (Ultimate Nullification)
   if (from === 'hand' && to === 'graveyard' && !old.token && /^Madness\b/m.test(game.card(old.card)?.text || '')) { to = 'exile'; madness = true; }
+  if (from === 'hand' && to === 'graveyard' && game.lengTop?.includes(old.uid)) { to = 'library'; index = game.lengTop.slice(0, game.lengTop.indexOf(old.uid)).filter((u) => !game.objects.get(u)).length; } // Library of Leng, chosen before a whole hand goes
   // "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead." (Darksteel Colossus)
   let shuffleBack = false;
   if (to === 'graveyard' && !old.token && game.card(old.card) && scriptOf(game, { ...old, zone: from })?.shuffleIntoLibrary) { to = 'library'; shuffleBack = true; }
@@ -130,7 +132,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   // graveyard, exile that card instead." (Anafenza, the Foremost): { oppCreatureCardsExiled: true }
   if (to === 'graveyard' && !old.token && !old.ability && allStatics(game).some((s) => s.oppCreatureCardsExiled && s.controller !== old.owner) && (from === 'battlefield' ? characteristics(game, old).creature : /\bCreature\b/.test(game.card(old.card)?.type || ''))) to = 'exile';
   // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }
-  if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.oppCreaturesExiled && s.controller !== old.controller) && characteristics(game, old).creature) to = 'exile';
+  let keeper = null; // Gisa, Glorious Resurrector: what it exiled this way stays tied to it
+  if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.oppCreaturesExiled && s.controller !== old.controller) && characteristics(game, old).creature) { to = 'exile'; keeper = allStatics(game).find((s) => s.oppCreaturesExiled && s.exiledWithIt && s.controller !== old.controller)?.source; }
   // "If a nontoken creature an opponent controls would die, instead exile it and you gain 2 life." (The Darkness Crystal)
   const crystal = from === 'battlefield' && to === 'graveyard' && !old.token && !old.ability ? allStatics(game).find((s) => s.crystalExile && s.controller !== old.controller && characteristics(game, old).creature) : null;
   if (crystal) to = 'exile';
@@ -159,6 +162,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       token: old.token, isCommander: old.isCommander, commanderId: old.commanderId,
     });
     insert(zoneList(game, to, obj.owner), obj.uid, to, index);
+    if (keeper && to === 'exile') obj.exiledWith = keeper;
+    if (from === 'hand' && to === 'graveyard' && lengOf(game, old.owner)) (game.lengMoved ||= []).push(obj.uid); // Library of Leng: offered as the effect ends
     // a commander put into one of these may go to the command zone instead: its owner is asked once play settles (triggers.js
     // askCommanders). Not for a move between two hidden zones (drawn, or put on the bottom), which nobody else knows was it.
     if (old.isCommander && !old.token && ['graveyard', 'exile', 'hand', 'library'].includes(to) && from !== to && from !== 'command' && !(isHiddenZone(from) && isHiddenZone(to))) { (game.cmdMoved ||= []).push(obj.uid); if (from === 'battlefield' && to === 'graveyard') obj.diedAs = old.face || 0; } // diedAs: which side, for "when it dies, return it"
@@ -465,7 +470,8 @@ function chooseLandTypeOnEntry(game, o, enter) {
 function chooseTypeOnEntry(game, o, enter) {
   const s = scriptOf(game, o);
   if (!s?.chooseType) return;
-  const type = cleanType(enter?.type) || creatureTypesOf(game, o.controller)[0] || 'Human';
+  const few = Array.isArray(s.chooseType) ? s.chooseType : null, best = creatureTypesOf(game, o.controller), named = cleanType(enter?.type); // "choose Elemental, Elf, Faerie, …" (Eclipsed Realms)
+  const type = few ? (few.includes(named) ? named : best.find((t) => few.includes(t)) || few[0]) : named || best[0] || 'Human';
   o.chosenType = type;
   if (s.isChosenType) o.addTypes = [type];
   game.emit('chooseType', { uid: o.uid, type, text: `${game.playerName(o.controller)} chose ${type} for ${game.cardName(o)}.` }, { by: null, manual: false });

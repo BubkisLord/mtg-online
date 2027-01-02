@@ -235,7 +235,8 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
       }
       return out;
     };
-    const picked = chosen.repeatModes ? await repeat() : n === 1
+    const picked = chosen.entwine && action.kicked ? chosen.modes.map((m) => m.index) // entwined: both
+      : chosen.repeatModes ? await repeat() : n === 1
       ? await ui.choose(`${chosen.name}: choose one`, [...opts, { label: 'Cancel', value: null }], { sub: 'Hide this with “See the board” to look before you choose.', card: uid }).then((v) => (v == null ? null : [v]))
       : await ui.pickList(`${chosen.name}: choose ${least === n ? n : least === 1 && n === 2 ? 'one or both' : `${least} or more`}`, opts.filter((o) => !o.disabled), { min: least, max: n, card: uid, sub: chosen.escalate ? `Escalate (${escalateText(chosen.escalate)}): paid once for each mode beyond the first.` : null });
     if (!picked) return;
@@ -280,6 +281,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   }
   if (alt === 'bestow' && chosen?.bestow) chosen = { ...chosen, targets: chosen.bestow }; // an Aura: the creature it enchants
   if (action.kicked && chosen?.kickedTargets) chosen = { ...chosen, targets: chosen.kickedTargets }; // what it targets instead once it's kicked
+  if (alt === 'cleave' && chosen?.cleave) chosen = { ...chosen, targets: chosen.cleave }; // the words in brackets gone: what it can target now
   if (alt === 'mutate' && chosen?.mutate) chosen = { ...chosen, targets: chosen.mutate }; // the creature it goes onto
   // Fuse: both halves are cast, so each half's targets in turn
   if (alt === 'fuse' && chosen?.fuse) {
@@ -376,7 +378,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   }
   // "As this enters, choose a creature type" (Herald's Horn, Unclaimed Territory)
   if (card?.scripting?.enters?.chooseType) {
-    const t = await chooseCreatureType(ctx, name);
+    const t = await chooseCreatureType(ctx, name, null, card.scripting.enters.chooseType);
     if (!t) return;
     action.chooseType = t;
   }
@@ -398,7 +400,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   // "Flashback—Sacrifice three creatures." (Dread Return): which ones
   const sacAlt = action.alt && chosen?.alts?.find((a) => a.alt === action.alt)?.sacrificeAlt;
   if (sacAlt) {
-    const s = sacAlt.can.length === sacAlt.n ? sacAlt.can : await ui.pickOnTable(`${name}: click ${sacAlt.n === 1 ? 'the' : `the ${sacAlt.n}`} ${sacAlt.label} to sacrifice`, sacAlt.can.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: sacAlt.n, max: sacAlt.n });
+    const s = sacAlt.can.length === sacAlt.n ? sacAlt.can : await ui.pickOnTable(`${name}: click ${sacAlt.n === 1 ? 'the' : `the ${sacAlt.n}`} ${sacAlt.label} to ${sacAlt.bounce ? 'return to your hand' : 'sacrifice'}`, sacAlt.can.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: sacAlt.n, max: sacAlt.n });
     if (!s) return;
     action.sacrificeMany = s;
   }
@@ -574,7 +576,7 @@ async function entersChoices(ctx, obj, face = 0) {
     out.color = color;
   }
   if (enters.chooseType) {
-    const t = await chooseCreatureType(ctx, name, card);
+    const t = await chooseCreatureType(ctx, name, card, enters.chooseType);
     if (!t) return null;
     out.chooseType = t;
   }
@@ -613,7 +615,8 @@ const chooseLandType = (ctx, name, card) => ctx.ui.choose(`${name}: choose a bas
 const chooseCardType = (ctx, name, card) => ctx.ui.choose(`${name}: choose a card type`, [...['Artifact', 'Creature', 'Enchantment', 'Instant', 'Sorcery'].map((t) => ({ label: t, value: t })), { label: 'Cancel', value: null }], { card });
 
 // A creature type: the ones my cards have most, or any other typed in.
-async function chooseCreatureType(ctx, name, card = null) {
+async function chooseCreatureType(ctx, name, card = null, only = null) {
+  if (Array.isArray(only)) return (await ctx.ui.choose(`${name}: choose a creature type`, [...only.map((t) => ({ label: t, value: t })), { label: 'Cancel', value: null }], { card })) || null; // Eclipsed Realms
   const types = ctx.state.mana?.creatureTypes || [];
   const pick = await ctx.ui.choose(`${name}: choose a creature type`, [...types.map((t, i) => ({ label: t, value: t, primary: i === 0 })), { label: 'Another type…', value: '' }, { label: 'Cancel', value: null }], { card });
   if (pick == null) return null;

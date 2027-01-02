@@ -54,15 +54,19 @@ const landMakers = (game) => oncePerView(game, 'landMakers', () => {
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x.faceDown || !hasStatic(game, x, 'addType')) continue;
-    for (const st of scriptOf(game, x)?.static || []) if (st.addType === 'Land') out.push({ ...st, source: u, controller: x.controller });
+    for (const st of scriptOf(game, x)?.static || []) if (st.addType && st.filter) out.push({ ...st, source: u, controller: x.controller });
   }
   return out;
 });
 function madeLand(game, o, line) {
-  if (readingMade || /\bLand\b/.test(line)) return line;
+  if (readingMade) return line;
   readingMade = true;
   try {
-    for (const s of landMakers(game)) if (matches(game, s.filter, o, s)) return `${line.replace(/\s*—|$/, (x) => ` Land${x}`)}${line.includes('—') ? '' : ' —'} ${s.addSubtype}`;
+    for (const s of landMakers(game)) {
+      if (new RegExp(`\\b${s.addType}\\b`).test(line) || !matches(game, s.filter, o, s)) continue;
+      line = line.replace(/\s*—|$/, (x) => ` ${s.addType}${x}`);
+      if (s.addType === 'Land') line = `${line}${line.includes('—') ? '' : ' —'} ${s.addSubtype}`;
+    }
   } finally { readingMade = false; }
   return line;
 }

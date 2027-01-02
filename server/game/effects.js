@@ -64,6 +64,7 @@ import './effects-loaded11.js';
 import './effects-batch-a.js';
 import './effects-batch-b.js';
 import './effects-batch-c.js';
+import { comeuppance, comeuppanceFor, lengAfter, lengBefore } from './effects-batch-e.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { FX, late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
@@ -102,6 +103,7 @@ export function scriptFor(game, o, face = o?.face || 0) {
   if (o.mutating) return { ...(script || {}), aura: MUTATES_ONTO }; // cast for its mutate cost: it needs a creature to go onto (mutate.js)
   if (o.bestowed && script) return { ...script, aura: 'creature' }; // cast for its bestow cost: an Aura (rule 702.103)
   if (o.kicked && script?.kickedSpell) return { ...script, spell: script.kickedSpell }; // "If the gift was promised, instead destroy two target …" (Wear Down)
+  if (o.cleaved && script?.cleaved) return { ...script, spell: script.cleaved }; // cast for its cleave cost (Wash Away)
   return o.overloaded && script?.overload ? { ...script, spell: script.overload } : script; // cast for its overload cost
 }
 
@@ -333,6 +335,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   // "all damage that would be dealt to you and creatures you control is dealt to it instead" (Heroic Sacrifice)
   { const r = redirectTo(game, isPlayerId(game, t) ? t : objOf(game, t)?.zone === 'battlefield' && isCreature(game, objOf(game, t)) ? objOf(game, t).controller : null) || (isPlayerId(game, t) && pariahOf(game, t)); if (r) t = r.uid; }
   const free = unpreventable(game); // "Damage can't be prevented." (Spider-Punk)
+  { const by = srcObj?.controller ?? red?.controller ?? controller, held = !free && comeuppanceFor(game, isPlayerId(game, t) ? t : objOf(game, t)?.zone === 'battlefield' ? objOf(game, t) : null, by); if (held) { comeuppance(game, held, red, by, n); return `${n} damage is prevented`; } }
   if (!free && !isPlayerId(game, t) && hostSafe(game, objOf(game, t))) return `damage to ${game.cardName(objOf(game, t))} is prevented`; // Caduceus
   if (!free && isPlayerId(game, t) && palmed(game, t, red?.uid, n)) return `${n} damage to ${pl(game, t)?.name} is prevented`; // Deflecting Palm
   if (!free && (hazed(game, srcObj) || (!isPlayerId(game, t) && attackersSafe(game, objOf(game, t))))) return `${n} damage is prevented`; // Obscuring Haze, Iroas
@@ -589,6 +592,8 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
         if (eff.onlyIf && !checkIf(game, eff.onlyIf, ctx)) continue; // "Then if …": checked as it happens
         const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked', 'ifNotMarked', 'onlyIf'].includes(k));
         if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in the script for ${spellName}`);
+        if (r.leng?.after) { const more = lengAfter(game, r); if (more) { ask(game, { ...more, resume: { uid: o.uid } }); return 'wait'; } continue; } // Library of Leng
+        { const first = lengBefore(game, r, kind); if (first) { ask(game, { ...first, resume: { uid: o.uid } }); return 'wait'; } }
         // counts ("for each creature you control") are read as the effect happens
         const ts = !p.target ? [] : r.per ? r.per[r.part] || [] : r.targets;
         const tcs = r.per ? r.perControllers[r.part] || [] : r.targetControllers || [];
@@ -601,6 +606,8 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
           return 'wait';
         }
         if (said) r.done.push(said);
+        if (game.lengMoved?.length) { const more = lengAfter(game, r); if (more) { ask(game, { ...more, resume: { uid: o.uid } }); return 'wait'; } }
+        delete r.leng;
       }
     }
   }

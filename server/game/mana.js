@@ -7,6 +7,7 @@ import { blackByLife, tideSlot, manaTimes, mimicked } from './effects-widen5.js'
 import { manaTwice } from './effects-widen10.js';
 import { anyColorPips, sacOk, tapAlt } from './effects-widen6.js';
 import { broodYard } from './effects-widen7.js';
+import { warpedFree } from './effects-batch-e.js';
 import { evenBarred, handHelp, legendNeeded, tapCounter, wubrgLess } from './effects-widen8.js';
 import { greenByLife, lensName } from './effects-widen9.js';
 import { byCounters, lessForAll, moreElsewhere, noncreatureSpent, yardOpen, yardPermanents } from './effects-widen11.js';
@@ -120,7 +121,7 @@ export function landPlayFrom(game, pid, o) {
   if (o.zone === 'exile') return (!o.playableBy?.castOnly && playableFromExile(game, o, pid)) || onAdventure(game, o, pid) ? 'exile' : null;
   if (o.owner !== pid) return null;
   if (o.zone === 'hand') return 'hand';
-  if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard', o) || mayhemLand(game, o) ? 'graveyard' : null;
+  if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard', o) || mayhemLand(game, o) || (o.playableBy?.land && yardCastNow(game, o, pid)) ? 'graveyard' : null;
   if (o.zone === 'library') return game.zones.byPlayer[pid].library[0] === o.uid && landsFromSource(game, pid, 'libraryTop', o) ? 'libraryTop' : null;
   return null;
 }
@@ -172,6 +173,7 @@ export function timingProblem(game, pid, card, f) {
   if (card && f && scriptByName(card.name, card)?.castWhenAttacked && !(['attackers', 'blockers'].includes(game.turn?.step) && game.combat?.declared && game.combat.defenders.includes(pid) && !game.combat.blocksDone.includes(pid))) return "once you've been attacked, in the declare attackers step";
   { const why = card && f && castCostProblem(game, pid, scriptByName(f.name || card.name, card)); if (why) return why; } // effects-loaded.js
   { const cd = card && f && scriptByName(card.name, card)?.castDuring; if (cd && !cd.includes(game.turn?.step)) return cd.length === 1 ? `only during the ${{ blockers: 'declare blockers', attackers: 'declare attackers' }[cd[0]] || cd[0]} step` : 'only during combat'; } // Mirror Match, Cauldron Dance
+  if (card && f && game.turn?.active !== pid && scriptByName(card.name, card)?.castYourTurn) return 'only during combat on your turn'; // Savage Beating
   // "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time Raveler)
   // "Your opponents can't cast noncreature spells." (Narset Transcendent's emblem: { opponentsNoNoncreature })
   if (card && f && !/\bCreature\b/.test(f.type || '') && allStatics(game).some((s) => s.opponentsNoNoncreature && s.controller !== pid)) return "only once no opponent's emblem stops noncreature spells";
@@ -244,7 +246,7 @@ export function spendOk(only, spell, chosenType = null) {
 // colours only a restricted ability makes are dropped where the restriction doesn't allow them.
 export function sourcesFor(game, sources, spell) {
   // { ability: o }: an ability of that object
-  const fits = (only, t) => (spell?.ability ? !!only.abilities || (!!only.abilityOf && new RegExp(`\\b${only.abilityOf}\\b`).test(characteristics(game, spell.ability).type)) : spendOk(only, spell, t));
+  const fits = (only, t) => (spell?.ability ? !!only.abilities || (!!only.abilityOf && new RegExp(`\\b${only.abilityOf}\\b`).test(characteristics(game, spell.ability).type)) || (!!only.abilityOfChosen && !!t && typeWord(game, spell.ability, t)) : spendOk(only, spell, t));
   return sources.flatMap((s) => {
     if (s.filter?.only && !fits(s.filter.only)) { const { filter: _f, ...rest } = s; s = rest; if (!s.units.length) return []; } // Great Hall of the Citadel: legendary spells only
     if (s.rich && fits(s.rich.only, game.objects.get(s.uid)?.chosenType)) return [{ ...s, units: s.rich.units }]; // Eldrazi Temple
@@ -821,7 +823,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
     // "Creature spells you cast with power 4 or greater" (Goreclaw): the printed power of the face cast
     if (st.minPower != null && !((parseInt(castFaces(game.card(o.card))[face]?.pt?.[0] ?? game.card(o.card)?.pt?.[0], 10) || 0) >= st.minPower)) continue;
     // "Creature spells you cast of the chosen type" (Herald's Horn)
-    if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
+    if (st.chosen && !spendOk({ alts: [st.anySpell ? [] : ['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
     // "Creature and planeswalker spells you cast have affinity for artifacts" (Tezzeret, Master of the Bridge): costLess 'perArtifact'
     // "… cost {1} less to cast for each +1/+1 counter on ~" (Herald of War): { costLess: { forEach, times } }
     if (typeof st.costLess === 'object') { n += countOf(game, st.costLess.forEach, { controller: me, source: st.source }) * (st.costLess.times || 1); continue; }
@@ -1012,7 +1014,7 @@ export function kickerOf(card, face = 0) {
   const text = (card?.faces?.length > 1 ? card.faces[face]?.text : null) ?? card?.text ?? card?.faces?.[0]?.text ?? '';
   const tk = /^Kicker—Tap an untapped ([A-Z][a-z]+) you control\b/m.exec(text); // Blood Tribute: a creature tapped in place of mana
   if (tk) return { cost: '', multi: false, tapType: tk[1] };
-  const m = /^(?:(Multi)?[Kk]icker|(Offspring|Buyback|Squad|Replicate)) ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text); // offspring and buyback: an optional cost paid like kicker
+  const m = /^(?:(Multi)?[Kk]icker|(Offspring|Buyback|Squad|Replicate|Entwine)) ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text); // offspring, buyback and entwine: an optional cost paid like kicker
   if (/^Kicker \{X\}(?:[. (]|$)/m.test(text)) return { cost: '{1}', multi: true, word: 'Kicker (X)' }; // Thieving Skydiver: X is how many times {1} was paid
   const water = m ? null : waterbendOf(card);
   if (water) return water.may ? { cost: water.cost, multi: false, word: 'Waterbend' } : null;
@@ -1045,6 +1047,7 @@ export function altCostsFor(game, pid, card, o = null) {
     const used = game.playerById(pid)?.monolith;
     if (staticsOf(game, pid).filter((s) => s.freeColorlessEachTurn).length > (used?.turn === game.turn?.number ? used.n : 0)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, monolith: true });
   }
+  if (o?.zone === 'exile' && !o.playableBy?.free) { const w = warpedFree(game, pid); if (w) out.push(w); } // Warped Space
   { const e = energyInstead(game, pid, card, o); if (e) out.push(e); } // Nissa, Worldsoul Speaker
   { const e = givenEvoke(game, pid, card, o); if (e) out.push(e); } // Ashling, the Limitless
   // Fuse: both halves cast from the hand, for both costs (effects.js scriptFor puts their effects together)
@@ -1059,7 +1062,7 @@ export function altCostsFor(game, pid, card, o = null) {
   const sa = o && scriptByName(card.name, card)?.sacrificeAlt;
   if (sa) {
     const can = game.zones.battlefield.filter((u) => sacOk(game, sa.filter, game.objects.get(u), { controller: pid, source: o.uid }));
-    out.push({ alt: sa.alt, cost: '{0}', from: sa.alt === 'flashback' ? 'graveyard' : 'hand', ok: can.length >= sa.n, why: `you have ${sa.n} ${sa.label} to sacrifice`, sacrificeAlt: { n: sa.n, label: sa.label, can } });
+    out.push({ alt: sa.alt, cost: '{0}', from: sa.alt === 'flashback' ? 'graveyard' : 'hand', ok: can.length >= sa.n, why: `you have ${sa.n} ${sa.label} to ${sa.bounce ? 'return' : 'sacrifice'}`, sacrificeAlt: { n: sa.n, label: sa.label, can, ...(sa.bounce && { bounce: true }) } }); // bounce: "return an Island you control to its owner's hand rather than pay" (Daze)
   }
   // "Instant and sorcery cards in your graveyard have retrace." (Wrenn and Six's emblem)
   if ((!o || o.zone === 'graveyard') && /\b(?:Instant|Sorcery)\b/.test(card.type || '') && !(card.keywords || []).some((w) => /^retrace$/i.test(w)) && em('retraceInstantSorcery')) {
@@ -1252,7 +1255,7 @@ export function castableFor(game, pid) {
       const mx = maxX(game, p, o, f.face, own);
       const late = o.playableBy.flash ? null : timingProblem(game, pid, game.card(o.card), f);
       // a card in exile can be cast for its freerunning cost too (one Edward Kenway took, Jacob Frye's copy)
-      const alts = altCostsFor(game, pid, game.card(o.card), o).filter((x) => x.alt === 'freerunning').map((x) => ({ ...x, met: x.ok, ok: x.ok && maxX(game, p, o, f.face, x.cost) >= 0 }));
+      const alts = altCostsFor(game, pid, game.card(o.card), o).filter((x) => x.alt === 'freerunning' || x.warped).map((x) => ({ ...x, met: x.ok, ok: x.ok && maxX(game, p, o, f.face, x.cost) >= 0 }));
       return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(own || f.cost), f.face), 0, 0), ...(alts.length && { alts, normal: mx >= 0 }), ok: mx >= 0 || alts.some((x) => x.ok), now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(own || f.cost).x > 0, permanent: isPermanentType(f.type), from: 'exile', ...exileHelp(game, p, o, f.face, mx, own) };
     });
     if (!out[uid].length) delete out[uid];

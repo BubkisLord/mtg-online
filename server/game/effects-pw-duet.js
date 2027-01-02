@@ -393,10 +393,10 @@ export const PW_DUET_EFFECTS = {
   // Vivien on the Hunt +2: "You may sacrifice a creature. If you do, search your library for a creature card with mana
   // value equal to 1 plus the sacrificed creature's mana value, put it onto the battlefield, then shuffle."
   // After { sacrificeEach: …, to: 'you', mark }: { searchSacrificedMvPlus: 1 } (ifMarked)
-  searchSacrificedMvPlus(game, ctx, k) {
+  searchSacrificedMvPlus(game, ctx, k, eff) {
     const last = (game.objects.get(ctx.stackUid)?.sacrificed || []).at(-1);
     if (!last) return null;
-    return EFFECTS.search(game, ctx, { type: 'Creature', to: 'battlefield', mvEq: (last.mv || 0) + (k || 1) });
+    return EFFECTS.search(game, ctx, { type: eff?.type || 'Creature', to: 'battlefield', mvEq: (last.mv || 0) + (k || 1) });
   },
   // Vivien on the Hunt +1: "Mill five cards, then put any number of creature cards milled this way into your hand."
   // { millThenTake: { n: 5, type: 'Creature' } }: the milled cards are kept on the resolving ability for the choice.
