@@ -170,7 +170,7 @@ export function drawHero() {
 // become another game's fan meanwhile.) Asked for as the app starts, art and all, so that they are here by the time Play is drawn.
 let dealt = null;
 export function dealFan() {
-  dealt = fetch('/api/cards/fan').then((r) => (r.ok ? r.json() : null)).then((r) => { for (const c of r?.cards || []) new Image().src = frontArt(c); return r?.cards || []; }).catch(() => []);
+  dealt = fetch('/api/cards/fan').then((r) => (r.ok ? r.json() : null)).then((r) => { for (const url of (r?.cards || []).map(frontArt)) if (url) new Image().src = url; return r?.cards || []; }).catch(() => []);
 }
 async function heroFan(el, g, still) {
   let cards = null;

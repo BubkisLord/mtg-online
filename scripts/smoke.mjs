@@ -257,7 +257,12 @@ async function people(ann) {
     if (SHOTS) await jo.screenshot({ path: path.join(SHOTS, 'account-phone.png') });
     await jo.setViewportSize({ width: 1440, height: 810 });
     const tab = shown = await (await browser.newContext({ viewport: { width: 1440, height: 810 } })).newPage(); tab.setDefaultTimeout(8000);
-    await tab.goto(`${URL}login.html`); await tab.click('#forgot');
+    await tab.goto(`${URL}login.html`);
+    // the fan there: real cards with art, and a click or a right-click opens one
+    await tab.route(/\/art\//, (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="626" height="457"/>' }));
+    await tab.reload(); await tab.locator('.login-side .card-fan .cf-art img').nth(4).waitFor();
+    for (const button of ['left', 'right']) { await tab.locator('.login-side .card-fan > *').last().click({ button }); await tab.locator('.pv-panel .pv-cardholder', { hasText: 'Murder' }).waitFor(); await tab.keyboard.press('Escape'); await tab.locator('.pv-layer .pv-panel').waitFor({ state: 'detached' }); }
+    await tab.click('#forgot');
     await tab.fill('#user', 'jo'); await tab.fill('#code', code); await tab.fill('#pw', 'smoke-jo-2');
     if (SHOTS) await tab.screenshot({ path: path.join(SHOTS, 'login-recover.png') });
     await tab.click('#go'); await tab.waitForSelector('#decksBtn'); await jo.waitForURL(/login/);

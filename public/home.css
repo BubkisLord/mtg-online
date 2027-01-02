@@ -28,6 +28,7 @@
 .input[data-wrong] { border-color: #ea8571; }
 .login-msg.wait { color: #e9c377; }
 .login .fan-note { position: absolute; left: 70px; bottom: 26px; width: min(500px, 100% - 110px); font-size: 13px; line-height: 1.5; color: var(--muted); }
+.login ~ .pv-layer [data-wiki] { display: none; } /* the rules wiki needs a login */
 
 /* ---------------------------------------------------------------- Play */
 .home-main { padding-top: 36px; gap: 26px; min-height: calc(100vh - 190px); box-sizing: border-box; }

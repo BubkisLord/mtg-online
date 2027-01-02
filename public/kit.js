@@ -19,8 +19,8 @@ export const heroArt = () => `<div class="hero-bg">${rose()}</div><div class="he
 
 // Cards (as /api/cards gives them) fanned in `el`, which has the class card-fan and its sizes (--fw, --step, --tilt).
 // They behave like a hand at the table: one under the mouse rises and its neighbours make room; a click, a tap or a right-click
-// opens its preview (not with preview: false, for the login page, which has none). still(): whether they are still wanted once their art is here.
-export async function fanCards(el, cards, { preview = true, still = () => true } = {}) {
+// opens its preview. still(): whether they are still wanted once their art is here.
+export async function fanCards(el, cards, { still = () => true } = {}) {
   if (!el || cards.some((c) => !c)) return;
   const { renderCard } = await import('./card-frame.js');
   const els = cards.map((c) => renderCard(c, { size: 'hand', eager: true }));
@@ -35,7 +35,6 @@ export async function fanCards(el, cards, { preview = true, still = () => true }
   });
   el.replaceChildren(...els);
   raisable(el, els);
-  if (!preview) return;
   els.forEach((x, i) => x.addEventListener('click', async () => (await import('./preview.js')).openPreview(cards[i], { anchor: x })));
 }
 
