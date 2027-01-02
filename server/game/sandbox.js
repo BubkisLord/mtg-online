@@ -35,6 +35,7 @@ import { evenBarred, tapCounter } from './effects-widen8.js';
 import { yardOpen } from './effects-widen11.js';
 import { payCastCost } from './effects-loaded.js';
 import { spendCounters } from './effects-batch-b.js';
+import { paidSafe } from './effects-batch-d.js';
 import { venture, takeInitiativeNow } from './dungeons.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -720,6 +721,7 @@ export const SANDBOX = {
     if (obj && to === 'stack') {
       { const lich = game.objects.get(game.turn?.lich?.[o.uid]); if (lich?.zone === 'battlefield') lich.temp = { ...lich.temp, borrowCards: [...(lich.temp?.borrowCards || []), o.card] }; } // Havengul Lich: that card's activated abilities until end of turn
       if (spentFrom?.some((u) => { const s = game.objects.get(u), only = s && manaAbilitiesOf(game, s).find((m) => m.only?.safe)?.only; return only && spendOk(only, spellOf(game, obj, face), s.chosenType); })) obj.cantCounter = true; // Cavern of Souls
+      if (paidSafe(game, obj, face, spentFrom)) obj.cantCounter = true; // Boseiju, Who Shelters All
       if (from !== 'hand' && game.turn) (game.turn.elsewhere ||= {})[p.id] = true;
       if (game.turn) ((game.turn.castLog ||= {})[p.id] ||= []).push({ uid: obj.uid, type: f?.type || '', hasX: /\{X\}/.test(f?.cost || ''), mv: manaValueOf(game, obj) + (x || 0) * (String(f?.cost || '').match(/\{X\}/g) || []).length }); // "your first … spell each turn" (Lady Loki); mv: Call Forth the Tempest
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: obj.bestowed || !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });

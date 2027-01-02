@@ -12,6 +12,7 @@ import { matches, withAmounts, countOf } from './targets-filter.js';
 import { checkIf } from './triggers.js';
 import { isImpending } from './effects-widen10.js';
 import { nyxAnimated } from './effects-batch-b.js';
+import { blighted } from './effects-batch-d.js';
 import { counterPT } from '../../public/counters.js';
 
 // rules words the engine spells in camel case ("can't block" until end of turn, set by hand or by a card)
@@ -209,7 +210,8 @@ const LAND_TYPES = /\b(Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Lair|Locu
 export const landLineAs = (line, t) => { const [front, back = ''] = String(line).split(/\s+—\s+/); return [front, [t, back.replace(LAND_TYPES, '').trim()].filter(Boolean).join(' ')].join(' — '); };
 // o.lockTapped: only while the source stays tapped (Immovable Rod: "For as long as this artifact remains tapped")
 export const lockHolds = (game, o) => { const s = o?.lockedBy && game.objects.get(o.lockedBy); return !!s && s.zone === 'battlefield' && (!o.lockTapped || !!s.tapped); };
-const locked = lockHolds;
+const locked = (game, o) => lockHolds(game, o) || blighted(o); // blighted: Ultima, Origin of Oblivion
+export const noLandTypes = (line) => { const [front, back = ''] = String(line).split(/\s+—\s+/), rest = back.replace(LAND_TYPES, '').replace(/\s+/g, ' ').trim(); return rest ? `${front} — ${rest}` : front; };
 function abilitiesLost(game, o) {
   if (locked(game, o) || o.loseAll || (o.zone === 'battlefield' && (o.temp?.loseAll || o.untilTurn?.some((e) => e.loseAll)))) return true; // o.loseAll: "loses all abilities" for good (Oko, Thief of Crowns); untilTurn loseAll: until your next turn (Will Kenrith)
   for (const u of game.zones?.battlefield || []) {
@@ -416,6 +418,7 @@ function compute(game, o) {
   // "Enchanted creature is a Treefolk with base power and toughness 0/4 and loses all abilities." (Lignify)
   if (onField && lostHere(game, o, null)) { keywords.clear(); c.text = ''; }
   for (const k of (onField && o.temp?.keywordsAfter) || []) keywords.add(k); // gained after it lost all abilities this turn (Final Showdown)
+  if (onField && blighted(o)) c.type = noLandTypes(c.type); // "it loses all land types and abilities" (Ultima, Origin of Oblivion)
   // "Nonbasic lands are Mountains" (Blood Moon): the land types it had are gone
   if (onField && /\bLand\b/.test(c.type)) for (const s of statics) if (s.landBecomes && matches(game, s.filter, o, s)) c.type = landLineAs(c.type, s.landBecomes);
   // the Archetypes: "… lose flying and can't have or gain flying"

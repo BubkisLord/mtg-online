@@ -30,11 +30,12 @@ import { widen12Count, widen12Word } from './effects-widen12.js';
 import { widen13Count, widen13Word } from './effects-widen13.js';
 import { loadedCount, loadedWord } from './effects-loaded.js';
 import { playedCount } from './effects-played.js';
+import { blighted } from './effects-batch-d.js';
 import { landsAreDeserts } from './zones.js';
 import { blocksOf } from './util.js';
 import { castsOf } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
-import { animatedLine, copyOf, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs, oncePerView, scriptOf, hasStatic, holds } from './layers.js';
+import { animatedLine, copyOf, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs, noLandTypes, oncePerView, scriptOf, hasStatic, holds } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TYPE_WORDS = ['creature', 'land', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery', 'battle'];
@@ -116,6 +117,7 @@ const colorsOf = (game, o) => (o.temp?.setColors ? o.temp.setColors : o.faceDown
 const BASIC_LAND = /^(Plains|Island|Swamp|Mountain|Forest|Desert)$/; // (and Desert: Dune Chanter)
 let readingLand = false;
 function landTypes(game, o, line) {
+  if (blighted(o)) line = noLandTypes(line);
   if (readingLand) return line;
   readingLand = true;
   try {
@@ -160,6 +162,7 @@ export function matches(game, filter, target, ctx = {}) {
     for (const q of quals) {
       if (q === 'you' && target !== ctx.controller) return false;
       if (q === 'notYou' && target === ctx.controller) return false;
+      if (q === 'notEventPlayer' && target === (ctx.event?.pid ?? ctx.event?.player)) return false; // "another target player" (The Lord of Pain)
     }
     return true;
   }

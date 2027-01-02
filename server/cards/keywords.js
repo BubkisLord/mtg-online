@@ -236,7 +236,7 @@ export const KEYWORDS = {
   cycling: { glossary: 'cycling', rules: 'activated', fromHand: (text) => cycle(text, 'Cycling', { draw: 1 }, 'Draw a card.') },
   'basic landcycling': { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, 'Basic landcycling', { search: { type: 'Basic Land', to: 'hand' } }, 'Search for a basic land card, put it into your hand.') },
   landcycling: { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, 'Landcycling', { search: { type: 'Land', to: 'hand' } }, 'Search for a land card, put it into your hand.') },
-  ...Object.fromEntries(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map((t) => [`${t.toLowerCase()}cycling`, { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, `${t}cycling`, { search: { type: t, to: 'hand' } }, `Search for a ${t} card, put it into your hand.`) }])),
+  ...Object.fromEntries(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wizard', 'Sliver'].map((t) => [`${t.toLowerCase()}cycling`, { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, `${t}cycling`, { search: { type: t, to: 'hand' } }, `Search for a ${t} card, put it into your hand.`) }])),
   // Encore {cost}: from your graveyard, exile it: a token copy for each opponent that attacks them
   // this turn, with haste, sacrificed at the next end step (effects.js encore). Sorcery speed.
   // Unearth {cost}: from the graveyard at sorcery speed, back with haste; exiled at the next end step or as it leaves (effects.js unearth)

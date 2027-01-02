@@ -19,6 +19,7 @@ import { outOfReach } from './effects-widen9.js';
 import { blocksOf, stopBlocking } from './util.js';
 import { attackPips } from './effects-widen11.js';
 import { blockHeld, combatUnpreventable } from './effects-widen12.js';
+import { combatSure, duelistHolds } from './effects-batch-d.js';
 import { damageMills, millInstead } from './effects-widen13.js';
 import { followPlan, noteExcess } from './effects-loaded.js';
 import { late } from './loaded-kit.js';
@@ -129,7 +130,7 @@ export function cantBlock(game, o, attacker) {
   if (o.tapped) return 'it is tapped';
   if (attacker && game.turn?.sectorLock === game.turn?.number && o.sector !== attacker.sector) return 'it is in another sector'; // Space Beleren
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
-  { const why = arbiterHolds(game, o, 'blocking'); if (why) return why; }
+  { const why = arbiterHolds(game, o, 'blocking') || duelistHolds(game, o); if (why) return why; }
   if (hasKeyword(game, o, 'decayed')) return "it can't block (decayed)";
   if (o.counters?.['+1/+1'] > 0 && hasKeyword(game, o, 'unleash')) return "it's unleashed: it can't block while it has a +1/+1 counter";
   if (attacker) for (const k of characteristics(game, o).keywords || []) if (String(k).startsWith('blockOnly:') && !matches(game, `creature.${k.slice(10)}`, attacker, {})) return `it can block only ${k.slice(10)}s`; // Realm of Koh's Spirits
@@ -368,8 +369,10 @@ export function damageShielded(game, o) {
 }
 export function autoDamage(game) {
   // Fog: "Prevent all combat damage that would be dealt this turn"
-  const free = unpreventable(game) || combatUnpreventable(game); // "Damage can't be prevented." (Spider-Punk)
-  if (game.turn?.preventCombat && !free) return { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  const free = unpreventable(game) || combatUnpreventable(game), free0 = free; // "Damage can't be prevented." (Spider-Punk)
+  // "Combat damage that would be dealt by creatures you control can't be prevented." (Questing Beast): told for each source
+  const sure = combatSure(game), fog = !!game.turn?.preventCombat && !free;
+  if (fog && !game.zones.battlefield.some((u) => { const o = game.objects.get(u); return (o.attacking || o.blocking) && sure(o); })) return { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
   const atk = [], blockersOf = new Map();
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
@@ -387,7 +390,7 @@ export function autoDamage(game) {
   const touched = new Set();
   // "Prevent all combat damage that would be dealt this turn by non-Elf creatures" (Galadhrim Ambush)
   const only = game.turn?.preventCombatExcept;
-  const muted = (src) => !free && (pacified(game, src) || hazed(game, src) || !!src.temp?.noCombatDamage || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type)));
+  const muted = (src) => !free && !sure(src) && (fog || !!scriptOf(game, src)?.noCombatDamage || pacified(game, src) || hazed(game, src) || !!src.temp?.noCombatDamage || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type)));
   const dealt = (src, n) => {
     if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n;
     if (n > 0) { const d = (out.dealers ||= []).find((x) => x.uid === src.uid); if (d) d.n += n; else out.dealers.push({ uid: src.uid, controller: src.controller, n }); } // "whenever it deals combat damage" (Tamiyo, Field Researcher)
@@ -398,8 +401,8 @@ export function autoDamage(game) {
   const twice = (src, n, to) => { n = redPlus(game, src, src.controller, n, to, true); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, src, { controller: src.controller, source: s.source }))).length : n; }; // doubleDamageFrom: Calamity Bearer's Giants
   // "Prevent the next 3 damage that would be dealt to …" (effects.js shields): read here, used up when the damage is dealt
   const left = new Map();
-  const shield = (key, n) => {
-    if (n <= 0 || free) return n;
+  const shield = (key, n, src) => {
+    if (n <= 0 || free || sure(src)) return n;
     const l = left.has(key) ? left.get(key) : shieldLeft(game, key), used = Math.min(l, n);
     if (!used) return n;
     left.set(key, l - used);
@@ -407,10 +410,11 @@ export function autoDamage(game) {
     return n - used;
   };
   const toCreature = (src, o, n) => {
+    const free = free0 || sure(src);
     o = redirectTo(game, o.controller) || o; // Heroic Sacrifice
     n = twice(src, n, o);
-    if (n <= 0 || muted(src) || sheltered(o) || (!free && (damageShielded(game, o) || protectedFrom(game, o, src)))) return;
-    n = shield(o.uid, n);
+    if (n <= 0 || muted(src) || (!free && sheltered(o)) || (!free && (damageShielded(game, o) || protectedFrom(game, o, src)))) return;
+    n = shield(o.uid, n, src);
     if (n <= 0) return;
     if (!free && (o.temp?.damageAsCounters || scriptOf(game, o)?.damageAsCounters || vigorOver(game, o))) { (out.asCounters ||= {})[o.uid] = (out.asCounters[o.uid] || 0) + n; return; } // Anti-Venom
     if (!free && scriptOf(game, o)?.preventCombatToSelf) { (out.prevented ||= {}); return; } // "Prevent all combat damage that would be dealt to ~" (Guard Gomazoa)
@@ -424,6 +428,7 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPlayer = (src, pid, n) => {
+    const free = free0 || sure(src);
     { const r = redirectTo(game, pid) || pariahOf(game, pid); if (r) return toCreature(src, r, n); }
     n = twice(src, n, pid);
     // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
@@ -432,7 +437,7 @@ export function autoDamage(game) {
     if (n > 0 && !free && !muted(src) && palmFor(game, pid, src.uid) && !(out.palmed || []).some((x) => x.pid === pid && x.uid === src.uid)) { (out.palmed ||= []).push({ pid, uid: src.uid, n }); return; } // Deflecting Palm
     if (n <= 0 || muted(src) || (!free && (playerShielded(game, pid, n) || playerProtectedFrom(game, pid, src)))) return;
     if (!free && src.controller !== pid) n -= staticsOf(game, pid).filter((s) => s.preventOneFromFoes).length; // Heart-Shaped Herb
-    n = shield(pid, n);
+    n = shield(pid, n, src);
     if (n <= 0) return;
     if (zombieMills(game, src)) { (out.mill ||= {})[pid] = (out.mill[pid] || 0) + n; return; } // Undead Alchemist: mills instead of damage
     if (!free && damageMills(game, src.controller, pid)) { for (const p of game.players) if (!p.lost && p.id !== src.controller) (out.mill ||= {})[p.id] = (out.mill[p.id] || 0) + n; return; } // The Mindskinner
@@ -444,9 +449,10 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPermanent = (src, o, n) => {
+    const free = free0 || sure(src);
     n = twice(src, n, o);
     if (n <= 0 || muted(src) || (!free && (damageShielded(game, o) || protectedFrom(game, o, src)))) return;
-    n = shield(o.uid, n);
+    n = shield(o.uid, n, src);
     if (!free) n = altisaurCap(game, o, n); // Temple Altisaur
     if (n <= 0) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
@@ -591,7 +597,7 @@ function applyDamage(game, p, next, { mode, first }) {
     const delta = (next.creatures[uid] || 0) - (prev.creatures[uid] || 0);
     // a shield counter takes the damage instead (once per combat damage step; a re-deal keeps it off)
     c.shielded ||= {};
-    if (!c.shielded[uid] && !unpreventable(game) && !combatUnpreventable(game) && delta > 0 && !prev.creatures[uid] && o.counters?.shield > 0) {
+    if (!c.shielded[uid] && !unpreventable(game) && !combatUnpreventable(game) && !(next.srcBy?.[uid] || []).some((u) => combatSure(game)(game.objects.get(u))) && delta > 0 && !prev.creatures[uid] && o.counters?.shield > 0) {
       o.counters.shield -= 1; if (!o.counters.shield) { delete o.counters.shield; if (o.stolen?.until === 'shield') releaseControl(game, (x) => x === o); } // Shield Broker
       c.shielded[uid] = true;
     }

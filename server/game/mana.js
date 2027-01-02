@@ -25,6 +25,7 @@ import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics, lifeGaine
 import { checkIf } from './triggers.js';
 import { creatureSpellsBarred } from './effects-precon.js';
 import { countersToSpend } from './effects-batch-b.js';
+import { artifactsOnly, blighted, castOnlyIf } from './effects-batch-d.js';
 import { sharedOpen, eminenceOf } from './effects-precon2.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -178,7 +179,7 @@ export function timingProblem(game, pid, card, f) {
   if (card && f && /\b(Creature|Planeswalker)\b/.test(f.type || '') && creatureSpellsBarred(game)) return "once Single Combat's effect ends";
   if (card && f && !/\bCreature\b/.test(f.type || '') && game.turn && game.playerById(pid)?.noNoncreatureTurn === game.turn.number) return 'on a later turn (Ranger-Captain of Eos)';
   if (card && f && castBlocked(game, pid)) return castBlocked(game, pid); // Dragonlord Dromoka (abilities.js)
-  { const no = card && f && (legendNeeded(game, pid, f.type) || evenBarred(game, pid, f) || noncreatureSpent(game, pid, f.type)); if (no) return no; } // Urza's Ruinous Blast, Void Winnower
+  { const no = card && f && (legendNeeded(game, pid, f.type) || evenBarred(game, pid, f) || noncreatureSpent(game, pid, f.type) || artifactsOnly(game, pid, f.type) || castOnlyIf(game, pid, scriptByName(f.name || card.name, card))); if (no) return no; } // Urza's Ruinous Blast, Void Winnower
   // "~ has flash as long as you control a Desert." (Colossal Rattlewurm): { flashIf: condition }
   const flashIf = card && f && scriptByName(f.name || card.name, card)?.flashIf;
   // "You can't cast ~ during your first, second, or third turns of the game." (Spider-Man 2099)
@@ -365,7 +366,7 @@ const filterCost = (cost) => [...cost.matchAll(/\{([^}]+)\}/g)].flatMap(([, p]) 
 const identityOf = (game, pid) => { const ids = new Set(); for (const x of game.objects.values()) if (x.isCommander && x.owner === pid) for (const c of game.card(x.card)?.identity || []) ids.add(c); return [...ids]; };
 export const isFilterLine = (line) => { const m = FILTER.exec(line); return !!m && filterCombos(m[2]).every((x, _, all) => x.length === all[0].length); };
 export function filterAbilityOf(game, o) {
-  if (o.faceDown || o.token) return null;
+  if (o.faceDown || o.token || blighted(o)) return null;
   const card = game.card(o.card);
   const face = card?.faces?.[o.face || 0];
   const text = (o.face && face ? face.text : card?.text ?? face?.text) || '';
@@ -412,6 +413,7 @@ export function manaAbilitiesOf(game, o) {
   }
   else if (alsoLand.length && !abilities.some((a) => !Array.isArray(a.choices) || a.choices.some((c) => c.length > 1))) abilities.push({ choices: alsoLand.map((s) => [BASIC[s.addSubtype]]), extra: '' }); // one that taps for more keeps that
   for (const x of lost ? [] : [...mimicked(game, o), ...borrowedMana(game, o)]) abilities.push(...manaAbilitiesOf(game, x).map(({ type: _t, ...a }) => a)); // Marvin, Murderous Mimic
+  if (blighted(o) && o.zone === 'battlefield') abilities.push({ choices: [['C']], extra: '' }); // "has '{T}: Add {C}.'" (Ultima)
   if (o.sagaMana && !lost) abilities.push({ choices: [['C']], extra: '' }); // Urza's Saga, chapter I
   // Granted by a static ("Each creature you control with a counter on it has '{T}: Add {G}.'").
   if (o.zone === 'battlefield') {
@@ -487,7 +489,7 @@ export function manaAbilitiesOf(game, o) {
     if (game.turn?.muck && o.zone === 'battlefield' && Array.isArray(choices) && /\bSwamp\b/.test(characteristics(game, o).type)) choices = choices.map((ch) => [...ch, ...Array(game.turn.muck).fill('B')]); // Bubbling Muck
     // Forsaken Monument: "Whenever you tap a permanent for {C}, add an additional {C}."
     if (o.zone === 'battlefield' && Array.isArray(choices)) {
-      const cx = allStatics(game).filter((st) => st.colorlessExtra && st.controller === o.controller).length;
+      const cx = allStatics(game).filter((st) => st.colorlessExtra && st.controller === o.controller && (st.colorlessExtra !== 'land' || /\bLand\b/.test(type))).length;
       if (cx) choices = choices.map((ch) => (ch.includes('C') ? [...ch, ...Array(cx).fill('C')] : ch));
     }
     const only = a.only || (/^Spend this mana only to cast monocolored spells of that colou?r\.$/.test(a.extra || '') ? { alts: [[]], chosen: false, mono: o.chosenColor } : spendOnly(a.extra));

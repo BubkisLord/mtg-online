@@ -64,6 +64,7 @@ import './effects-loaded11.js';
 import './effects-batch-a.js';
 import './effects-batch-b.js';
 import './effects-batch-c.js';
+import './effects-batch-d.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { FX, late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
@@ -554,7 +555,7 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
   if (!o.resolving) {
     // two targets: each slot keeps its place (null once illegal)
     const legal = !part ? [] : part.target2 ? slotsStillLegal(game, o, part, o.targets || [], o.controller) : (o.targets || []).filter((t) => legalTargets(game, o, part, o.controller).includes(t));
-    const fizzled = !!part && (o.targets || []).length > 0 && !legal.some((t) => t != null);
+    const fizzled = !!part && !part.stillResolves && (o.targets || []).length > 0 && !legal.some((t) => t != null);
     // who controlled each target as it resolves starts (still known once it has been exiled)
     const targetControllers = legal.map((t) => (t == null ? null : game.objects.get(t)?.controller ?? (game.playerById(t) ? t : null)));
     o.resolving = { part: 0, eff: 0, targets: legal, targetControllers, fizzled, done: [], answer: null };

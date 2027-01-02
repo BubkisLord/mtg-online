@@ -1,4 +1,5 @@
 // What the cards of cards/scripts-widen2.js need beyond the usual effects (30 Dec 2026).
+import { legendOrArtifactMoved } from './effects-batch-d.js';
 import { putCounters } from './counters.js';
 import { moveObject, newObject, zoneList, shuffleLibrary, searchOptions, drawCards } from './zones.js';
 import { characteristics, faceOf, isCreature, scriptOf } from './layers.js';
@@ -40,6 +41,7 @@ export function triggersAgainFor(game, src, t) {
     if (w.drawing) return t.event?.type === 'cardDrawn' && !/DrawStep/.test(t.def?.on || ''); // Krang, the All-Powerful: any permanent of yours, itself too
     if (w.attached) return o.attachedTo === src.uid || (t.event?.oldUid === src.uid && !!t.event.attached?.includes(u)); // Wizard's Staff (the creature it was on, as it left)
     if (w.entered) return anyEntered(game, w.entered, o, t); // Starfield Vocalist, Traveling Chocobo
+    if (w.legendOrArtifactMoves) return legendOrArtifactMoved(game, t.event); // Gandalf the White: any permanent of yours, itself too
     if (w.landEntered) return t.event?.type === 'move' && t.event.to === 'battlefield' && !!t.event.land; // any permanent of yours, itself too
     if (w.instantSorcery) { const sp = ['cast', 'copySpell'].includes(t.event?.type) && t.event.pid === t.controller && game.objects.get(t.event.uid); return !!sp && !sp.ability && /\b(Instant|Sorcery)\b/.test(characteristics(game, sp).type); } // Veyran
     if (w.legendaryCreature) return isCreature(game, src) && /\bLegendary\b/.test(line()); // Annie Joins Up

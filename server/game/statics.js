@@ -16,6 +16,7 @@ import { noncombatPlus, redAtLeast } from './effects-widen8.js';
 import { damageTimes } from './effects-widen3.js';
 import { goldnight } from './effects-widen5.js';
 import { allDamage } from './effects-batch-b.js';
+import { firesPlus, kindTwice } from './effects-batch-d.js';
 
 // "If you would gain life, you gain that much life plus 1 instead" (Bilbo): the gain after replacements.
 // "you gain that much life plus 1" (Bilbo), then "you gain twice that much life instead" (Boon Reflection), once per such permanent
@@ -28,14 +29,14 @@ export const lifeGained = (game, pid, n) => { if (!(n > 0)) return n; if (game.p
 export const redPlus = (game, src, pid, n, to = null, combat = false) => {
   if (!(n > 0) || !src || pid == null) return n;
   const hit = game.playerById(to) ? to : (typeof to === 'string' ? game.objects.get(to) : to)?.controller;
-  if (hit != null && hit !== pid) n += staticsOf(game, pid).reduce((k, s) => k + (s.sourcePlus && s.source !== src.uid ? s.sourcePlus : 0), 0);
+  if (hit != null && hit !== pid) n += staticsOf(game, pid).reduce((k, s) => k + (s.sourcePlus && s.source !== src.uid ? s.sourcePlus : 0), 0) + firesPlus(game, pid); // firesPlus: Fated Firepower
   // redFoesPlus: "a red source you control", itself too, to an opponent or what an opponent controls (Torbran)
   const st = staticsOf(game, pid).filter((s) => (s.redSourcePlus && s.source !== src.uid) || (s.redFoesPlus && hit != null && hit !== pid));
   if (!combat && hit != null && hit !== pid) n += noncombatPlus(game, pid); // Artist's Talent
   // Ojer Axonil: at least his power, from a red source to an opponent (last: the opponent would have it so)
   const least = (k) => (!combat && game.playerById(to) && hit !== pid && redSource() ? redAtLeast(game, pid, k) : k);
   const redSource = () => ((src.zone === 'battlefield' || src.zone === 'stack' ? characteristics(game, src).colors : game.card(src.card)?.colors) || []).includes('R');
-  const times = (k) => least(allDamage(game, goldnight(game, damageTimes(staticsOf(game, pid), k, hit != null && hit !== pid, combat), hit))); // Dictate of the Twin Gods, Gisela, Twinflame Tyrant, Fiery Emancipation
+  const times = (k) => least(allDamage(game, goldnight(game, damageTimes(staticsOf(game, pid), kindTwice(game, src, pid, k), hit != null && hit !== pid, combat), hit))); // Dictate of the Twin Gods, Gisela, Twinflame Tyrant, Fiery Emancipation
   if (!st.length) return times(n);
   const colors = src.zone === 'battlefield' || src.zone === 'stack' ? characteristics(game, src).colors : game.card(src.card)?.colors;
   return times((colors || []).includes('R') ? n + st.reduce((k, s) => k + (s.redSourcePlus || s.redFoesPlus), 0) : n);

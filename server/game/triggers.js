@@ -35,6 +35,7 @@ import { widen10Triggers, fitsSlots, slotFill, withinSum } from './effects-widen
 import { widen11Triggers, unlockDoor } from './effects-widen11.js';
 import { widen12Triggers, printedPower } from './effects-widen12.js';
 import { batchBNotes, loyaltyLimit } from './effects-batch-b.js';
+import { batchDNotes } from './effects-batch-d.js';
 import { colorsLess } from './effects-widen13.js';
 import { loadedIf, loadedTriggers, zoneAbilities, foreignAbilities, loadedLess } from './effects-loaded.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
@@ -701,6 +702,7 @@ function collectNow(game, ev, memo) {
   widen11Triggers(game, ev, { each });
   widen12Triggers(game, ev, { each });
   batchBNotes(game, ev);
+  batchDNotes(game, ev);
   
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
   laneCTriggers(game, ev, { each }); // one-off deck cards (effects-lanec.js)
@@ -907,9 +909,9 @@ function place(game, t) {
     const most = Math.min(upTo ?? def.choose ?? 1, ok.length); // "choose one or both —" (Storvald)
     if (ok.length === 1 && upTo == null) return place(game, withMode(t, ok[0].i));
     ask(game, {
-      pid: t.controller, kind: 'triggerMode', prompt: `${name}: choose ${upTo != null ? `up to ${most}` : most > 2 ? 'one or more' : most > 1 ? 'one or both' : 'one'}`,
+      pid: t.controller, kind: 'triggerMode', prompt: `${name}: choose ${upTo != null ? `up to ${most}` : def.chooseMin > 1 && most >= def.chooseMin ? (most > 2 ? most : 'two') : most > 2 ? 'one or more' : most > 1 ? 'one or both' : 'one'}`,
       options: ok.map(({ m, i }) => ({ value: String(i), label: m.text || `Mode ${i + 1}` })),
-      min: upTo != null ? 0 : 1, max: most, resume: { trigger: { ...t, event: slimEvent(t.event) } },
+      min: upTo != null ? 0 : Math.min(def.chooseMin || 1, most), max: most, resume: { trigger: { ...t, event: slimEvent(t.event) } },
     });
     return false;
   }
