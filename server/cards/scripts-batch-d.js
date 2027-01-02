@@ -1,4 +1,4 @@
-// The most-played Commander cards ranked 2,656 to 2,827 (2 Jan 2027, batch D; E and F were made side by side with it): what each does,
+// The most-played Commander cards ranked 2,656 to 2,834 (2 Jan 2027, batch D; E and F were made side by side with it): what each does,
 // for the engine. What they need beyond the usual effects is in game/effects-batch-d.js. `plus`: the drafter reads the rest of the card.
 const full = (s) => ({ status: 'full', ...s });
 const plus = (s) => ({ plus: true, ...s });
@@ -40,7 +40,7 @@ export const BATCH_D_SCRIPTS = {
   'Rakdos, Lord of Riots': full({ castOnlyIf: { if: 'opponentLostLife', text: 'once an opponent has lost life this turn' }, static: [{ costLess: { forEach: 'widen6:oppsLost' }, spells: 'Creature' }] }),
   'Questing Beast': plus({ static: [{ combatSure: 'creature.you' }], triggers: [{ on: 'combatDamagePlayer', if: { fx: 'foeWasHit' }, target: 'planeswalker.fxOfEventPlayer', text: 'Whenever Questing Beast deals combat damage to an opponent, it deals that much damage to target planeswalker that player controls.', do: [{ damage: N }] }] }),
   'Kefka, Court Mage': full({
-    triggers: entersOrAttacks('Whenever Kefka enters or attacks, each player discards a card. Then you draw a card for each card type among cards discarded this way.', [{ fx: 'kefka' }]),
+    triggers: entersOrAttacks('Whenever Kefka enters or attacks, each player discards a card. Then you draw a card for each card type among cards discarded this way.', [{ fx: 'courtMage' }]),
     activated: [{ cost: '{8}', speed: 'sorcery', text: '{8}: Each opponent sacrifices a permanent of their choice. Transform Kefka. Activate only as a sorcery.', do: [{ sacrificeEach: { filter: 'permanent', n: 1, label: 'permanent' }, to: 'eachOpponent' }, { transformSelf: true }] }],
   }),
   'Kefka, Ruler of Ruin': full({ triggers: [{ on: 'opponentLosesLife', if: { yourTurn: true }, text: 'Whenever an opponent loses life during your turn, you draw that many cards.', do: [{ draw: N, to: 'you' }] }] }),
@@ -69,7 +69,7 @@ export const BATCH_D_SCRIPTS = {
   ].map(([n, text, does]) => ({ cost: '', tapCost: { filter: 'permanent.you.token.untapped', n }, text, do: does })) }),
   'Thousand-Faced Shadow': full({ triggers: [{ on: 'etb', if: { fx: 'attackingFromHand' }, target: 'creature.attacking.other', text: 'When this creature enters from your hand, if it’s attacking, create a token that’s a copy of another target attacking creature. The token enters tapped and attacking.', do: [{ copyToken: 1, to: 'target', tappedAttacking: true }] }] }),
   'Blood Seeker': full({ triggers: [{ on: 'etb', who: 'creature.notYou', may: true, text: 'Whenever a creature an opponent controls enters, you may have that player lose 1 life.', do: [{ loseLife: 1, to: 'eventController' }] }] }),
-  'Genesis Hydra': plus({ triggers: [{ on: 'castSelf', text: 'When you cast this spell, reveal the top X cards of your library. You may put a nonland permanent card with mana value X or less from among them onto the battlefield. Then shuffle the rest into your library.', do: [{ fx: 'genesis' }] }] }),
+  'Genesis Hydra': plus({ triggers: [{ on: 'castSelf', text: 'When you cast this spell, reveal the top X cards of your library. You may put a nonland permanent card with mana value X or less from among them onto the battlefield. Then shuffle the rest into your library.', do: [{ fx: 'genesisHydra' }] }] }),
   'Master of Dark Rites': full({ activated: [{ cost: '{T}', sacrificeCost: 'creature.you.other', text: '{T}, Sacrifice another creature: Add {B}{B}{B}. Spend this mana only to cast Vampire, Cleric, and/or Demon spells.', do: [{ addMana: '{B}{B}{B}', only: ['Vampire', 'Cleric', 'Demon'] }] }] }),
   'Fog Bank': full({ preventCombatToSelf: true, noCombatDamage: true }),
 

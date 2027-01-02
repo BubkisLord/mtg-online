@@ -60,13 +60,14 @@ export function legendOrArtifactMoved(g, ev) {
   return !!o && /\b(Legendary|Artifact)\b/.test(characteristics(g, o).type);
 }
 
-// What the turn remembers: how many of something for each player or permanent, forgotten with the turn
-function seen(g, key) {
-  if (!g.turn) return {};
+// What the turn remembers: how many of something for each player or permanent, forgotten with the turn. Asking writes nothing.
+const seen = (g, key) => (g.turn?.batchD?.turn === now(g) && g.turn.batchD[key]) || {};
+function note(g, key, k, n = 1) {
+  if (!g.turn) return 0;
   if (g.turn.batchD?.turn !== now(g)) g.turn.batchD = { turn: now(g) };
-  return (g.turn.batchD[key] ||= {});
+  const m = (g.turn.batchD[key] ||= {});
+  return (m[k] = (m[k] || 0) + n);
 }
-const note = (g, key, k, n = 1) => { const m = seen(g, key); m[k] = (m[k] || 0) + n; };
 export function batchDNotes(g, ev) {
   if (ev.type === 'countersPut') note(g, 'counters', ev.uid);
   if (ev.type === 'playerDamaged') note(g, 'burnt', `${ev.by}>${ev.player}`, ev.n);
@@ -142,7 +143,7 @@ Object.assign(FX, {
       .sort((a, b) => isA(g, a, 'Aura') - isA(g, b, 'Aura'));
     return all.length ? run(g, c, 'reanimate', true, { to: 'target' }, all.map((o) => o.uid)) : 'nothing to return';
   },
-  genesis(g, c, ask, once) {
+  genesisHydra(g, c, ask, once) {
     const pid = c.controller, x = g.objects.get(c.event?.uid)?.x || 0, top = zoneList(g, 'library', pid).slice(0, x).map((u) => g.objects.get(u));
     if (!top.length) return 'X is 0';
     once('reveal', () => { reveal(g, c, pid, top); return true; });
@@ -198,7 +199,7 @@ Object.assign(FX, {
     const them = foes(g, c.controller).map((p) => p.id), gone = eachDiscards(g, ask, them);
     return said([...discarded(g, gone), draws(g, c, them.length - gone.length)]);
   },
-  kefka(g, c, ask) {
+  courtMage(g, c, ask) {
     const gone = eachDiscards(g, ask, inTurnOrder(g, g.turn?.active ?? c.controller).map((p) => p.id));
     return said([...discarded(g, gone), draws(g, c, TYPES.filter((t) => gone.some((d) => new RegExp(`\\b${t}\\b`).test(d.type.replace(/\bTribal\b/, 'Kindred')))).length)]) || 'nobody discarded a card';
   },
@@ -237,7 +238,7 @@ Object.assign(FX, {
     return s;
   },
   belladonna(g, c) {
-    const m = seen(g, 'belladonna'), k = (m[c.source] = (m[c.source] || 0) + 1);
+    const k = note(g, 'belladonna', c.source);
     return k === 1 ? run(g, c, 'gainLife', 1) : k === 2 ? run(g, c, 'draw', 1, { to: 'you' }) : k === 3 ? run(g, c, 'addCounter', 1, { to: 'all:creature.you' }) : null;
   },
   duel(g, c) { const d = g.turn.duel, same = d?.turn === now(g) && d.combat === g.turn.combats; g.turn.duel = { turn: now(g), combat: g.turn.combats, pids: [...(same ? d.pids : []), c.controller] }; return 'each opponent can block with only one creature this combat'; },

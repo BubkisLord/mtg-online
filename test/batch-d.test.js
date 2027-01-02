@@ -1,4 +1,4 @@
-// The most-played Commander cards ranked 2,656 to 2,827 (2 Jan 2027, batch D): each card of cards/scripts-batch-d.js, with its real text.
+// The most-played Commander cards ranked 2,656 to 2,834 (2 Jan 2027, batch D): each card of cards/scripts-batch-d.js, with its real text.
 import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -226,7 +226,7 @@ test('Danny Pink: a card for a creature’s first counters each turn', () => {
 });
 
 test('Belladonna Took: life, a card, then counters', () => {
-  const x = start(['Belladonna Took']), { a } = x, t = x.on(a, 'Belladonna Took'), was = life(x, a); 
+  const x = start(['Belladonna Took']), { a } = x, t = x.on(a, 'Belladonna Took'), was = life(x, a);
   assert.deepEqual(swing(x, a, 'Crowd'), [0]); assert.equal(life(x, a), was + 1); assert.equal(x.plus(t), 1); assert.ok(toks(x, 'Soldier').every((o) => x.plus(o.uid) === 1));
   nextTurn(x); step(x, 'main1'); x.play(a, 'Peek'); assert.equal(life(x, a), was + 1); nextTurn(x); step(x, 'main1'); const w2 = life(x, a); x.play(a, 'Snack'); assert.equal(life(x, a), w2 + 1);
 });
@@ -401,7 +401,7 @@ test('Folio of Fancies: no hand limit for anyone, and hands milled', () => {
 });
 
 test('Heroes’ Podium: legends count each other, and X cards deep for one more', () => {
-  const x = start(["Heroes' Podium"]), { a } = x, p = x.on(a, "Heroes' Podium"), h1 = x.on(a, 'Hero'); assert.equal(x.ch(h1).power, 2); const k = top(x, a, 'Hero'); top(x, a, 'Relic'); top(x, a, 'Bear');
+  const x = start(["Heroes' Podium", 'Kaervek the Merciless']), { a } = x, p = x.on(a, "Heroes' Podium"), h1 = x.on(a, 'Hero'); assert.equal(x.ch(h1).power, 2); const k1 = x.on(a, 'Kaervek the Merciless'); assert.deepEqual([x.ch(h1).power, x.ch(k1).power], [3, 6]); const k = top(x, a, 'Hero'); top(x, a, 'Relic'); top(x, a, 'Bear');
   use(x, a, p, /top X/, { x: 3 }); assert.deepEqual(q(x).options.map((o) => o.value), [k]); x.say(k); assert.ok(names(x, a, 'hand').includes('Hero'));
 });
 
