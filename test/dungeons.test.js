@@ -5,6 +5,7 @@
 // Venture button.
 import './seed.js';
 import { test } from 'node:test';
+import { moveObject } from '../server/game/zones.js';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
 import { dbWith, endTurn, tempDir } from './helpers.js';
@@ -170,6 +171,8 @@ test("Veils of Fear asks every player, you too; Mad Wizard's Lair offers one of 
 
   // the Lair: the top three are drawn; only those are offered
   g.playerById(a.id).dungeon = { name: MAD, room: 7 };
+  const isBear = (u) => g.objects.get(u).card === T.ref('Bear Test');
+  if (!zone(g, a.id, 'library').some(isBear)) moveObject(g, g.objects.get(zone(g, a.id, 'hand').find(isBear)), 'library'); // the shuffle dealt every Bear
   const lib = zone(g, a.id, 'library');
   const bears = lib.filter((u) => g.objects.get(u).card === T.ref('Bear Test'));
   for (const u of bears.slice(0, 2)) { lib.splice(lib.indexOf(u), 1); lib.unshift(u); }
