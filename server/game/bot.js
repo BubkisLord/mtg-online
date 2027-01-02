@@ -491,24 +491,25 @@ function decide0(game, pid, rng = Math.random) {
   if (step === 'attackers' && c && !c.declared) {
     // Propaganda: more attackers than it can pay for -> take them back, weakest first, and attack with the rest
     if (st.mana?.attackCost && !st.mana.attackCost.ok) {
-      const least = battlefield(st, pid).filter((o) => o.attacking && !o.attackPerm).sort((x, y) => pt(st, x)[0] - pt(st, y)[0])[0];
-      if (least) { mem.taxed = st.turn.number; return { type: 'attack', uid: least.uid, target: null }; }
+      const { to } = st.mana.attackCost, least = battlefield(st, pid).filter((o) => to.includes(o.attacking) && !o.attackPerm).sort((x, y) => pt(st, x)[0] - pt(st, y)[0])[0];
+      if (least) { mem.tolls = [...new Set([...(mem.taxed === st.turn.number ? mem.tolls : []), ...to])]; mem.taxed = st.turn.number; return { type: 'attack', uid: least.uid, target: null }; }
     }
-    if (mem.taxed != null && mem.taxed === st.turn.number) return { type: 'nextStep' };
+    const broke = mem.taxed != null && mem.taxed === st.turn.number, tolls = broke ? mem.tolls : []; // then only what must attack still goes, at those who ask nothing for it
     // "This creature attacks that player this combat if able" (Territorial Hellkite), as the engine enforces it
     // (combat.js goadProblem: goad comes before it).
     for (const o of battlefield(st, pid)) {
       const must = !o.goadedBy?.length && o.mustAttack?.turn === st.turn?.number ? o.mustAttack.player : null;
-      if (must && canAttack(st, o) && mayHit(o, must) && attackable(st, pid).some((x) => x.id === must)) return { type: 'attack', uid: o.uid, target: must };
+      if (must && !tolls.includes(must) && canAttack(st, o) && mayHit(o, must) && attackable(st, pid).some((x) => x.id === must)) return { type: 'attack', uid: o.uid, target: must };
     }
     // Goaded creatures (and ones that attack each combat if able) attack first, at a player who didn't goad them where there is one.
     for (const o of battlefield(st, pid)) {
       if (!(o.goadedBy?.length || has(st, o, 'attackseachcombat')) || !canAttack(st, o)) continue;
       const opps = attackable(st, pid).filter((x) => mayHit(o, x.id));
       const others = opps.filter((x) => !(o.goadedBy || []).includes(x.id));
-      const t = best(others.length ? others : opps, (x) => threat(st, pid, x, mem));
+      const t = best((others.length ? others : opps).filter((x) => !tolls.includes(x.id)), (x) => threat(st, pid, x, mem));
       if (t) return { type: 'attack', uid: o.uid, target: t.id };
     }
+    if (broke) return { type: 'nextStep' };
     // easy forgets to attack about a third of the time
     if (easy() && ROLL('forget') < 0.33 && !battlefield(st, pid).some((o) => o.attacking)) return { type: 'nextStep' };
     let plan = attackPlan(st, pid, me, mem);

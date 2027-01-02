@@ -173,9 +173,9 @@ test('Ghostly Prison: the attack\'s cost is shown before it is paid, and a bot t
   attackers(g, a);
   assert.equal(g.stateFor(a.id).mana.attackCost, undefined);
   g.act(a.id, { type: 'attack', uid: birds[0], target: b.id });
-  assert.deepEqual(g.stateFor(a.id).mana.attackCost, { n: 2, ok: true });
+  assert.deepEqual(g.stateFor(a.id).mana.attackCost, { n: 2, ok: true, to: [b.id] });
   g.act(a.id, { type: 'attack', uid: birds[1], target: b.id });
-  assert.deepEqual(g.stateFor(a.id).mana.attackCost, { n: 4, ok: false });
+  assert.deepEqual(g.stateFor(a.id).mana.attackCost, { n: 4, ok: false, to: [b.id] });
   const back = decide(g, a.id);
   assert.deepEqual([back.type, back.target], ['attack', null]);
   g.act(a.id, back);

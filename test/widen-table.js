@@ -22,7 +22,9 @@ export function widenTable(real, more = []) {
   const plus = (o) => o.counters?.['+1/+1'] || 0;
   const start = (names, { lands = 8, n = 2, copies = 4 } = {}) => {
     const t = table({ ...Object.fromEntries(names.map((x) => [x, copies])), Bear: 4, Bolt: 4, Rainbow: 60 }, db), x = t.playing(n), { g } = x;
-    for (const p of g.players) for (let i = 0; i < lands; i++) t.put(g, p.id, 'Rainbow');
+    // all but the last straight there, for speed (table.js toHand)
+    for (const p of g.players) for (let i = 0; i < lands - 1; i++) { const u = t.toHand(g, p.id, 'Rainbow'); const { obj } = moveObject(g, g.objects.get(u), 'battlefield', { by: null, quiet: true }); obj.summoningSick = false; }
+    if (lands) for (const p of g.players) t.put(g, p.id, 'Rainbow'); // a real move settles the quiet ones
     const s = () => { for (let i = 0; i < 8; i++) { t.resolveAll(g); if (g.choices.length || !g.zones.stack.length) return; } };
     s();
     const o = (u) => g.objects.get(u);
