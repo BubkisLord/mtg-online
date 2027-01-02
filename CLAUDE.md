@@ -52,8 +52,9 @@ GitHub can't block a failing merge on this repo's plan, so this rule is what pro
 
 Changes to only `.md` files or `docs/` don't run the checks and can be merged at once.
 
-Every night `.github/workflows/nightly.yml` plays 60 bot games with random decks (`npm run bot-games`). If it fails, its log
-gives the command that replays the game; fixing that comes before new work.
+Every night `.github/workflows/nightly.yml` plays 60 bot games with random decks (`npm run bot-games`), and runs every test with
+new shuffles (`SEED=random npm test`; by day each file's seed is fixed). If it fails, its log gives the command that replays
+the game or the test; fixing that comes before new work.
 
 ## Bug reports
 

@@ -13,6 +13,8 @@ const { start } = widenTable([
   ['Lost in the Mist', '{2}{U}{U}', 'Instant', "Counter target spell. Return target permanent to its owner's hand."],
   ['Essence Capture', '{U}{U}', 'Instant', 'Counter target creature spell. Put a +1/+1 counter on up to one target creature you control.'],
   ['Lethal Protection', '{3}{B}', 'Sorcery', 'Destroy target creature. Return up to one target creature card from your graveyard to your hand.'],
+  ['Must Goblin', '{R}', 'Creature — Goblin', 'This creature attacks each combat if able.', '1/1'],
+  ['Toll Test', '{2}{W}', 'Enchantment', "Creatures can't attack you unless their controller pays {2} for each creature they control that's attacking you."],
 ]);
 
 test('Bothersome Quasit: only goaded creatures can’t block, and asking doesn’t go round for ever', () => {
@@ -51,4 +53,14 @@ test('Lost in the Mist, Essence Capture: the Counter button gets the spells and 
     if (aimed) assert.equal(act.targets[1], both[1]); else assert.equal(x.o(act.targets[1]).controller, a.id);
     g.act(b.id, act); x.s(); assert.ok(!g.zones.battlefield.includes(bird)); if (aimed) assert.equal(x.plus(both[1]), 1);
   }
+});
+// Goblin Rabblemaster against Ghostly Prison (the nightly games of 1 and 2 Jan 2027)
+test('creatures that must attack: taken back from a player whose toll the bot can’t pay, they go at one who asks none', () => {
+  const x = start(['Must Goblin', 'Toll Test'], { lands: 0, n: 3 }), { g, a, b, c } = x;
+  const goblins = [x.on(a, 'Must Goblin'), x.on(a, 'Must Goblin')]; x.on(b, 'Toll Test');
+  b.life = 40; c.life = 20; // b is the one it goes for first
+  for (let i = 0; i < 6 && g.turn.step !== 'attackers'; i++) { g.act(a.id, { type: 'nextStep', to: 'attackers' }); x.s(); }
+  const sent = [];
+  for (let i = 0; i < 20 && g.turn.step === 'attackers' && !g.combat.declared; i++) { const m = decide(g, a.id, () => 0.5); if (m.type === 'attack') sent.push(m.target); g.act(a.id, m); }
+  assert.equal(sent[0], b.id); assert.deepEqual(goblins.map((u) => x.o(u).attacking), [c.id, c.id]);
 });

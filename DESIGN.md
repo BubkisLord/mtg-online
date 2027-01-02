@@ -749,7 +749,7 @@ Each milestone ends at its gate (the diamond): a test you can actually play. Not
 - **Custom cards after scripting:** the editor builds on the same effect blocks, so it needs them to exist.
 - **Bots last:** they are optional. They may play any legal deck (decided 12 Dec 2026); a deck that isn't fully automated shows a warning on the bot's seat, since the bot plays unscripted cards badly or not at all.
 
-**Tests.** Every rule gets a `node --test` case in Clank's style, with seeded shuffles from `test/seed.js`. Each card script gets a test that casts it and checks the result. Before each merge, the sim script plays thousands of bot games to catch crashes.
+**Tests.** Every rule gets a `node --test` case in Clank's style, with seeded shuffles from `test/seed.js` (fixed by day, new every night). Each card script gets a test that casts it and checks the result. Before each merge, the sim script plays thousands of bot games to catch crashes.
 
 **First tasks.** Milestones 0 and 1 broken into tasks of about an evening each, in order. Tick them off as they land.
 
@@ -1137,6 +1137,8 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] The most-played Commander cards (28 Dec 2026, by Scryfall's EDHREC rank): 455 of the top 500 run fully (411 before), 797 of the top 1,000 (751), 2893 of the top 5,000 (2,844). Rhystic Study, Smothering Tithe, Force of Will, Mana Drain, the channel lands, Orcish Bowmasters, The One Ring, Panharmonicon, Doubling Season, the Moxen, the one-mana tutors and more: `scripts-staples.js`, `effects-staples.js`, `test/staples.test.js`. 24 bot games full of them and 120 with every automatic card (`--all`) finished without a refused move.
 - [x] The log no longer names a card fetched without revealing it (Demonic Tutor; 28 Dec 2026, `zones.js searchPut`).
 - [x] A nightly bot game that fails is played again every night until it finishes (28 Dec 2026, `bot-games.mjs --again failed-games.json`, kept in the Actions cache): the seed changes daily, so it used to drop out of sight.
+- [x] Faster, steadier tests (2 Jan 2027): test tables are set up directly instead of by game actions (`test/table.js`, `test/widen-table.js`), and the partner-deck games use decks that end in combat; the whole suite takes a little over half as long. Each test file has a fixed shuffle seed (`test/seed.js`), so a run passes or fails by the code alone; the nightly check runs them all with `SEED=random`.
+- [x] A bot whose creature must attack (Goblin Rabblemaster) but can't pay one opponent's toll (Ghostly Prison) sends it at an opponent without one, instead of trying to skip the attack (nightly 20270101 game 28, 20270102 game 22; `test/bot-games-found.test.js`).
 - [x] Sharp playmats (30 Dec 2026, `test/cosmetics.test.js`): card art is redrawn about four times as large for the table.
 - [x] Playmats from card art, or a picture of your own (28 Dec 2026, `test/cosmetics.test.js` and `npm run smoke`; see "Cosmetics").
 - [x] Missing mana icons repair themselves (29 Dec 2026, `test/scryfall.test.js`): an import cut short after the card index left no symbol SVGs, and the server didn't look again until the index was a week old. It now also imports when any symbol is missing (`scryfall/index.js needsImport`).

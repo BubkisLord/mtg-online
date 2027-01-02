@@ -2,6 +2,7 @@
 // and short ways to set up a board, cast, let windows run out and answer choices.
 import assert from 'node:assert/strict';
 import { Game, GameError } from '../server/game/engine.js';
+import { moveObject } from '../server/game/zones.js';
 import { fixtureDb, deckOf } from './helpers.js';
 
 export function table(deck, db = fixtureDb()) {
@@ -35,8 +36,8 @@ export function table(deck, db = fixtureDb()) {
       hand.splice(hand.indexOf(inHand), 1); hand.push(inHand);
       return inHand;
     }
-    g.act(pid, { type: 'peek', n: lib.length });
-    g.act(pid, { type: 'peekDone', hand: [uid] });
+    // straight there, not as an action: tests set up thousands of cards this way, and each action copies the whole game
+    moveObject(g, obj(g, uid), 'hand', { by: null, quiet: true });
     return zone(g, pid, 'hand').at(-1);
   }
   function put(g, pid, name) {

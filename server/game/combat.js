@@ -700,23 +700,23 @@ const waitingOn = (game) => (game.combat?.defenders || []).filter((pid) => !game
 // Declare attackers: done in the declare attackers step, then confirmed with declareAttackers. `force`
 // skips the checks (a card the engine doesn't understand); the log says so.
 // What the attackers chosen so far cost their player (Propaganda, Ghostly Prison): { tax, taxed: ['{2} to attack Bo'], pay: how it
-// would be paid, or null if it can't be }
+// would be paid, or null if it can't be, to: the players who ask for it }
 export function attackTax(game, p) {
   const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && o.attacking), atk = all.filter((o) => !o.attackPerm);
   let tax = 0, pips = '';
-  const taxed = [];
+  const taxed = [], to = new Set();
   for (const pid of new Set(atk.map((o) => o.attacking))) {
     if (!game.playerById(pid)) continue;
     const each = staticsOf(game, pid).reduce((n, st) => n + (typeof st.attackTax === 'object' ? countOf(game, st.attackTax.forEach, { controller: pid, source: st.source }) : st.attackTax || 0), 0); // forEach: Sphere of Safety
     // "Each creature with one or more counters on it can't attack you … unless its controller pays {X}, where X is the number of counters on that creature." (Nils)
     const mine = atk.filter((o) => o.attacking === pid), k = mine.length, per = staticsOf(game, pid).filter((st) => st.attackTaxCounters).length * mine.reduce((n, o) => n + Object.values(o.counters || {}).reduce((a, b) => a + b, 0), 0);
     if (!each && !per) continue;
-    tax += each * k + per;
+    tax += each * k + per; to.add(pid);
     taxed.push(`{${each * k + per}} to attack ${game.playerName(pid)}`);
   }
-  for (const pid of new Set(all.map((o) => o.attacking))) { const own = game.playerById(pid) ? attackPips(game, pid, all) : ''; if (own) { pips += own; taxed.push(`${own} to attack ${game.playerName(pid)}`); } } // Norn's Annex
+  for (const pid of new Set(all.map((o) => o.attacking))) { const own = game.playerById(pid) ? attackPips(game, pid, all) : ''; if (own) { pips += own; to.add(pid); taxed.push(`${own} to attack ${game.playerName(pid)}`); } } // Norn's Annex
   const pay = tax || pips ? solve(parseCost(`${tax ? `{${tax}}` : ''}${pips}`), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 }) : null;
-  return { tax, pips, taxed, pay };
+  return { tax, pips, taxed, pay, to: [...to] };
 }
 function attack(game, p, a) {
   const o = battlefieldObj(game, a.uid);

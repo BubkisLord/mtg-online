@@ -112,7 +112,8 @@ test('one commander: the tax is as before, and an old save without the new field
 test('whole Commander games between partner decks', () => {
   let state = SEED ^ 0x9a17;
   const rng = () => { const [v, s] = mulberry(state); state = s; return v; };
-  const body = { 'Grizzly Bears': 1, 'Hill Giant': 1, 'Gray Ogre': 1, 'Lightning Bolt': 1, 'Giant Growth': 1, Mountain: 46, Forest: 47 };
+  // a third lands, so the games end in combat: with 93 lands they ran for two minutes, until someone had no cards left
+  const body = { 'Grizzly Bears': 15, 'Hill Giant': 15, 'Gray Ogre': 15, 'Lightning Bolt': 8, 'Giant Growth': 8, Mountain: 18, Forest: 19 };
   for (let i = 0; i < 3; i++) {
     const g = game(['a', 'b', 'c'].map((id) => pairDeck(id, 'Ash Test', 'Fern Test', body)));
     playGame(g, { rng });

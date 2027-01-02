@@ -249,7 +249,7 @@ test('Halo Fountain: untapped creatures pay for tokens, cards and the game', () 
 });
 test("Norn's Annex: {W} or 2 life for each creature attacking you or your planeswalkers", () => {
   const x = start(["Norn's Annex", 'Walker'], { lands: 1 }), { a, b } = x; x.on(b, "Norn's Annex"); const w = x.on(b, 'Walker'); x.o(w).counters.loyalty = 4; const bears = [x.on(a, 'Bear'), x.on(a, 'Bear')], l = life(x, a); step(x, 'attackers');
-  x.g.act(a.id, { type: 'attack', uid: bears[0], target: b.id }); x.g.act(a.id, { type: 'attack', uid: bears[1], at: w }); assert.equal(attackTax(x.g, x.g.playerById(a.id)).pips, '{W/P}{W/P}'); assert.deepEqual(x.g.stateFor(a.id).mana.attackCost, { n: 0, pips: '{W/P}{W/P}', ok: true });
+  x.g.act(a.id, { type: 'attack', uid: bears[0], target: b.id }); x.g.act(a.id, { type: 'attack', uid: bears[1], at: w }); assert.equal(attackTax(x.g, x.g.playerById(a.id)).pips, '{W/P}{W/P}'); assert.deepEqual(x.g.stateFor(a.id).mana.attackCost, { n: 0, pips: '{W/P}{W/P}', ok: true, to: [b.id] });
   act(x, a, { type: 'declareAttackers' }); assert.equal(life(x, a), l - 2); assert.equal(x.o(field(x, a, 'Rainbow')[0]).tapped, true); assert.ok(x.g.combat.declared);
 });
 

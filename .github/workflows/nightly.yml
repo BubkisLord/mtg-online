@@ -1,7 +1,7 @@
 # Whole bot games with random decks, once a night (03:17 in Perth): finds the refused moves, stalls and crashes no
 # single card test covers. The seed changes daily; a failure prints the command that replays it, and that game is
 # played again every night (failed-games.json, kept in the Actions cache) until it finishes.
-name: Nightly bot games
+name: Nightly checks
 on:
   schedule:
     - cron: '17 19 * * *'
@@ -9,6 +9,18 @@ on:
 permissions:
   contents: read
 jobs:
+  # Every test with new shuffles: in the daytime each file's seed is fixed (test/seed.js), so what only works with a lucky
+  # shuffle shows up here. The log gives the command that replays it ("reproduce with").
+  shuffles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+        env: { SEED: random }
   games:
     runs-on: ubuntu-latest
     timeout-minutes: 60
