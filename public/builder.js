@@ -3,6 +3,7 @@
 //   openBuilder(id|null)  a deck to edit; null starts a new one
 //   generateDialog()      the "Generate a deck" form (generate.js); what it makes opens here, not yet saved
 //   collectionChanged()   the cards I own changed
+import { withMyArt } from './my-art.js';
 import { APPROVAL } from './reviews.js';
 import { esc, icon, sym, dialog, COLOUR_NAME } from './settings.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
@@ -355,7 +356,7 @@ function renderResults() {
     const wrap = document.createElement('div'), n = counts.get(c.id) || 0, sb = side.get(c.id) || 0, leads = c.id === d.commander || c.id === d.partner;
     wrap.className = `result${n || sb || leads ? ' in' : ''}`;
     wrap.dataset.ref = c.id;
-    wrap.append(renderCard(c, { size: 'hand' }));
+    wrap.append(renderCard(withMyArt(c), { size: 'hand' }));
     const nm = esc(c.name), said = leads ? 'Your commander' : [n && `${n} in deck`, sb && `${sb} in sideboard`].filter(Boolean).join(', ');
     const own = alwaysOwned(c) ? 0 : ownedMap()[c.id];
     const act = (attr, label, text) => `<button type="button" data-${attr} aria-label="${label}" title="${label}">${text}</button>`;

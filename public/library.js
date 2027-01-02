@@ -5,6 +5,7 @@
 //   drawLibrary()                 draw it again, if it is open (the decks or the collection changed)
 //   redrawCollection()            the same for the cards you own, after an import
 //   tileHTML(tile)                one deck as a tile, for every list of decks
+import { withMyArt } from './my-art.js';
 import { esc, icon, pips, sym, COLOUR_NAME } from './settings.js';
 import { heroArt, fanCards, emptyArt } from './kit.js';
 import { normName } from './names.js';
@@ -208,7 +209,7 @@ async function heroFan(d) {
     return [four[2], four[0], key1, four[1], four[3]].filter(Boolean);
   }).catch(() => []));
   const cards = await fans.get(key);
-  if (el?.isConnected && !el.childElementCount && cards.length) fanCards(el, cards);
+  if (el?.isConnected && !el.childElementCount && cards.length) fanCards(el, cards.map(withMyArt));
 }
 
 // ---------------------------------------------------------------- Ready to play

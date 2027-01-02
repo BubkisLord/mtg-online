@@ -10,7 +10,6 @@
 //   findTokenCard(card) / withTokenArt(card)                    a real token printing for an art-less token
 //   setRelatedActions(fn)                                      actions for a related card's preview (the table's tokens)
 //   setCustomiser(fn)                                          fn(card) -> a function that opens its looks, or null (no button)
-//   setArtChoices(fn)                                          fn(card) -> my chosen printing id, shown in the preview
 //   isPreviewOpen()
 //
 // The first panel is what was opened from the board: usually a card. Everything opened from it stands in one stack
@@ -19,6 +18,7 @@
 // A term or card already in the stack flashes instead of opening twice, so loops can't happen. A title goes back to
 // its popup, a cross closes a popup and what was opened from it, Esc closes the newest, a click on the dimmed board all.
 
+import { withMyArt } from './my-art.js';
 import { raise } from './top-layer.js';
 import { renderCard, symbolsHTML, faceOf, rulesHTML } from './card-frame.js';
 import { byTouch } from './touch.js';
@@ -314,16 +314,13 @@ export function setRelatedActions(fn) { relatedActions = fn || null; }
 // Who can change this card's looks (the deckbuilder for your own deck; the table for your deck in play).
 let customiser = null;
 export function setCustomiser(fn) { customiser = fn || null; }
-// My art choice for a card (customise.js), drawn in previews that don't already carry one.
-let artFor = null;
-export function setArtChoices(fn) { artFor = fn || null; }
 
 export async function openPreview(card, { anchor, face = 0, actions = [], from, effects = null, now = null } = {}) {
   if (typeof card === 'string') card = await getCardData(card);
   if (!card) return null;
   const key = `card:${card.id || card.name}`;
   card = await withTokenArt(card);
-  if (!card.artPrint && !card.isToken && artFor?.(card)) card = { ...card, artPrint: artFor(card) };
+  card = withMyArt(card); // (a card at a table brings its owner's)
   if (!placeInChain(key, from, anchor)) return null;
   const title = (hasFaces(card) ? card.faces[face]?.name : null) || card.name || 'Card';
   const el = panelShell('card', title, `Card preview: ${title}`);

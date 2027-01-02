@@ -1,6 +1,7 @@
 // The sample hand: goldfish a deck list, all in the browser. Shuffle, draw 7, London mulligan (Commander: the first is free;
 // the commander stays out of the library), draw, scry 1, mill 1, shuffle. Nothing is saved.
 //   openSampleHand(ctx, deck), closeSampleHand(), sampleKey(event)
+import { withMyArt } from './my-art.js';
 import { esc, icon } from './settings.js';
 import { renderCard } from './card-frame.js';
 import { cardOf, isLand, hoverCard, hideHover } from './decks.js';
@@ -116,7 +117,7 @@ function sampleCard(ref, size, extra = {}) {
   wrap.dataset.cardRef = ref;
   if (extra.i != null) wrap.dataset.handI = extra.i;
   if (c) {
-    const el = renderCard(c, { size: 'hand', eager: true });
+    const el = renderCard(withMyArt(c), { size: 'hand', eager: true });
     el.style.setProperty('--w', size);
     wrap.append(el);
   } else wrap.innerHTML = `<div class="sample-missing" style="--w:${size}">${esc(ref)}</div>`;

@@ -480,16 +480,17 @@ export function renderCard(card, { size = 'hand', face = 0, status = card.status
     }
     el.innerHTML = `${frame}${crown}${titleHTML(f, card, { dfc })}${body}${statsHTML(f, type)}${footHTML(card, status)}`;
     // borderless and full-art printings: the real printed card on top (sharp and framed as printed);
-    // our own frame stays underneath in case the image can't be had
+    // our own frame stays underneath until it is here, and in case it can't be had. Only a preview is big enough for the PNG,
+    // which is slow to come: the JPEG shows until then
     if (/^\/art\/p\/.*\.jpg$/.test(f.artUrl || '') && (card.artStyle === 'borderless' || card.artStyle === 'fullart')) {
       el.classList.add('real-image');
-      el.insertAdjacentHTML('beforeend', `<img class="cf-real" src="${esc(f.artUrl.replace(/\.jpg$/, '-full.png'))}" alt="${esc(f.name || '')}" loading="${artLoading}" draggable="false" onerror="this.parentNode.classList.remove('real-image');this.remove()">`);
+      el.insertAdjacentHTML('beforeend', `${['-large.jpg', ...(size === 'preview' ? ['-full.png'] : [])].map((end) => `<img class="cf-real" src="${esc(f.artUrl.replace(/\.jpg$/, end))}" alt="" loading="${artLoading}" draggable="false" onload="this.classList.add('here')" onerror="const c=this.parentNode;this.remove();if(!c.querySelector('.cf-real'))c.classList.remove('real-image')">`).join('')}`);
     }
     // a dungeon is a map: the printed card, with the room its player is in lit up (dungeonRoom, table/dungeon.js)
     if (isDungeon(type) && /^[0-9a-f-]{36}$/.test(card.id || '')) {
       const box = card.dungeonRoom != null && roomBox(f.name, card.dungeonRoom);
       el.classList.add('real-image');
-      el.insertAdjacentHTML('beforeend', `<img class="cf-real" src="/art/${esc(card.id)}-card.jpg" alt="${esc(f.name || '')}" loading="${artLoading}" draggable="false" onload="this.parentNode.classList.add('map-shown')" onerror="this.parentNode.classList.remove('real-image');this.parentNode.querySelector('.cf-room')?.remove();this.remove()">`
+      el.insertAdjacentHTML('beforeend', `<img class="cf-real" src="/art/${esc(card.id)}-card.jpg" alt="" loading="${artLoading}" draggable="false" onload="this.classList.add('here');this.parentNode.classList.add('map-shown')" onerror="this.parentNode.classList.remove('real-image');this.parentNode.querySelector('.cf-room')?.remove();this.remove()">`
         + (box ? `<span class="cf-room" style="left: ${box.left}; top: ${box.top}; width: ${box.width}; height: ${box.height}"></span>` : ''));
     }
   }

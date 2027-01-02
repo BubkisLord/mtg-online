@@ -1,6 +1,7 @@
 // One deck's page (#deck): what is in it, how it has done, and everything you can do with it. The deckbuilder is behind Edit.
 //   initDeckPage(ctx)   ctx: { api, toast, show, ME, playDeck, openReviews, copyText, backToTavern }
 //   openDeck(id)        the page; drawDeckPage() fetches it again, if it is open
+import { withMyArt } from './my-art.js';
 import { esc, icon, pips, avatar } from './settings.js';
 import { rose, arrive } from './kit.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
@@ -101,7 +102,7 @@ function drawLead() {
   const nonland = d.main.map((e) => cards.get(e.card)).filter((c) => c && !/\bLand\b/.test(c.type));
   const RARITY = { mythic: 4, rare: 3, special: 3, uncommon: 2 };
   const leads = d.commander ? [d.commander, d.partner].map((r) => cards.get(r)).filter(Boolean) : nonland.sort((a, b) => (RARITY[b.rarity] || 1) * 10 + (b.mv || 0) - (RARITY[a.rarity] || 1) * 10 - (a.mv || 0)).slice(0, 1);
-  box.append(...leads.map((c) => { const el = renderCard(c, { size: 'hover', eager: true }); el.dataset.cardRef = c.id; return el; }));
+  box.append(...leads.map((c) => { const el = renderCard(withMyArt(c), { size: 'hover', eager: true }); el.dataset.cardRef = c.id; return el; }));
   if (d.commander) box.insertAdjacentHTML('beforeend', `<span>${d.mine ? 'Your' : 'Its'} commander${leads.length > 1 ? 's' : ''}</span>`);
 }
 
@@ -134,7 +135,7 @@ function drawCards() {
     const key = `${side.includes(e) ? 's' : 'm'}${e.card}`; if (pics.has(key)) return pics.get(key);
     const c = cards.get(e.card), el = document.createElement('div');
     el.className = 'deck-pic';
-    if (c) el.append(renderCard(c, { size: 'hand' })); else el.innerHTML = `<div class="own-missing">${esc(e.name || e.card)}</div>`;
+    if (c) el.append(renderCard(withMyArt(c), { size: 'hand' })); else el.innerHTML = `<div class="own-missing">${esc(e.name || e.card)}</div>`;
     if (e.qty > 1) el.insertAdjacentHTML('beforeend', `<span class="own-n num">×${e.qty}</span>`);
     pics.set(key, el);
     return el;

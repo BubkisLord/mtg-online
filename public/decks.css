@@ -99,6 +99,10 @@ dialog.dlg.off-dlg { width: min(1040px, 100vw - 32px); }
 .col-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px 16px; padding-top: 4px; }
 .own-card, .deck-pic { position: relative; container-type: inline-size; aspect-ratio: 63 / 88; }
 .own-card > .mtg-card, .deck-pic > .mtg-card { --w: 100cqw !important; }
+@media (hover: hover) { /* a card under the mouse lifts, like a deck's tile */
+  :is(.deck-pic, .deck-lead, .own-card, .result) > .mtg-card { transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+  :is(.deck-pic, .own-card, .result):hover > .mtg-card, .deck-lead > .mtg-card:hover { transform: translateY(-4px) scale(1.02); box-shadow: 0 0 0 2px rgba(236, 208, 138, .5), 0 12px 24px rgba(0, 0, 0, .55); }
+}
 .own-card.skel { border-radius: 8px; }
 .own-card.many::before { content: ''; position: absolute; inset: 4px -4px -4px 4px; border-radius: 8px; background: #17120e; box-shadow: inset 3px 0 var(--edge), inset 0 0 0 1px rgba(226, 200, 156, .22); }
 .own-card.none { opacity: .45; }

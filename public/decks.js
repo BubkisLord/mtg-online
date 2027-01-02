@@ -4,6 +4,7 @@
 //   refreshDecks()        reload the deck list (GET /api/decks: summaries with identity, key card, legality)
 //   getDecks(), cardData(ref), loadCards(refs), cardOf(ref), deckThumb(deck), groupOf(deck), GROUP_ORDER, groupedCards(list, of), sortedCards(list, of, { sort, q })
 //   importDialog({ into, onDeck }), exportDialog(deck), deckMenu(button, deck), deckAct(act, deck), customiseDeck(id, deck)
+import { withMyArt, myPrint, onArtChange } from './my-art.js';
 import { raise } from './top-layer.js';
 import { esc, icon, dialog } from './settings.js';
 import { renderCard } from './card-frame.js';
@@ -24,12 +25,24 @@ export function groupOf(d) {
   if (d.tags?.includes('precon') || d.owner === 'library' || !d.owner) return d.format === 'commander' ? 'Commander precons' : '60-card precons';
   return FRIENDS;
 }
-export const deckThumb = (d, cls = 'thumb') => `<span class="${cls}"${d.keyCard ? ` style="background-image:url('/art/${encodeURIComponent(d.keyCard)}.jpg')"` : ''}></span>`;
+const thumbArt = (d) => { const mine = d.owner && d.owner === ctx?.ME.player?.id && myPrint(d.keyCard); return mine ? `/art/p/${d.keyCard}/${mine}.jpg` : `/art/${encodeURIComponent(d.keyCard)}.jpg`; };
+export const deckThumb = (d, cls = 'thumb') => `<span class="${cls}"${d.keyCard ? ` style="background-image:url('${thumbArt(d)}')"` : ''}></span>`;
 export const playerName = (id) => ctx.ME.players?.find((p) => p.id === id)?.name || id;
 
 export function initDecks(c) {
   ctx = c;
   initCollection(c);
+  // new art for a card: wherever it lies on these screens, without drawing them again
+  onArtChange(async (id) => {
+    const card = withMyArt(await cardData(id));
+    if (!card) return;
+    for (const was of document.querySelectorAll(`:is(.deck-pic, .deck-lead, .own-card, .result) > .mtg-card[data-card="${CSS.escape(id)}"]`)) {
+      const now = renderCard(card, { size: was.dataset.size, eager: true });
+      if (was.dataset.cardRef) now.dataset.cardRef = was.dataset.cardRef;
+      was.replaceWith(now);
+    }
+    ctx.onDecksChanged?.(); // the decks' pictures
+  });
 }
 
 export async function refreshDecks() {
@@ -104,7 +117,7 @@ export function hoverCard(target, ref, side = 'auto') {
     const c = known.get(ref) || await cardData(ref);
     if (!c || !target.isConnected || !target.matches(':hover')) return;
     hideHover();
-    const el = renderCard(c, { size: 'preview' });
+    const el = renderCard(withMyArt(c), { size: 'preview' });
     const w = Math.min(340, Math.round(innerHeight * 0.62 * 63 / 88));
     el.style.setProperty('--w', `${w}px`);
     hoverEl = document.createElement('div');
@@ -129,7 +142,7 @@ document.addEventListener('contextmenu', async (e) => {
   if (!c) return;
   const d = dialog({ cls: 'card-dlg', body: '' });
   d.el.style.cssText = 'width:auto;background:transparent;border:0;box-shadow:none;overflow:visible';
-  const el = renderCard(c, { size: 'preview' });
+  const el = renderCard(withMyArt(c), { size: 'preview' });
   el.style.setProperty('--w', `${Math.min(488, Math.round((innerHeight - 80) * 63 / 88))}px`);
   d.el.querySelector('.dlg-body').replaceChildren(el);
   d.el.querySelector('.dlg-body').style.padding = '0';
