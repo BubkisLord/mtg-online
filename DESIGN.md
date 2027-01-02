@@ -1221,6 +1221,8 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 
 - [x] Every screen redesigned at once, on a desktop and a phone (see "Look and layout", "Table UI" and "Previews and the keyword glossary"): the top bar, Play, the waiting room, the table, results, Decks and its pages, Workshop, Learn, Stats, Settings and the wiki. New with it: what an attack will do to a life total, before it happens; `C` for Counter; a panel of the tools a card played by hand needs; a page for each deck; the collection as cards; replays and achievements on pages of their own (`test/screens.test.js`, `npm run smoke`).
 - [x] The cards on Play appear at once (2 January 2027, `server/fan.js`, `test/fan.test.js`): the server keeps four random hands ready with their art already fetched, and the page asks for one as it starts. Pages open with a quick rise.
+- [x] Your chosen art is used outside games too (2 January 2027, `public/my-art.js`, `test/my-art.test.js`): deck pages, the deckbuilder, your collection, sample hands and your decks' pictures; a new choice shows at once. Borderless and full-art printings come as Scryfall's JPEG (`-large.jpg`), with the PNG only in a preview, and our own frame shows until they are here. Cards on those screens lift under the mouse. The win-rate line on Stats is the rate over every game so far, so it moves a little with each one (`public/rate-axis.js`).
+- [x] The fan on the login page has its art again, and its cards open previews (2 January 2027; `npm run smoke`).
 
 ## Risks and decisions
 

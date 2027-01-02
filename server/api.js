@@ -3,7 +3,7 @@
 import { Game, MODES } from './game/engine.js';
 import { readPlays, playsOf, recordOf, mostPlayed } from './deck-plays-store.js';
 import { listDeckObjects, summary, getDeck, saveDeck, saveCosmetics, renameDeck, deleteDeck, DeckError } from './decks-store.js';
-import { printsOf } from './scryfall/prints.js';
+import { printsOf, cachedPrintStyle } from './scryfall/prints.js';
 import { readSleeve, saveSleeve, readPlaymat, savePlaymat, readArt, saveArt } from './profiles-store.js';
 import { readCollection, saveCollection, addToCollection } from './collection-store.js';
 import { parseCollection, resolveCollection } from './decks/collection-text.js';
@@ -330,9 +330,11 @@ return async function api(req, res, url, who, token) {
     const p = url.pathname;
     if (p === '/api/logout') return json(res, 200, { ok: true }, { 'set-cookie': clearCookie() });
     if (p === '/api/me/art') { // card art choices, one printing per card, for every deck
-      if (!who.player) return json(res, 200, { art: {} });
-      if (req.method === 'PUT') { const b = await readBody(req); return json(res, 200, { art: saveArt(who.player.id, b?.card, b?.print || null) }); }
-      return json(res, 200, { art: readArt(who.player.id) });
+      if (!who.player) return json(res, 200, { art: {}, styles: {} });
+      const b = req.method === 'PUT' ? await readBody(req) : null;
+      const art = b ? saveArt(who.player.id, b.card, b.print || null) : readArt(who.player.id);
+      const styles = Object.fromEntries(Object.entries(art || {}).map(([card, print]) => [print, cachedPrintStyle(process.env.MTG_DATA || DATA_DIR, card, print)]).filter(([, s]) => s && s !== 'normal'));
+      return json(res, 200, { art, styles }); // styles: how those printings are framed
     }
     if (p === '/api/me/collection') return collectionApi(req, res, who);
     if (p === '/api/me/sleeve' && req.method === 'PUT') { // the default sleeve for decks that don't pick one

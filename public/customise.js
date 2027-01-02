@@ -3,22 +3,12 @@
 // player. Looks never change play, so they save at once and never need approval again.
 //   openCustomise({ api, toast, me, deckId, cards?, focus? })  a deck: Card art and Sleeves
 //   openCardArt({ api, toast, card })                          one card's art (the preview's More menu)
-//   loadMyArt(api) -> { oracleId: printId }, myArt(), onArtChange(fn(card, print, all))
+// The choices themselves are in my-art.js.
 import { dialog, esc, icon } from './settings.js';
 import { renderCard } from './card-frame.js';
 import { backEditor } from './back-editor.js';
+import { myPrint, setMyArt } from './my-art.js';
 
-let mine = null; // my art choices, once loaded
-const listeners = new Set();
-export const myArt = () => mine || {};
-export async function loadMyArt(api) { if (!mine) mine = (await api('/api/me/art').catch(() => ({ art: {} }))).art || {}; return mine; }
-export function onArtChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
-async function setArt(api, toast, card, print) {
-  try {
-    mine = (await api('/api/me/art', { method: 'PUT', body: JSON.stringify({ card, print }) })).art || {};
-    for (const fn of listeners) fn(card, print, mine);
-  } catch (e) { toast(e.message, 'error'); }
-}
 const printCache = new Map();
 const printsFor = (api, ref) => { if (!printCache.has(ref)) printCache.set(ref, api(`/api/cards/${ref}/prints`).then((r) => r.prints, () => { printCache.delete(ref); return null; })); return printCache.get(ref); };
 
@@ -28,7 +18,7 @@ async function printsGrid(box, { api, toast, card, isLive, onPicked }) {
   const ps = await printsFor(api, card.id);
   if (!isLive()) return;
   if (!ps) { box.innerHTML = '<div class="empty"><p>This card’s printings couldn’t be fetched. Try again later.</p></div>'; return; }
-  const chosen = myArt()[card.id] || null;
+  const chosen = myPrint(card.id);
   const tiles = [{ id: null, label: 'As it comes' }, ...ps.map((p) => ({ id: p.id, style: p.style, label: [p.setName, STYLE[p.style] || p.released?.slice(0, 4)].filter(Boolean).join(', '), title: p.artist ? `Art by ${p.artist}` : '' }))];
   box.innerHTML = `<div class="h2row"><h2>${esc(card.name)}</h2><span class="spacer"></span><span>${ps.length} printing${ps.length === 1 ? '' : 's'}</span></div><div class="cz-grid prints">${tiles.map((t) => `<button type="button" class="cz-print${t.id === chosen ? ' on' : ''}" aria-pressed="${t.id === chosen}" title="${esc(t.title || '')}"><span class="cz-card"></span><b>${esc(t.label)}</b></button>`).join('')}</div>`;
   const btns = box.querySelectorAll('.cz-print');
@@ -37,14 +27,13 @@ async function printsGrid(box, { api, toast, card, isLive, onPicked }) {
     btns[i].querySelector('.cz-card').append(node);
     btns[i].onclick = async () => {
       for (const b of btns) { const on = b === btns[i]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
-      await setArt(api, toast, card.id, t.id);
+      await setMyArt(api, card.id, t.id).catch((e) => toast(e.message, 'error'));
       onPicked?.();
     };
   });
 }
 
 export async function openCardArt({ api, toast, card }) {
-  await loadMyArt(api);
   const base = { ...card }; delete base.artPrint;
   const d = dialog({ title: 'Card art', cls: 'wide customise-dlg', body: '<div class="cz-prints solo"></div>', foot: FOOT });
   let open = true; d.done.then(() => { open = false; });
@@ -64,7 +53,6 @@ export async function openCustomise({ api, toast, me, deckId, cards = null, focu
     cards = refs.map((ref) => ({ ref, data: got.cards.find((c) => c.id === ref) }));
   }
   const looks = { sleeve: deck.cosmetics?.sleeve || null };
-  await loadMyArt(api);
   const list = cards.filter((c) => c.data && /^[0-9a-f-]{36}$/.test(c.ref)) // custom cards have no printings
     .sort((a, b) => a.data.name.localeCompare(b.data.name));
   const focused = list.some((c) => c.ref === focus);
@@ -89,7 +77,7 @@ export async function openCustomise({ api, toast, me, deckId, cards = null, focu
 
   async function showArt() {
     if (!list.length) { pane.innerHTML = '<div class="empty"><p>None of these cards has other art to pick from.</p></div>'; return; }
-    const dot = (ref) => (myArt()[ref] ? '<span class="cz-dot" title="Your art"></span>' : '');
+    const dot = (ref) => (myPrint(ref) ? '<span class="cz-dot" title="Your art"></span>' : '');
     if (!pane.querySelector('.cz-list')) {
       pane.innerHTML = `<div class="cz-art"><nav class="cz-list" aria-label="Cards">${list.map((c) => `<button type="button" data-card="${esc(c.ref)}"><img src="/art/${encodeURIComponent(c.ref)}.jpg" alt="" loading="lazy"><span>${esc(c.data.name)}</span>${dot(c.ref)}</button>`).join('')}</nav><div class="cz-prints"></div></div>`;
       pane.querySelector(`[data-card="${CSS.escape(picked)}"]`)?.scrollIntoView({ block: 'nearest' });

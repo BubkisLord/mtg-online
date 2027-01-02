@@ -4,6 +4,7 @@
 //   buildCollection(pane, acts), drawCollection(), facts()   the tab (library.js), the buttons at the top of its page, and only its three numbers
 //   loadCollection()      fetch it (once; it is kept up to date after that)
 //   ownedMap(), ownedCount(), hasCollection(), importCards()
+import { withMyArt } from './my-art.js';
 import { esc, icon, dialog } from './settings.js';
 import { normName } from './names.js';
 import { renderCard } from './card-frame.js';
@@ -104,7 +105,7 @@ function ownCard(c, card) {
   el.dataset.own = c.card;
   const edge = c.identity.length === 1 ? EDGE[c.identity[0]] : c.identity.length ? '#c9a04f' : '#8a93a0';
   el.style.setProperty('--edge', edge);
-  if (card) el.append(renderCard(card, { size: 'hand' })); else el.innerHTML = `<div class="own-missing">${esc(c.name)}</div>`;
+  if (card) el.append(renderCard(withMyArt(card), { size: 'hand' })); else el.innerHTML = `<div class="own-missing">${esc(c.name)}</div>`;
   el.insertAdjacentHTML('beforeend', `<span class="own-n num"></span><span class="own-step"><button type="button" data-step="-1" aria-label="One fewer ${esc(c.name)}">${icon('minus')}</button><b class="num"></b><button type="button" data-step="1" aria-label="One more ${esc(c.name)}">${icon('plus')}</button></span>`);
   count(el, c.qty);
   return el;

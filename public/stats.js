@@ -5,11 +5,12 @@
 // colours, bests and achievements. Charts are plain HTML and SVG: brass is you, blue whoever beat you.
 import { esc, icon, avatar } from './settings.js';
 import { deckThumb } from './decks.js';
+import { rateAxis } from './rate-axis.js';
 import { emptyArt, arrive } from './kit.js';
 import { achievements } from './achievements.js';
 
 const $ = (id) => document.getElementById(id);
-const WEEKS = 26, WINDOW = 10, FEW = 5, ROWS = 4, GAMES = 30, RANGES = [20, 50, Infinity];
+const WEEKS = 26, FEW = 5, ROWS = 4, GAMES = 30, RANGES = [20, 50, Infinity];
 const TABS = [['games', 'Games'], ['achievements', 'Achievements'], ['replays', 'Replays']];
 let ctx = null, seq = 0, who = null, prof = null, more = {}, tab = 'games', range = RANGES[0], rival = null; // rival: the Replays tab shows only games against them
 
@@ -186,18 +187,17 @@ function extras() {
   return [Math.abs(now) > 1 && [num(Math.abs(now)), now > 0 ? 'wins in a row now' : 'losses in a row now'], s?.games && s.turns && [(s.turns / s.games).toFixed(s.turns / s.games < 10 ? 1 : 0), 'turns a game'], s?.games && s.ms && [span(s.ms / s.games), 'a game']].filter(Boolean);
 }
 
-// ---------------------------------------------------------------- the rolling win rate
+// ---------------------------------------------------------------- the win rate over time
 function form() {
   const games = [...prof.recent].reverse(), shown = Math.min(range, games.length), pts = [];
   const from = Math.max(FEW - 1, games.length - shown);
-  for (let i = from; i < games.length; i++) { const w = games.slice(Math.max(0, i - WINDOW + 1), i + 1); pts.push({ y: rate(w.filter((r) => r.won).length, w.length), of: w.length, r: games[i] }); }
+  // the win rate of every game so far, as it stood after each one: the last point is the number at the top of the page
+  let of = prof.games - games.length, won = prof.wins - games.filter((r) => r.won).length;
+  games.forEach((r, i) => { of++; if (r.won) won++; if (i >= from) pts.push({ y: Math.round((won / of) * 1000) / 10, of, r }); });
   const seg = games.length > RANGES[0] ? `<div class="seg" role="group" aria-label="How many games">${RANGES.filter((n, i) => !i || games.length > RANGES[i - 1]).map((n) => `<button type="button" data-range="${n}" class="${n === range ? 'on' : ''}" aria-pressed="${n === range}">${n === Infinity ? 'All' : n}</button>`).join('')}</div>` : '';
-  const title = `Win rate over ${mine() ? 'your' : 'their'} last ${shown} games`;
+  const title = `${mine() ? 'Your' : 'Their'} win rate, last ${shown} games`;
   if (pts.length < 2) return part('form', 'Win rate', empty(`The line starts after ${count(FEW + 1, 'game')}.`));
-  // the axis fits the line: whole tens, and never so tight that one game looks like a cliff
-  let lo = Math.floor(Math.min(...pts.map((p) => p.y)) / 10) * 10, hi = Math.ceil(Math.max(...pts.map((p) => p.y)) / 10) * 10;
-  while (hi - lo < 30) { if (hi < 100) hi += 10; if (hi - lo < 30 && lo > 0) lo -= 10; }
-  const step = hi - lo > 60 ? 20 : 10, marks = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) marks.push(v);
+  const { lo, hi, marks } = rateAxis(pts.map((p) => p.y));
   const X = (i) => (i / (pts.length - 1)) * 100, Y = (v) => 100 - ((v - lo) / (hi - lo)) * 100, end = pts.at(-1), w = Math.min(20, 100 / (pts.length - 1));
   const line = pts.map((p, i) => `${X(i).toFixed(2)},${Y(p.y).toFixed(2)}`).join(' '), day = (at) => (dayKey(new Date(at)) === dayKey(new Date()) ? 'Today' : dateOf(at, { day: 'numeric', month: 'short' }));
   return part('form', title, `<div class="ps-line"><div class="ps-axis" aria-hidden="true">${marks.map((v) => `<span style="top:${Y(v)}%">${v}%</span>`).join('')}</div>

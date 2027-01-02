@@ -16,6 +16,7 @@ import { setCustomTerms } from './glossary-data.js';
 import { initPeople, refreshPeople, openPlayer, pickPlayer, inviteFriends, invited, onQueued, offQueue, requeue } from './people.js';
 import { initHome, barFor, backToTable, enterHome, refreshTables, drawHero, dealFan, renderLearn, cardStatus, tables } from './home.js';
 import { arrive } from './kit.js';
+import { loadMyArt, onArtChange } from './my-art.js';
 import { installLongPress } from './long-press.js';
 
 const $ = (id) => document.getElementById(id);
@@ -191,10 +192,7 @@ async function loadPreview() {
   // Customise in any card's preview: my art for that card, in every deck I play (a game in progress
   // shows it on my copies at once). Custom cards and tokens have no printings to choose from.
   import('./customise.js').then((cz) => {
-    cz.loadMyArt(api);
-    preview?.setArtChoices?.((card) => cz.myArt()[card.id] || null);
     preview?.setCustomiser?.((card) => (ME?.player && /^[0-9a-f-]{36}$/.test(card?.id || '') && !card.isToken && !card.token ? () => cz.openCardArt({ api, toast, card }) : null));
-    cz.onArtChange((card, print) => { if (state && state.phase !== 'lobby' && ws?.readyState === 1) send({ type: 'looks', card, print }); });
   });
   return preview;
 }
@@ -806,7 +804,7 @@ async function loadPreviewHandlers() {
 (async () => {
   dealFan();
   try {
-    [ME, STATIC] = await Promise.all([api('/api/me'), api('/api/static')]);
+    [ME, STATIC] = await Promise.all([api('/api/me'), api('/api/static'), loadMyArt(api)]);
     setHost(ME.host);
   } catch (e) {
     if (e.message !== 'Logged out') { document.body.insertAdjacentHTML('beforeend', `<div class="banner">${esc(e.message)}</div>`); }
@@ -829,6 +827,7 @@ async function loadPreviewHandlers() {
   initReviews({ api, toast, askConfirm, show, ME, openBuilder, openEditor, refreshDecks });
   initEditor({ api, toast, askConfirm, show, ME, openReviews, openBuilder, getDecks, tryCard: (card) => practise({ card }), onSetsChanged: () => { forgetCustom(); preview?.forgetCustom(); loadSetKeywords(); } });
   initReplay({ api, toast, loadPreview, close: endReplay, me: () => ME.player?.id, settings: { getSettings, onSettingsChange, openSettings } });
+  onArtChange((card, print) => { if (state && state.phase !== 'lobby' && ws?.readyState === 1) send({ type: 'looks', card, print }); });
   pruneSeats();
   show('lobby');
   refreshDecks().catch(() => {});

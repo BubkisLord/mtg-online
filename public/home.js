@@ -3,6 +3,7 @@
 //   initHome(ctx)     ctx = { api, toast, show, send, join, ME, modes, state, seats, render, openReviews, openLibrary, openEditor, openStats }
 //   barFor(screen)    shows the bar with the right name lit, or hides it
 //   enterHome(), refreshTables(), drawHero(), renderLearn()
+import { withMyArt } from './my-art.js';
 import { esc, icon, SIGIL, avatar, openSettings } from './settings.js';
 import { heroArt, fanCards, lightBar, arrive } from './kit.js';
 import { frontArt } from './card-frame.js';
@@ -169,7 +170,7 @@ export function drawHero() {
 // become another game's fan meanwhile.) Asked for as the app starts, art and all, so that they are here by the time Play is drawn.
 let dealt = null;
 export function dealFan() {
-  dealt = fetch('/api/cards/fan').then((r) => (r.ok ? r.json() : null)).then((r) => { for (const c of r?.cards || []) new Image().src = frontArt(c); return r?.cards || []; }).catch(() => []);
+  dealt = fetch('/api/cards/fan').then((r) => (r.ok ? r.json() : null)).then((r) => { for (const url of (r?.cards || []).map(frontArt)) if (url) new Image().src = url; return r?.cards || []; }).catch(() => []);
 }
 async function heroFan(el, g, still) {
   let cards = null;
@@ -178,7 +179,7 @@ async function heroFan(el, g, still) {
     const refs = [...new Set([d?.commander, d?.partner, ...(d?.main || []).map((c) => c.card)])].filter(Boolean);
     for (let i = refs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [refs[i], refs[j]] = [refs[j], refs[i]]; }
     const some = (await Promise.all(refs.slice(0, 30).map((r) => cardData(r).catch(() => null)))).filter((c) => c && !/\bLand\b/.test(c.type || ''));
-    if (some.length > 2) cards = some.slice(0, 3);
+    if (some.length > 2) cards = some.slice(0, 3).map(withMyArt);
   }
   if (!cards) { if (!dealt) dealFan(); cards = (await dealt).slice(0, g ? 3 : 4); dealt = null; }
   await fanCards(el, cards, { still });

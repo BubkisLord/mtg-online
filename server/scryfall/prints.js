@@ -82,16 +82,17 @@ export function cachedPrintStyle(dataDir, oracleId, printId) {
 // /art/p/<oracleId>/<printId>[-face].jpg -> file on disk, fetched once. Only printings in the card's own
 // cached list are served, so the URL can't be turned into a fetch of anything else.
 export async function cachedPrintArt(dataDir, name, { fetchFn = fetch } = {}) {
-  const m = /^([0-9a-f-]{36})\/([0-9a-f-]{36})(?:-(\d))?(?:(-full)\.png|\.jpg)$/.exec(name);
+  const m = /^([0-9a-f-]{36})\/([0-9a-f-]{36})(?:-(\d))?(?:(-full)\.png|(-large)?\.jpg)$/.exec(name);
   if (!m) return null;
-  const [, oracleId, printId, face, full] = m;
+  const [, oracleId, printId, face, full, large] = m;
   const print = (await printsOf(dataDir, oracleId, { fetchFn })).find((p) => p.id === printId);
   let url = face != null ? print?.faces?.[Number(face)] : print?.art;
   // -full.png: the whole printed card (Scryfall's PNG, 745×1040, the sharpest it has), for borderless and full-art printings
   if (full && url) url = url.replace('/art_crop/', '/png/').replace(/\.jpg(\?|$)/, '.png$1');
+  if (large && url) url = url.replace('/art_crop/', '/large/'); // the same as a JPEG (672×936), a tenth of the size: for anything smaller than a preview
   if (!url || !/^https:\/\/cards\.scryfall\.io\//.test(url)) return null;
   const dir = artDirOf(dataDir);
-  const file = path.join(dir, `${printId}${face != null ? `-${face}` : ''}${full ? '-full.png' : '.jpg'}`);
+  const file = path.join(dir, `${printId}${face != null ? `-${face}` : ''}${full ? '-full.png' : large ? '-large.jpg' : '.jpg'}`);
   if (fs.existsSync(file)) return file;
   if (!inflight.has(file)) {
     inflight.set(file, (async () => {

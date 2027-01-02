@@ -16,6 +16,8 @@ test('the -full variant asks Scryfall for the PNG card image, cached apart from 
   const full = await cachedPrintArt(dir, `${o}/${p}-full.png`, { fetchFn });
   const crop = await cachedPrintArt(dir, `${o}/${p}.jpg`, { fetchFn });
   assert.deepEqual(asked, ['https://cards.scryfall.io/png/front/2/2/x.png?1', 'https://cards.scryfall.io/art_crop/front/2/2/x.jpg?1']);
-  assert.notEqual(full, crop);
+  const large = await cachedPrintArt(dir, `${o}/${p}-large.jpg`, { fetchFn });
+  assert.equal(asked.at(-1), 'https://cards.scryfall.io/large/front/2/2/x.jpg?1', 'the JPEG of it, for small cards');
+  assert.equal(new Set([full, crop, large]).size, 3);
   assert.equal(await cachedPrintArt(dir, `${o}/${p}-full.jpg`, { fetchFn }), null);
 });
