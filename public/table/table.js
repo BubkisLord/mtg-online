@@ -577,7 +577,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
         { label: 'Settings', icon: ICON.gear, run: () => openSettings() },
         { label: 'Keyboard shortcuts', icon: ICON.keys, run: () => shortcutsHelp() },
         { label: 'Rules wiki', icon: ICON.book, run: () => import('../wiki.js').then((m) => m.openWiki({ tab: 'search' })) },
-        ...(onPlayers && st.players.some((p) => p.account && p.id !== ctx.me) ? [{ label: 'Players', icon: ICON.people, run: () => onPlayers() }] : []),
+        ...(onPlayers && st.players.some((p) => p.account && p.id !== ctx.me) ? [{ label: 'Players and friends', icon: ICON.people, run: () => onPlayers() }] : []),
         ...(document.fullscreenEnabled ? [{ label: document.fullscreenElement ? 'Leave full screen' : 'Full screen', icon: ICON.full, run: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})) }] : []),
         ...(ctx.me && onReport ? [{ label: 'Report a problem', icon: ICON.help, group: 'end', run: () => reportProblem() }] : []),
         { label: st.phase === 'playing' && ctx.me ? 'Leave table' : 'Back to lobby', icon: ICON.door, group: 'end', run: () => ctx.onLeave() },

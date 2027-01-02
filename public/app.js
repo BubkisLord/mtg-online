@@ -826,7 +826,7 @@ async function loadPreviewHandlers() {
   initStats({ api, show, ME, modeName, getDecks, getPreview: () => preview, watch: watchReplay });
   initReviews({ api, toast, askConfirm, show, ME, openBuilder, openEditor, refreshDecks });
   initEditor({ api, toast, askConfirm, show, ME, openReviews, openBuilder, getDecks, tryCard: (card) => practise({ card }), onSetsChanged: () => { forgetCustom(); preview?.forgetCustom(); loadSetKeywords(); } });
-  initReplay({ api, toast, loadPreview, close: endReplay, me: () => ME.player?.id, settings: { getSettings, onSettingsChange, openSettings } });
+  initReplay({ api, toast, loadPreview, pickPlayer: ME.player && ((info) => pickPlayer({ players: info.players, code: null })), close: endReplay, me: () => ME.player?.id, settings: { getSettings, onSettingsChange, openSettings } });
   onArtChange((card, print) => { if (state && state.phase !== 'lobby' && ws?.readyState === 1) send({ type: 'looks', card, print }); });
   pruneSeats();
   show('lobby');

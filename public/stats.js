@@ -5,6 +5,7 @@
 // colours, bests and achievements. Charts are plain HTML and SVG: brass is you, blue whoever beat you.
 import { esc, icon, avatar } from './settings.js';
 import { deckThumb } from './decks.js';
+import { ask, canAsk, refreshPeople } from './people.js';
 import { rateAxis } from './rate-axis.js';
 import { emptyArt, arrive } from './kit.js';
 import { achievements } from './achievements.js';
@@ -52,6 +53,7 @@ export function initStats(c) {
     else if (d.range) { range = Number(d.range); $('psMain').querySelector('.ps-p-form').outerHTML = form(); $('psMain').querySelector(`[data-range="${d.range}"]`)?.focus({ preventScroll: true }); }
     else if ('retry' in d) load(who);
     else if (d.watch) ctx.watch(d.watch);
+    else if (d.befriend) { b.disabled = true; ask(d.befriend).then(() => { if (tab === 'replays') draw(); }); }
     else if (d.go) go(d.go);
     else if ('rival' in d) go('replays', d.rival || null);
   });
@@ -111,7 +113,7 @@ async function load(id) {
   main.classList.add('loading'); // the last player's page stays, dimmed, until this one is in
   main.setAttribute('aria-busy', 'true');
   try {
-    const p = await ctx.api(`/api/profile/${encodeURIComponent(id)}`);
+    const [p] = await Promise.all([ctx.api(`/api/profile/${encodeURIComponent(id)}`), id === ctx.ME?.player?.id && refreshPeople()]); // who can be asked to be friends
     if (n !== seq) return;
     prof = { ...p, name: name === 'Player' ? p.name || name : name, games: p.games || 0, wins: p.wins || 0, recent: p.recent || [] };
     more = {}; rival = null;
@@ -280,14 +282,16 @@ function ends() {
   return `<div class="ps-why">${sides.map(([c, t, sub, list]) => `<div><h3>${t}, ${sub}</h3>${list.length ? `<ul class="ps-rates counts">${list.map(([k, n]) => { const l = Object.hasOwn(ENDS, k) ? ENDS[k] : 'A card’s effect'; return `<li><b>${l}</b><div class="ps-bar bare" tabindex="0" role="img" ${tip(`${t}: ${l.toLowerCase()}`, count(n, 'game'))}><i class="${c}" style="width:${(n / max) * 100}%"></i></div><span>${num(n)}</span></li>`; }).join('')}</ul>` : empty('None yet.')}</div>`).join('')}</div>`;
 }
 
-// ---------------------------------------------------------------- the Replays tab: recent games, to watch again
+// ---------------------------------------------------------------- the Replays tab: recent games, to watch again, and the people in them to befriend
 function replays() {
   const lib = ctx.getDecks?.() || [], list = prof.recent.filter((r) => !rival || r.vs?.includes(rival)), shown = more.recent ? list : list.slice(0, GAMES);
   const head = `<div class="h2row"><h2>${rival ? `Games against ${esc(rival)}` : 'Recent games'}</h2><span class="spacer"></span>${rival ? '<button type="button" class="link-btn" data-rival="">Show everyone</button>' : ''}</div>`;
   if (!list.length) return head + empty(rival ? `None of ${mine() ? 'your' : 'their'} recent games.` : 'Nothing yet.');
+  const offered = new Set(), fresh = (p) => mine() && canAsk(p.id) && !offered.has(p.id) && offered.add(p.id); // once each, at the newest game with them
   return `${head}<ul class="ps-games">${shown.map((r) => {
     const [c, , w] = outcome(r), name = r.deck || 'an unknown deck';
     return `<li>${deckThumb(lib.find((x) => x.name === r.deck) || {}, 'ps-thumb')}<div><b><span class="${c}">${w}</span> with ${esc(name)}</b><span>${[against(r) && `Against ${esc(against(r))}`, esc(ctx.modeName(r.mode)), r.turns && `${num(r.turns)} turns`].filter(Boolean).join(', ')}</span></div>
+      ${(r.with || []).filter(fresh).map((p) => `<button type="button" class="link-btn" data-befriend="${esc(p.id)}">Add ${esc(p.name)} as a friend</button>`).join('')}
       ${r.playtest ? '<span class="tag" title="Played with a deck not everyone had approved">Playtest</span>' : ''}<time>${esc(dateOf(r.at))}</time>${r.replay && ctx.ME?.player ? `<button type="button" class="btn" data-watch="${esc(r.replay)}">${icon('play')}Watch</button>` : '<span class="ps-noreplay">No replay</span>'}</li>`;
   }).join('')}</ul>${moreBtn('recent', list.length, GAMES)}`;
 }

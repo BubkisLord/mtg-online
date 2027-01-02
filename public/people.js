@@ -30,6 +30,9 @@ const isFriend = (id) => !!people?.friends.some((f) => f.id === id);
 
 // { friends, online }: how many I have and how many are here now; null before the list has come
 export const friendsOnline = () => (people ? { friends: people.friends.length, online: people.friends.filter((f) => f.online).length } : null);
+// Somebody I played with lately and could ask to be friends (not one already, nor asked); asking them
+export const canAsk = (id) => !!people?.recent.some((p) => p.id === id);
+export const ask = (id) => change({ ask: id }, 'Request sent');
 // What a friend is doing, in a line
 function doing(p) {
   if (!p.table) return p.online ? 'Online' : 'Away';
@@ -46,10 +49,9 @@ function renderPeople() {
     v.incoming.map((p) => who(p, 'Wants to be friends', `<button class="btn row-btn" data-act="accept" data-id="${esc(p.id)}">Accept</button><button class="icon-btn" data-act="drop" data-id="${esc(p.id)}" aria-label="Decline ${esc(p.name)}" title="Decline">${icon('x')}</button>`)),
     v.friends.map((p) => who(p, doing(p), p.table ? `<button class="btn row-btn" data-table="${esc(p.table)}">Go to table</button>` : p.online ? `<button class="btn row-btn" data-ask-to="${esc(p.id)}">Invite</button>` : '', p.online ? 'on' : 'away')),
     v.outgoing.map((p) => who(p, 'You asked to be friends', `<button class="btn row-btn" data-act="drop" data-id="${esc(p.id)}">Take back</button>`)),
-    v.recent.map((p) => who(p, 'Played with you lately', `<button class="btn row-btn" data-act="ask" data-id="${esc(p.id)}">Add</button>`)),
   ].flat().join('');
   box.innerHTML = html || '<p class="row-note">No friends here yet. Add one by their username.</p>';
-  for (const b of box.querySelectorAll('[data-act]')) b.onclick = () => change({ [b.dataset.act]: b.dataset.id }, { accept: 'You’re friends now', ask: 'Request sent' }[b.dataset.act]);
+  for (const b of box.querySelectorAll('[data-act]')) b.onclick = () => change({ [b.dataset.act]: b.dataset.id }, b.dataset.act === 'accept' && 'You’re friends now');
   for (const b of box.querySelectorAll('[data-table]')) b.onclick = () => ctx.join(b.dataset.table);
   for (const b of box.querySelectorAll('[data-ask-to]')) b.onclick = () => ctx.inviteTo(b.dataset.askTo);
   for (const b of box.querySelectorAll('[data-person]')) b.onclick = () => openPlayer(b.dataset.person, b.dataset.name);
@@ -111,7 +113,7 @@ export function reportPlayer(id, name, code = null) {
   });
 }
 
-// From the table's menu: whom at this table?
+// From the table's menu, or a replay's bar: whom at this table?
 export function pickPlayer(state) {
   const others = state.players.filter((p) => p.account && p.account !== ctx.ME.player?.id);
   if (others.length === 1) return openPlayer(others[0].account, others[0].name, { code: state.code });

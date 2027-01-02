@@ -231,6 +231,8 @@ test('Find a game: two strangers with ready decks are seated and dealt in; decks
   dee.send({ type: 'action', action: { type: 'concede' } });
   await cy.state((s) => s.phase === 'ended');
   assert.deepEqual((await get('dee', 'friends')).recent, [{ id: 'cy', name: 'Cy' }], 'people you met');
+  await api('dee', 'POST', 'friends', { ask: 'cy' });
+  for (const id of ['dee', 'cy']) assert.deepEqual((await get(id, 'friends')).recent, [], 'not offered again once asked');
   for (const c of [cy, dee]) c.ws.close();
 });
 

@@ -131,10 +131,12 @@ function heading(r) {
     <button type="button" class="btn replay-leave" data-close aria-label="Leave the replay">${icon('back')}<span>Leave</span></button>
     <h1>${esc(names([...r.info.players].sort((a, b) => (b.id === r.seat) - (a.id === r.seat)).map((p) => p.name)))}, ${day(r.info.at)}</h1>
     <label class="replay-seat"><span>Seen from</span><select class="input" data-set="seat" aria-label="Seen from">${r.info.players.map((p) => `<option value="${esc(p.id)}"${p.id === r.seat ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+    ${ctx.pickPlayer && r.info.players.some((p) => p.account && p.account !== ctx.me()) ? `<button type="button" class="btn replay-people" data-people aria-label="The players: add a friend, or report">${icon('users')}<span>Players</span></button>` : ''}
     <button type="button" class="btn replay-log" data-log aria-pressed="false" aria-label="The log">${icon('book')}<span>Log</span></button>
     ${duel ? `<button type="button" class="btn replay-hands" data-hands aria-pressed="true" aria-label="Show both hands">${icon('eye')}<span>Both hands shown</span></button>` : ''}`;
   el.addEventListener('click', (e) => {
     if (e.target.closest('[data-close]')) return ctx.close();
+    if (e.target.closest('[data-people]')) return ctx.pickPlayer(r.info);
     if (e.target.closest('[data-log]')) return e.target.closest('[data-log]').setAttribute('aria-pressed', String(r.table.toggleLog()));
     const b = e.target.closest('[data-hands]');
     if (!b) return undefined;

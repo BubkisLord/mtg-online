@@ -237,7 +237,7 @@ async function people(ann) {
     await lou.locator('.tb-ladhead .tb-clock', { hasText: /\d:\d\d/ }).waitFor(); // the turn clock
     if (SHOTS) await lou.screenshot({ path: path.join(SHOTS, 'turn-clock.png') });
     if (await lou.locator('#queueBar').count()) throw new Error('still looking for a game');
-    await lou.locator('[aria-label="Table menu"]').click(); await button(lou, 'Players').click();
+    await lou.locator('[aria-label="Table menu"]').click(); await button(lou, 'Players and friends').click();
     await lou.locator('[data-do=report]').click(); await lou.locator('#reportForm input[value=stalling]').check(); await button(lou, 'Send report').click();
     await lou.getByText('Report sent').waitFor();
     await ann.keyboard.press('Escape'); await home(ann); await account(ann, 'Settings'); await ann.locator('[data-tab=moderation]').click();
@@ -328,7 +328,10 @@ smoke: try {
     });
     if (ink !== 'rgb(21, 18, 15)') throw new Error(`rules text is ${ink}`);
   });
-  await step('a deck’s page, and the deckbuilder', async () => { await ann.locator('.deck-tile', { hasText: 'Smoke Duel' }).click(); await ann.locator('#deck h1', { hasText: 'Smoke Duel' }).waitFor(); await deckSearch(ann); await ann.locator('#deck .mtg-card').first().waitFor(); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'deck-page.png') }); await ann.click('[data-do=copy]'); await ann.click('[data-do=edit]'); /* a ready-made deck is changed as a copy of your own */ await ann.fill('#bq', 'bears'); await ann.locator('#bResults .mtg-card').first().waitFor(); });
+  await step('a deck’s page, and the deckbuilder', async () => { await ann.locator('.deck-tile', { hasText: 'Smoke Duel' }).click(); await ann.locator('#deck h1', { hasText: 'Smoke Duel' }).waitFor(); await deckSearch(ann); await ann.locator('#deck .mtg-card').first().waitFor(); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'deck-page.png') }); await ann.click('[data-do=copy]'); await ann.click('[data-do=edit]'); /* a ready-made deck is changed as a copy of your own */ await ann.fill('#bq', 'bears'); await ann.locator('#bResults .mtg-card').first().waitFor();
+    // Enter searches, and adds nothing
+    const list = async () => (await ann.locator('.card-line').allInnerTexts()).join('|'), was = await list(), asked = ann.waitForResponse(/\/api\/cards\?q=/);
+    await ann.press('#bq', 'Enter'); await asked; await ann.waitForTimeout(200); if (!was || await list() !== was) throw new Error('Enter in the card search changed the deck'); });
   await step('collection', async () => {
     await ann.locator('[data-owned]').click(); await ann.locator('.col-dlg').waitFor(); await ann.keyboard.press('Escape'); // nothing imported yet: it opens the import
     await ann.click('#bBack'); await ann.click('#decksBtn'); await ann.click('#libTab-collection'); await ann.click('#colImport');
@@ -897,6 +900,7 @@ smoke: try {
   });
   await step('player stats', async () => {
     shown = eve;
+    await eve.evaluate(() => fetch('/api/friends', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"drop":"fay"}' })); // strangers again, for the Replays tab below
     await eve.evaluate(() => sessionStorage.removeItem('mtg.game'));
     await home(eve);
     await eve.click('#statsBtn');
@@ -914,11 +918,17 @@ smoke: try {
     if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'achievements.png') });
     await fits();
     await eve.click('#psTabs [data-tab=replays]');
+    // the one she played with can be asked to be friends, once
+    await eve.locator('[data-befriend=fay]').waitFor(); if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'replays-add.png') });
+    await eve.click('[data-befriend=fay]'); await eve.locator('.toast', { hasText: 'Request sent' }).waitFor(); await eve.locator('[data-befriend=fay]').waitFor({ state: 'detached' });
+    if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'replays.png') });
     // that game again, step by step, from both sides of the table
     await button(eve, 'Watch').click();
     const bar = eve.locator('.replay-bar'), turn = () => eve.locator('.replay-turns [aria-current]').evaluate((x) => x.title);
     await bar.waitFor();
     await eve.locator('.replay-scrub[max]:not([max="0"])').waitFor();
+    await eve.click('.replay-people'); await eve.locator('.player-dlg [data-do=ask]:disabled', { hasText: 'Request sent' }).waitFor(); if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'replay-people.png') }); await eve.locator('.player-dlg [data-close]').click();
+    await befriend(eve, fay, ['eve', 'fay']); // and friends again, whose stats she can read
     if (await turn() !== 'Opening hands') throw new Error(`the replay began at ${await turn()}`);
     await eve.keyboard.press('Space'); await eve.locator('[data-do=play][aria-pressed=false]').waitFor();
     await eve.keyboard.press('PageDown'); await eve.waitForFunction(() => /^Turn 1,/.test(document.querySelector('.replay-turns [aria-current]').title));
@@ -935,6 +945,7 @@ smoke: try {
     await eve.keyboard.press('PageDown'); await eve.locator('#replay .tb-res-title', { hasText: 'eve wins' }).waitFor();
     await eve.locator('.replay-head [data-close]').click();
     await eve.locator('#stats:not(.hidden)').waitFor();
+    await eve.click('#playBtn'); await eve.click('#statsBtn'); // the picker lists the friends she has as it opens
     await eve.selectOption('#psPick', { label: 'fay' });
     await eve.locator('#psWho', { hasText: 'fay' }).waitFor();
     await eve.click('#playBtn');

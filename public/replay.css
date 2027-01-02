@@ -44,7 +44,7 @@
 @media (max-width: 1100px) {
   .replay-head { padding: 10px 16px; }
   .replay-bar { padding: 12px 16px; }
-  .replay-seat > span, .replay-hands span, .replay-log span { display: none; }
+  .replay-seat > span, .replay-hands span, .replay-log span, .replay-people span { display: none; }
   .replay-hand { display: none; }
 }
 @media (max-width: 760px) {
