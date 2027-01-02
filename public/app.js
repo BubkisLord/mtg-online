@@ -844,15 +844,14 @@ async function loadPreviewHandlers() {
 })();
 
 // A practice game (server 'practice'): me against a bot, with the coach's tips. data-tutorial starts
-// the Tutorial game (public/guide-data.js), data-lesson="<id>" a short tutorial (public/lesson-data.js)
-// and data-practice a plain one; never out of a real game in play, but out of a practice game is fine.
+// the Tutorial game (public/guide-data.js) and data-lesson="<id>" a short tutorial (public/lesson-data.js); never out of a real game in play, but out of a practice game is fine.
 document.addEventListener('click', (e) => {
-  const b = e.target.closest?.('[data-practice], [data-lesson], [data-tutorial]');
+  const b = e.target.closest?.('[data-lesson], [data-tutorial]');
   if (!b) return;
   e.preventDefault();
-  practise(b.dataset.lesson ? { lesson: b.dataset.lesson } : b.hasAttribute('data-tutorial') ? { tutorial: true } : {});
+  practise(b.dataset.lesson ? { lesson: b.dataset.lesson } : { tutorial: true });
 });
-// what: { lesson }, { tutorial: true }, { card } (the card editor's "Try it") or nothing for a plain game
+// what: { lesson }, { tutorial: true } or { card } (the card editor's "Try it")
 function practise(what) {
   if (!ME?.player) { toast('Log in as a player to play a practice game', 'error'); return; }
   if (state && me && (state.phase === 'playing' || state.phase === 'mulligan') && !state.spectator && !state.practice) { toast('Finish or leave this game first', 'error'); return; }

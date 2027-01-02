@@ -426,7 +426,9 @@ smoke: try {
     await ann.locator('.rv-head .tag', { hasText: 'Changes asked for' }).waitFor();
     await api(ann, 'PUT', 'sets/smoke-signals/cards/smoke-puff', { card: { name: 'Smoke Puff', cost: '1R', type: 'Instant', text: 'Smoke Puff deals 2 damage to any target.' } });
     await bea.locator('.rv-card.new', { hasText: 'Smoke Puff' }).waitFor(); if (SHOTS) await bea.screenshot({ path: path.join(SHOTS, 'reviews.png') });
-    await home(ann); await ann.click('#createBtn'); await ann.locator('.deck-pic-btn', { hasText: 'Smoke and Fire' }).click();
+    await home(ann); if (SHOTS) { await ann.waitForTimeout(500); await ann.screenshot({ path: path.join(SHOTS, 'play.png') }); }
+    await ann.click('#buildBtn'); await ann.locator('#builder #bResults .mtg-card').first().waitFor(); await ann.click('#bBack'); // an empty deck, and back to Play
+    await ann.click('#createBtn'); await ann.locator('.deck-pic-btn', { hasText: 'Smoke and Fire' }).click();
     const code = (await ann.locator('#waitCode').textContent()).trim();
     await bea.click('#playBtn'); await bea.fill('#code', code); await bea.locator('#waiting:not(.hidden)').waitFor();
     await ann.locator('#waitStatus', { hasText: 'Your deck isn’t approved' }).waitFor();
