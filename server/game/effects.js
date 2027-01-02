@@ -64,6 +64,7 @@ import './effects-loaded11.js';
 import './effects-batch-a.js';
 import './effects-batch-b.js';
 import './effects-batch-c.js';
+import './effects-batch-f.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { FX, late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
@@ -336,6 +337,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   if (!free && !isPlayerId(game, t) && hostSafe(game, objOf(game, t))) return `damage to ${game.cardName(objOf(game, t))} is prevented`; // Caduceus
   if (!free && isPlayerId(game, t) && palmed(game, t, red?.uid, n)) return `${n} damage to ${pl(game, t)?.name} is prevented`; // Deflecting Palm
   if (!free && (hazed(game, srcObj) || (!isPlayerId(game, t) && attackersSafe(game, objOf(game, t))))) return `${n} damage is prevented`; // Obscuring Haze, Iroas
+  if (!free && late.colorMuted?.(game, red)) return `${n} damage is prevented`; // Prismatic Strands
   if (!free && srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
   { const key = isPlayerId(game, t) ? t : objOf(game, t)?.uid; const used = key && !free ? useShield(game, key, n) : 0; n -= used; if (used && n <= 0) return `${used} damage to ${isPlayerId(game, t) ? pl(game, t)?.name : game.cardName(objOf(game, t))} is prevented`; }
   if (srcObj?.zone === 'battlefield' && characteristics(game, srcObj).creature) n *= 2 ** staticsOf(game, srcObj.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, srcObj, { controller: srcObj.controller, source: s.source }))).length; // Gratuitous Violence

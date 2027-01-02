@@ -136,6 +136,7 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   let fh = '';
   if (obj.note) fh += `<span class="tb-flag" title="${esc(obj.note)}">${ICON.note}</span>`;
   if (obj.revealedTo?.length && ctx.state.zones?.battlefield?.indexOf(obj.uid) < 0) fh += `<span class="tb-flag" title="Revealed">${ICON.eye}</span>`;
+  if (obj.chosenName) fh += `<span class="tb-flag kw" title="The card name chosen as it entered">${esc(obj.chosenName)}</span>`;
   if (obj.chosenColor) fh += `<span class="tb-flag kw" title="The colour chosen as it entered">${{ W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' }[obj.chosenColor] || ''}</span>`;
   // the Ring-bearer: the Ring's chip on the creature itself, with what the Ring gives it
   const ringOf = ctx.state.players?.find((p) => p.ring?.bearer === obj.uid);

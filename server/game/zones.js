@@ -86,10 +86,12 @@ function insert(list, uid, zone, index) {
 
 // Move a card to another zone. It becomes a new object (new uid) with fresh state, except tokens
 // leaving the battlefield, which cease to exist. Returns { obj (new or null), old }.
-export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null, sacrifice = false } = {}) {
+export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null, sacrifice = false, cast = false } = {}) {
   const from = old.zone;
   // Grafdigger's Cage: it stays where it is
   if (cagedIn(game, old, to)) { game.emit?.('note', { text: `${game.cardName(old)} can't enter the battlefield from a ${from} (Grafdigger's Cage).` }, { by: null, manual: false }); return { obj: old, old }; }
+  // "If a nontoken creature would enter and it wasn't cast, exile it instead." (Containment Priest)
+  if (to === 'battlefield' && from !== 'battlefield' && from !== 'stack' && !cast && !old.token && late.priestStops?.(game, old, faceDown, enter)) { to = 'exile'; faceDown = false; game.emit?.('note', { text: `${game.cardName(old)} is exiled instead of entering (Containment Priest).` }, { by: null, manual: false }); }
   // "play one of them" (Lobelia, Summons of Saruman): playing one ends the others' permission
   const grp = old.playableBy?.group;
   if (grp && (from === 'exile' || from === 'graveyard') && (to === 'stack' || to === 'battlefield')) for (const x of game.objects.values()) if (x !== old && x.playableBy?.group === grp) delete x.playableBy;
@@ -124,6 +126,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (devoured) to = 'exile';
   // "If a card or token would be put into a graveyard from anywhere, exile it instead." (Rest in Peace): { allToExile: true }
   if (to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.allToExile)) to = 'exile';
+  if (to === 'graveyard' && !old.ability && late.yardExile?.(game, old)) to = 'exile'; // Leyline of the Void, Sanctifier en-Vec
   // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
   if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
   // "If a nontoken creature an opponent owns would die or a creature card not on the battlefield would be put into an opponent's
@@ -246,7 +249,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         // Read ahead: the chapter chosen (1 to its last), and the chapters below it never trigger
         if (v === 'chapter') { const last = scriptOf(game, obj)?.saga?.last || 1; obj.readAhead = Math.max(1, Math.min(last, Number(enter?.chapter) || 1)); putCounters(game, obj, kind, obj.readAhead, obj.controller); continue; }
-        const n = v?.ifOppLostLife != null ? (game.players.some((x) => x.id !== obj.controller && !x.lost && x.lostLifeThisTurn) ? v.ifOppLostLife : 0) : v?.ifDied != null ? (game.turn?.creatureDied ? v.ifDied : 0) : v?.ifAttacked != null ? (game.turn?.active === obj.controller && game.turn?.attackedWith ? v.ifAttacked : 0) : v?.ifCast != null ? (from === 'stack' && old.castFrom ? v.ifCast : 0) : v?.ifKicked != null ? (from === 'stack' && old.kicked ? v.ifKicked : 0) : v?.diceX != null ? (from === 'stack' ? rollXDice(game, obj, old.x || 0, v.diceX) : 0) : v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) + (v.plus || 0) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
+        const n = v?.ifOppLostLife != null ? (game.players.some((x) => x.id !== obj.controller && !x.lost && x.lostLifeThisTurn) ? v.ifOppLostLife : 0) : v?.ifDied != null ? (game.turn?.creatureDied ? v.ifDied : 0) : v?.ifAttacked != null ? (game.turn?.active === obj.controller && game.turn?.attackedWith ? v.ifAttacked : 0) : v?.ifCast != null ? (from === 'stack' && old.castFrom ? v.ifCast : 0) : v?.ifKicked != null ? (from === 'stack' && old.kicked ? v.ifKicked : 0) : v?.diceX != null ? (from === 'stack' ? rollXDice(game, obj, old.x || 0, v.diceX) : 0) : v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) + (v.plus || 0) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v === 'delvedSpells' ? (from === 'stack' ? old.delvedSpells || 0 : 0) : v;
         if (n) putCounters(game, obj, kind, n, obj.controller);
       }
       if (from === 'stack' && old.suspendCast) obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), 'haste'])]; // suspend
@@ -538,6 +541,8 @@ export function millCards(game, pid, n) {
 export function drawCards(game, pid, n, { by = pid, quiet = false, source = null } = {}) {
   const lib = zoneList(game, 'library', pid);
   const drawn = [];
+  // "As long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead."
+  if (n > 0 && game.phase === 'playing' && zoneList(game, 'hand', pid).length <= 1) n += allStatics(game).filter((s) => s.drawPlusLowHand && s.controller === pid).length; // Quantum Riddler
   // "Each opponent can't draw more than one card each turn" (Narset, Parter of Veils)
   const cap = allStatics(game).filter((s) => s.opponentsDrawMax != null && s.controller !== pid).reduce((m, s) => Math.min(m, s.opponentsDrawMax), Infinity);
   // "If you would draw a card except the first one you draw in each of your draw steps, draw two cards instead." (Teferi's Ageless Insight)

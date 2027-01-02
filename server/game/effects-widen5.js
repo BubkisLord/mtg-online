@@ -7,6 +7,7 @@ import { staticsOf } from './statics.js';
 import { unpreventable } from './effects-played.js';
 import { staggered } from './effects-widen12.js';
 import { EFFECTS, dealDamage } from './effects.js';
+import { late } from './loaded-rules.js';
 
 const at = (game, u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' ? o : null; };
 const opt = (game, u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card });
@@ -95,6 +96,7 @@ export function hexproofFrom(game, t, src) {
 const byEntering = (t) => t.event?.type === 'move' && t.event.to === 'battlefield' && t.def.on !== 'chapter' && !/^(?:As |Riot\b)/.test(t.def.text || '');
 const permanent = (game, t) => at(game, t.source) || (t.source && t.source === t.event?.newUid ? game.objects.get(t.source) : null);
 export function nornStops(game, t) {
+  if (late.noEntryTriggers?.(game, t) && byEntering(t)) return true; // Torpor Orb, Doorkeeper Thrull
   return byEntering(t) && !!permanent(game, t) && allStatics(game).some((s) => s.entersCauseNothing && s.controller !== t.controller);
 }
 export function nornAgain(game, t) {

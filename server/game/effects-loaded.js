@@ -148,6 +148,7 @@ export function loadedWord(game, q, o, ctx) {
 export function loadedTriggers(game, ev, { each, watchers, add, field: on, triggersOf, out }) {
   const turn = game.turn;
   late.notes(game, ev);
+  late.notesF?.(game, ev); // effects-batch-f.js
   // A trigger on any recorded event: { on: 'ev:lifeLoss', ok: name in OK }
   { const from = out.length, more = new Map();
     each(`ev:${ev.type}`, (x, t) => { const r = !t.ok || OK[t.ok](game, x, ev, t); if (r && typeof r === 'object') more.set(`${x.uid}|${t.text}`, r); return !!r; });

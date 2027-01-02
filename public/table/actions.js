@@ -178,12 +178,12 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
       action.x = clamp(Math.floor(Number(r.x) || 0), 0, mostX);
     }
     // Convoke / delve: which creatures to tap and which graveyard cards to exile to help pay.
-    if (f.help?.creatures?.length && !alt) {
+    if (f.help?.creatures?.length && (!alt || alt === f.help.alt)) {
       const c = await ui.pickOnTable(f.help.waterbend ? `Waterbend for ${f.name}: click artifacts and creatures to tap to help pay (each pays {1}; none: as few as it takes)` : f.help.improvise && !f.help.convoke ? `Improvise ${f.name}: click the artifacts to tap to help pay (each pays {1})` : `Convoke ${f.name}: click the creatures to tap to help pay (each pays {1} or one of its colour)`, f.help.creatures.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.creatures.length, okLabel: 'Continue' });
       if (!c) return;
       if (c.length) action.convoke = c;
     }
-    if (f.help?.graveyard?.length && !alt) {
+    if (f.help?.graveyard?.length && (!alt || alt === f.help.alt)) {
       const d = await ui.pickOnTable(f.help.handHelp ? `${f.name}: exile which ${f.help.handHelp.label} from your hand? (each pays {${f.help.handHelp.each}})` : `Delve ${f.name}: exile which cards from your graveyard to help pay? (each pays {1})`, f.help.graveyard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.graveyard.length, okLabel: 'Continue' });
       if (!d) return;
       if (d.length) action.delve = d;
@@ -196,9 +196,14 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
         const n = clamp(Math.floor(Number(r.n) || 0), 0, f.kicker.max);
         if (n) action.kicked = n;
       } else {
-        const k = f.kicker.buyback ? await ui.choose(`Pay buyback for ${f.name}?`, [{ label: `Buyback (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'No buyback', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : f.kicker.word === 'Gift' ? await ui.choose(`Promise an opponent a gift for ${f.name}?`, [{ label: 'Promise the gift', value: 'yes', primary: true }, { label: 'No gift', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : await ui.choose(`Kick ${f.name}?`, [{ label: `Kicked (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'Not kicked', value: 'no' }, { label: 'Cancel', value: null }], { card: uid });
+        const k = f.kicker.buyback ? await ui.choose(`Pay buyback for ${f.name}?`, [{ label: `Buyback (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'No buyback', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : f.kicker.evidence ? await ui.choose(`Collect evidence ${f.kicker.evidence} for ${f.name}?`, [{ label: `Exile cards with total mana value ${f.kicker.evidence}`, value: 'yes', primary: true }, { label: 'No evidence', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : f.kicker.blight ? await ui.choose(`Blight ${f.kicker.blight} for ${f.name}?`, [{ label: `Put ${f.kicker.blight} -1/-1 counters on a creature`, value: 'yes', primary: true }, { label: 'No', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : f.kicker.word === 'Gift' ? await ui.choose(`Promise an opponent a gift for ${f.name}?`, [{ label: 'Promise the gift', value: 'yes', primary: true }, { label: 'No gift', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : await ui.choose(`Kick ${f.name}?`, [{ label: `Kicked (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'Not kicked', value: 'no' }, { label: 'Cancel', value: null }], { card: uid });
         if (!k) return;
         if (k === 'yes') action.kicked = true;
+        if (k === 'yes' && f.kicker.with?.length > 1) { // what evidence or blight takes
+          const n = f.kicker.evidence, c = await ui.pickOnTable(n ? `Collect evidence ${n}: exile cards with total mana value ${n} or more from your graveyard (none: as few as it takes)` : `Blight ${f.kicker.blight}: which creature gets the -1/-1 counters?`, f.kicker.with.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: n ? 0 : 1, max: n ? f.kicker.with.length : 1, okLabel: 'Continue' });
+          if (!c) return;
+          if (c.length) action.optional = c;
+        }
         if (k === 'yes' && f.kicker.help?.length) { // "you may waterbend {6}"
           const c = await ui.pickOnTable(`Waterbend ${f.kicker.cost}: click artifacts and creatures to tap to help pay (each pays {1}; none: as few as it takes)`, f.kicker.help.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.kicker.help.length });
           if (!c) return;
@@ -216,7 +221,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   // A modal spell: choose its mode(s) first; the targets are then the chosen mode's.
   if (chosen?.modes && action.to === 'stack') {
     let n = chosen.choose || 1, least = chosen.chooseMin ?? n;
-    if (chosen.kickedChooseAny && action.kicked) { n = chosen.kickedChooseAny; least = 1; } // kicked: any number
+    if (chosen.kickedChooseAny && action.kicked) { n = chosen.kickedChooseAny; least = chosen.kickedChooseAll ? n : 1; } // kicked: any number
     const opts = chosen.modes.map((m) => ({ value: m.index, label: `${m.cost ? `+${m.cost}: ` : ''}${m.text || `Mode ${m.index + 1}`}`, disabled: !m.ok, sub: m.ok ? null : m.why || 'no legal target' }));
     const repeat = async () => { // "Choose three. You may choose the same mode more than once."
       const out = [];

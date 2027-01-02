@@ -10,6 +10,7 @@ import { sacOk } from './effects-widen6.js';
 import { phaseOut } from './phasing.js';
 import { auraHome } from './effects-precon.js';
 import { EFFECTS, dealDamage } from './effects.js';
+import { late } from './loaded-rules.js';
 
 const at = (game, u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' ? o : null; };
 const opt = (game, u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card });
@@ -61,6 +62,7 @@ export const weldOk = (game, a, c) => { const x = game.objects.get(a), y = game.
 // "Your opponents can't cast spells with even mana values. (Zero is even.)" (Void Winnower). `x`: what X is, or null while it isn't chosen
 // yet (then only a spell no X makes odd is stopped). -> why not, or null
 export function evenBarred(game, pid, face, x = null) {
+  { const no = late.tooDear?.(game, pid, face, x); if (no) return no; } // Lavinia, Azorius Renegade
   const low = Math.max(-1, ...allStatics(game).filter((s) => s.noLowSpells != null && s.controller !== pid).map((s) => s.noLowSpells)), even = allStatics(game).some((s) => s.noEvenSpells && s.controller !== pid);
   if (!even && low < 0) return null;
   let n = 0, xs = 0;

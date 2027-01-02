@@ -55,8 +55,12 @@ export function parseCost(str) {
   return out;
 }
 
+// "each spell that would cost less than three mana to cast costs three mana to cast" (Trinisphere: cost.atLeast): the generic mana added. What
+// convoke and delve pay (helped) isn't a lower cost, so it's told from the cost before them (cost.full).
+const toLeast = (cost, x = 0, extraGeneric = 0) => { if (!cost.atLeast) return 0; const b = cost.full || cost; return Math.max(0, cost.atLeast - Math.max(0, b.generic + extraGeneric + b.x * x - (b.less || 0)) - b.pips.length); };
+export const genericOf = (cost, x = 0, extraGeneric = 0) => { const add = toLeast(cost, x, extraGeneric), b = cost.full || cost; return add ? Math.max(0, Math.max(0, cost.generic + extraGeneric + cost.x * x - (b.less || 0)) + add - ((cost.less || 0) - (b.less || 0))) : Math.max(0, cost.generic + extraGeneric + cost.x * x - (cost.less || 0)); };
 export const costText = (cost, x = 0, extraGeneric = 0) => {
-  const n = Math.max(0, cost.generic + extraGeneric + cost.x * x - (cost.less || 0));
+  const n = genericOf(cost, x, extraGeneric);
   const pip = (p) => `{${p.kind === 'snow' ? 'S' : p.kind === 'twobrid' ? `2/${p.colors[0]}` : p.kind === 'phyrexian' ? `${p.colors.join('/')}/P` : (p.shown || p.colors).join('/')}}`;
   const s = (n ? `{${n}}` : '') + cost.pips.map(pip).join('');
   return s || '{0}';
@@ -557,6 +561,10 @@ function readManaSources(game, pid) {
     const units = big ? big.choices[0].map((c) => [c]) : singles.length
       ? [[...new Set(singles.flatMap((a) => a.choices.map((c) => c[0])))]]
       : abilities[0].choices[0].map((_, i) => [...new Set(abilities[0].choices.map((c) => c[i]).filter(Boolean))]);
+    // "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount." (Damping Sphere)
+    const plain = /\bLand\b/.test(type) && allStatics(game).some((s) => s.landsMakeOne);
+    if (plain && units.length > 1) units.splice(0, units.length, ['C']);
+    if (plain && filter?.units?.length > 1) filter.units.splice(0, filter.units.length, ['C']);
     // Pain: "This land deals 1 damage to you." for the colours of that ability (Battlefield Forge, talismans).
     // Colours only a restricted ability makes ("Spend this mana only to cast a creature spell"):
     // sourcesFor drops them where the restriction doesn't allow them.
@@ -565,7 +573,7 @@ function readManaSources(game, pid) {
     const only = restricted.length ? { ...restricted[0].only, colors: [...new Set(restricted.flatMap((a) => a.choices.map((c) => c[0])))].filter((c) => !open.has(c)) } : (!singles.length && abilities[0].only ? { ...abilities[0].only, colors: COLORS } : null);
     // "{T}: Add {C}. {T}: Add {C}{C}. Spend this mana only …" (Eldrazi Temple, Shrine of the Forsaken Gods): more of it, where that's allowed
     const more = singles.length ? abilities.find((a) => a.only && Array.isArray(a.choices) && a.choices[0]?.length > units.length) : null;
-    const rich = more && { only: more.only, units: more.choices[0].map((_, i) => [...new Set(more.choices.map((c) => c[i]))]) };
+    const rich = more && !(/\bLand\b/.test(type) && allStatics(game).some((s) => s.landsMakeOne)) && { only: more.only, units: more.choices[0].map((_, i) => [...new Set(more.choices.map((c) => c[i]))]) };
     // "If you tap a permanent for mana, it produces three times as much of that mana instead." (Nyxbloom Ancient)
     if (abilities[0].tap !== false) for (const list of [units, rich?.units]) if (list) { const was = [...list]; for (let k = manaTimes(game, pid) * manaTwice(game, pid); k > 1; k--) list.push(...was.map((u) => [...u])); }
     const pain = {};
@@ -655,7 +663,7 @@ export function solve(cost, { pool, sources, life = 0, x = 0, extraGeneric = 0, 
   const combos = 1 << Math.min(twobrids.length, 6);
   for (let mask = 0; mask < combos; mask++) {
     const slots = []; // { colors: [...] | null (any), snow, phyrexian }
-    let generic = Math.max(0, cost.generic + extraGeneric + cost.x * x - (cost.less || 0));
+    let generic = genericOf(cost, x, extraGeneric);
     if (cost.leastTotal) generic = Math.max(generic, Math.min(cost.generic + cost.x * x, cost.leastTotal - cost.pips.length)); // Training Grounds: never less than one mana
     cost.pips.forEach((p, i) => {
       const t = twobrids.indexOf(i);
@@ -807,6 +815,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
     if (st.elsewhere && o.zone !== 'graveyard' && o.zone !== 'exile') continue; // "Spells you cast from your graveyard or from exile" (Doc Aurlock)
     if (st.firstX && (!/\{X\}/.test(castFaces(game.card(o.card))[face]?.cost || '') || (game.turn?.castLog?.[me] || []).some((x) => x.hasX))) continue; // "The first spell you cast with {X} in its mana cost each turn" (Zimone, Infinite Analyst)
     if (st.spellMvGe && manaValueOf(game, { ...o, face }) < st.spellMvGe) continue; // "Colorless spells you cast with mana value 7 or greater" (It That Heralds the End)
+    if (st.onlyFx && !late[st.onlyFx]?.(game, me, o, face)) continue; // a one-off condition by name (Momo, Friendly Flier)
     if (st.firstCreature && game.turn?.creatureCast?.[me]) continue; // "The first creature spell you cast each turn" (Conduit of Ruin)
     if (st.fromYard && o.zone !== 'graveyard') continue; // "Spells you cast from your graveyard cost {2} less to cast." (Green Goblin) // anySpell: "The next spell you cast" (Saheeli, the Gifted)
     if (st.if && !checkIf(game, st.if, { controller: st.controller ?? me, source: st.source })) continue;
@@ -863,6 +872,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   for (const st of allStatics(game)) if (st.taxAllSpells && taxed(st.taxAllSpells.spells) && !(st.taxAllSpells.notOwnTurn && game.turn?.active === me)) more += st.taxAllSpells.n; // notOwnTurn: Defense Grid
   more += moreElsewhere(game, me, o); // Aven Interrupter
   n += lessForAll(game); // Helm of Awakening
+  more += late.costMore?.(game, me, o, face) || 0; // Disruptor Flute, Damping Sphere
   // "Spells your opponents cast that target this creature cost {2} more to cast." (Icefall Regent)
   for (const st of allStatics(game)) if (st.taxTargetingSelf && st.controller !== me && targets?.includes(st.source)) more += st.taxTargetingSelf;
   // Monastery Siege: "Spells your opponents cast that target you or a permanent you control cost {2} more to cast."
@@ -874,6 +884,9 @@ function reduced(game, o, cost, face = 0, targets = null) {
   if (lp) { let k = countOf(game, lp.forEach, { controller: me, source: o.uid }); cost = { ...cost, pips: cost.pips.filter((p) => !(k > 0 && p.kind === 'mana' && p.colors.length === 1 && p.colors[0] === lp.color && k-- > 0)) }; }
   cost = greenByLife(game, me, o, face, wubrgLess(game, me, o, face, cost)); // Morophon, Defiler of Vigor
   cost = anyColorPips(game, me, blackByLife(game, me, cost)); // K'rrik, Chromatic Orrery
+  const atLeast = late.atLeast?.(game); // Trinisphere
+  if (atLeast) cost = { ...cost, atLeast };
+  if (scriptOf(game, o)?.noManaSpent) cost = { ...cost, noMana: true }; // "You can't spend mana to cast this spell." (Hogaak)
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
 
@@ -882,7 +895,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
 // one of its colours if there is one left, else {1}; each delved card pays {1}.
 export function helped(cost, help) {
   if (!help) return cost;
-  const out = { ...cost, pips: [...cost.pips] };
+  const out = { ...cost, pips: [...cost.pips], ...(cost.atLeast && { full: cost }) };
   let less = help.delve || 0;
   for (const cs of help.colors || []) {
     const i = out.pips.findIndex((pp) => pp.kind === 'mana' && pp.colors.some((c) => cs.includes(c)));
@@ -964,7 +977,7 @@ export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: cost
   const sources = sourcesFor(game, pickSources(game, p.id, pay), spellOf(game, o, face)).filter((s) => !busy.has(s.uid));
   return {
     cost, face: f, tax: taxFor(game, o),
-    payment: solve(cost, { pool: poolFor(game, p, o, face), sources, life: p.life, x, extraGeneric: taxFor(game, o), demand: demandFor(game, p.id, o.uid) }),
+    payment: solve(cost, { pool: cost.noMana ? {} : poolFor(game, p, o, face), sources: cost.noMana ? [] : sources, life: p.life, x, extraGeneric: taxFor(game, o), demand: demandFor(game, p.id, o.uid) }),
   };
 }
 
@@ -974,7 +987,7 @@ export function maxX(game, p, o, face = 0, costStr = null, help = null) {
   const cost = helped(reduced(game, o, parseCost(withWater(game, o, costStr ?? f?.cost)), face), help);
   // convoke creatures also tap for mana: leave out the ones that help
   const busy = new Set(help?.tapped || []);
-  const args = { pool: poolFor(game, p, o, face), sources: sourcesFor(game, manaSources(game, p.id), spellOf(game, o, face)).filter((s) => !busy.has(s.uid)), life: p.life, extraGeneric: taxFor(game, o) };
+  const args = { pool: cost.noMana ? {} : poolFor(game, p, o, face), sources: cost.noMana ? [] : sourcesFor(game, manaSources(game, p.id), spellOf(game, o, face)).filter((s) => !busy.has(s.uid)), life: p.life, extraGeneric: taxFor(game, o) };
   if (!solve(cost, { ...args, x: 0 })) return -1;
   if (!cost.x) return 0;
   let x = 0;
@@ -999,9 +1012,11 @@ export function spliceCards(game, pid, o, face = 0) {
 // Kicker: an optional additional cost ("Kicker {4}", "Multikicker {2}": any number of times) -> { cost, multi } | null.
 // "Each Sliver spell you cast has replicate. The replicate cost is equal to its mana cost." (Hatchery Sliver): a static's grantReplicate,
 // for a spell with no kicker of its own
+const payableWith = (...a) => late.optionalWith(...a); // (castableFor has a `late` of its own)
 export function kickerFor(game, pid, card, face = 0) {
   const own = kickerOf(card, face);
   if (own || !card) return own;
+  { const opt = scriptByName(castFaces(card)[face]?.name || card.name, card)?.optional; if (opt) return { cost: '{0}', multi: false, ...opt }; } // "you may collect evidence 6", "you may blight 2": { optional: { word, evidence | blight } }
   if (scriptByName(castFaces(card)[face]?.name || card.name, card)?.gift) return { cost: '{0}', multi: false, word: 'Gift' }; // "You may promise an opponent a gift as you cast this spell."
   const type = castFaces(card)[face]?.type || card.type || '';
   const g = staticsOf(game, pid).find((s) => s.grantReplicate && new RegExp(`\\b${s.grantReplicate}\\b`).test(type));
@@ -1052,8 +1067,10 @@ export function altCostsFor(game, pid, card, o = null) {
   // Evoke with an exiled card for its cost (Endurance), for a script that sacrifices it when evoked
   const ev = o?.zone === 'hand' && /^Evoke—Exile an? (white|blue|black|red|green) card from your hand/m.exec(text);
   if (ev && scriptByName(card.name, card)?.triggers?.some((t) => t.if === 'evoked')) { const pitch = { n: 1, color: { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[ev[1]] }; out.push({ alt: 'evoke', cost: '{0}', from: 'hand', ok: pitchCards(game, pid, pitch, o.uid).length > 0, why: `you have another ${ev[1]} card to exile`, exileFromHand: pitch }); }
+  // "If this spell is the first spell you've cast this game, you may cast it without paying its mana cost." (Once Upon a Time)
+  if (o?.zone === 'hand' && !out.some((x) => x.alt === 'free') && !game.playerById(pid)?.castEver && scriptByName(card.name, card)?.freeFirstSpell) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
   // "You may pay {W} and tap four untapped creatures you control with flying rather than pay …" (Sephara): { tapAlt }
-  const ta = o && ['hand', 'command'].includes(o.zone) && tapAlt(game, pid, scriptByName(card.name, card)?.tapAlt, o);
+  const ta = o && (['hand', 'command'].includes(o.zone) || (o.zone === 'graveyard' && scriptByName(card.name, card)?.tapAlt?.alt === 'flashback')) && tapAlt(game, pid, scriptByName(card.name, card)?.tapAlt, o);
   if (ta) out.push(ta);
   // "Flashback—Sacrifice three creatures." (Dread Return), "You may sacrifice a nontoken white creature rather than pay …" (Flare of Fortitude)
   const sa = o && scriptByName(card.name, card)?.sacrificeAlt;
@@ -1192,7 +1209,8 @@ export function castableFor(game, pid) {
       let kick = null;
       const kHelp = av.waterbend?.may ? waterbenders(game, pid) : null; // "you may waterbend {6}": what could help pay it
       if (k?.tapType && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && !x.tapped && new RegExp(`\\b${k.tapType}\\b`).test(characteristics(game, x).type); })) { /* no untapped Vampire to tap: no kicker */ } else
-      if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1), kHelp && { ...helpFrom(game, kHelp, [], game.card(o.card)), tapped: kHelp }) >= 0) n++; kick = { ...(kHelp?.length && { help: kHelp }), cost: k.cost, multi: k.multi, max: n, ...(k.word && { word: k.word }), ...(k.buyback && { buyback: true }) }; }
+      if ((k?.evidence || k?.blight) && !payableWith(game, pid, k, uid)) { /* too little evidence in the graveyard, or no creature to blight */ } else
+      if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1), kHelp && { ...helpFrom(game, kHelp, [], game.card(o.card)), tapped: kHelp }) >= 0) n++; kick = { ...(kHelp?.length && { help: kHelp }), cost: k.cost, multi: k.multi, max: n, ...(k.word && { word: k.word }), ...(k.buyback && { buyback: true }), ...((k.evidence || k.blight) && { evidence: k.evidence, blight: k.blight, with: payableWith(game, pid, k, uid) }) }; }
       const splice = mx >= 0 ? spliceCards(game, pid, o, f.face).filter((x) => maxX(game, p, o, f.face, `${f.cost || ''}${x.cost}`) >= 0) : [];
       return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(withWater(game, o, f.cost)), f.face), 0, taxFor(game, o)), ...(splice.length && { splice }), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, ...(scriptOf(game, o)?.additional?.xLife && mx >= 0 ? { maxX: Math.max(0, p.life), hasX: true, xLife: true } : { maxX: Math.max(0, scriptOf(game, o)?.additional?.xYard ? Math.min(mx, zoneList(game, 'graveyard', p.id).length) : scriptOf(game, o)?.xPlayers ? Math.min(mx, game.players.filter((q) => !q.lost).length) : mx), hasX: parseCost(withWater(game, o, f.cost)).x > 0 }), permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 && !(sneak && slow) }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
     });
@@ -1300,7 +1318,7 @@ export function castableFor(game, pid) {
     if ((yardCastNow(game, o, pid) && o.playableBy.paid) || yardOpen(game, o, pid)) { // "you may cast that card" (Conduit of Worlds; Jace, Telepath Unbound)
       const list = castFaces(card).filter((f) => !isLandType(f.type) && (o.playableBy?.face == null || o.playableBy.face === f.face)).map((f) => {
         const mx = maxX(game, p, o, f.face), late = o.playableBy?.flash && yardCastNow(game, o, pid) ? null : timingProblem(game, pid, card, f); // flash: "you may cast target …" as an ability resolves (Tinybones, the Pickpocket)
-        return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'graveyard', via: 'permission' };
+        return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'graveyard', via: 'permission', ...exileHelp(game, p, o, f.face, mx) };
       });
       if (list.length) { out[uid] = list; continue; }
     }
@@ -1310,7 +1328,10 @@ export function castableFor(game, pid) {
     const f = castFace(card, fi);
     const late = timingProblem(game, pid, card, f);
     const alts = fb.map((a) => ({ ...a, met: a.ok !== false, ok: a.ok !== false && maxX(game, p, o, fi, a.cost) >= 0 }));
-    out[uid] = [{ face: fi, name: f.name, cost: alts[0].cost, ok: alts.some((a) => a.ok), now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), alts, normal: false, from: 'graveyard' }];
+    // convoke and delve help pay its own cost from there too (Hogaak, Arisen Necropolis)
+    const own = alts.find((a) => a.alt === 'graveyard'), eh = own?.met && exileHelp(game, p, o, fi, own.ok ? 0 : -1, own.cost);
+    if (eh?.help) { eh.help.alt = 'graveyard'; own.ok ||= eh.help.ok; }
+    out[uid] = [{ face: fi, name: f.name, cost: alts[0].cost, ok: alts.some((a) => a.ok), now: !late, ...(eh?.help && { help: eh.help, ...(eh.needsHelp && { needsHelp: true }) }), late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), alts, normal: false, from: 'graveyard' }];
   }
   // "Your opponents can't cast spells from anywhere other than their hands." (Drannith Magistrate)
   for (const [uid, faces] of Object.entries(out)) { const no = handOnly(game, pid, game.objects.get(uid)?.zone); if (no) for (const f of faces) if (!f.land) { f.now = false; f.late = no; } }

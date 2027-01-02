@@ -95,6 +95,7 @@ export function cantAttack(game, o, defender) {
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'defender') && !hasKeyword(game, o, 'ignoredefender') && !defenderMayAttack(game, o, defender)) return 'it has defender'; // "as though it didn't have defender" (drafter-triggers.js)
   if (hasKeyword(game, o, 'cantAttack')) return "it can't attack";
+  if (late.bridged?.(game, o)) return 'its power is greater than a hand that holds it back (Ensnaring Bridge)';
   if (lockHolds(game, o)) return "it can't attack or block"; // Opportunistic Dragon
   // "Gadrak can't attack unless you control four or more artifacts": { cantAttackUnless: { filter, n } }
   const cu = scriptOf(game, o)?.cantAttackUnless;
@@ -387,7 +388,7 @@ export function autoDamage(game) {
   const touched = new Set();
   // "Prevent all combat damage that would be dealt this turn by non-Elf creatures" (Galadhrim Ambush)
   const only = game.turn?.preventCombatExcept;
-  const muted = (src) => !free && (pacified(game, src) || hazed(game, src) || !!src.temp?.noCombatDamage || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type)));
+  const muted = (src) => !free && (late.colorMuted?.(game, src) || pacified(game, src) || hazed(game, src) || !!src.temp?.noCombatDamage || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type)));
   const dealt = (src, n) => {
     if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n;
     if (n > 0) { const d = (out.dealers ||= []).find((x) => x.uid === src.uid); if (d) d.n += n; else out.dealers.push({ uid: src.uid, controller: src.controller, n }); } // "whenever it deals combat damage" (Tamiyo, Field Researcher)

@@ -210,8 +210,10 @@ export const landLineAs = (line, t) => { const [front, back = ''] = String(line)
 // o.lockTapped: only while the source stays tapped (Immovable Rod: "For as long as this artifact remains tapped")
 export const lockHolds = (game, o) => { const s = o?.lockedBy && game.objects.get(o.lockedBy); return !!s && s.zone === 'battlefield' && (!o.lockTapped || !!s.tapped); };
 const locked = lockHolds;
+// "It loses all abilities for as long as The Wondrous Wasp remains on the battlefield": o.mutedBy
+const muted = (game, o) => !!o?.mutedBy && o.zone === 'battlefield' && game.objects.get(o.mutedBy)?.zone === 'battlefield';
 function abilitiesLost(game, o) {
-  if (locked(game, o) || o.loseAll || (o.zone === 'battlefield' && (o.temp?.loseAll || o.untilTurn?.some((e) => e.loseAll)))) return true; // o.loseAll: "loses all abilities" for good (Oko, Thief of Crowns); untilTurn loseAll: until your next turn (Will Kenrith)
+  if (locked(game, o) || muted(game, o) || o.loseAll || (o.zone === 'battlefield' && (o.temp?.loseAll || o.untilTurn?.some((e) => e.loseAll)))) return true; // o.loseAll: "loses all abilities" for good (Oko, Thief of Crowns); untilTurn loseAll: until your next turn (Will Kenrith)
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x?.attachedTo === o.uid && losesAbilities(game, x)) return true;
@@ -226,7 +228,7 @@ export function lostAbilities(game) {
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x?.attachedTo && losesAbilities(game, x)) out.add(x.attachedTo);
-    if (locked(game, x) || x?.loseAll || x?.temp?.loseAll || x?.untilTurn?.some((e) => e.loseAll)) out.add(u); // temp: until end of turn (Polymorphist's Jest)
+    if (locked(game, x) || muted(game, x) || x?.loseAll || x?.temp?.loseAll || x?.untilTurn?.some((e) => e.loseAll)) out.add(u); // temp: until end of turn (Polymorphist's Jest)
   }
   const set = landSetters(game);
   if (set.length) for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (/\bLand\b/.test(typeLineOf(game, x)) && set.some((s) => matches(game, s.filter, x, s))) out.add(u); }
@@ -482,7 +484,7 @@ function yourTurnAnimate(game, o) {
   const cw = (scriptOf(game, o)?.static || []).find((s) => s.creatureWhile);
   if (cw && checkIf(game, cw.creatureWhile, { controller: o.controller, source: o.uid })) return { artifact: true };
   if (game.turn?.active !== o.controller) return null;
-  const own = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when === 'yourTurn')?.animateSelf;
+  const own = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when === 'yourTurn' && !(s.withLoyalty && !(o.counters?.loyalty > 0)))?.animateSelf; // withLoyalty: "as long as Kaito has one or more loyalty counters on him"
   if (own) return own;
   // "During your turn, each non-Equipment artifact … you control with mana value 4 or greater is a 4/4 Elemental creature" (Bello)
   // (asked of every permanent, very often: only when some card in play says so)

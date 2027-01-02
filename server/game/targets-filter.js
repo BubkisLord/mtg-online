@@ -89,7 +89,7 @@ function live(game, o) {
 }
 // Changeling counts as every creature type, not as a card type or supertype
 const isSubtype = (w) => !/^(Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Token|Equipment|Aura|Vehicle)$/.test(w);
-const isChangeling = (game, o, line) => !o.temp?.noTypes && hasType(line, 'Creature') && ((faceOf(game, o).keywords || []).some((k) => /^changeling$/i.test(k)) || !!o.temp?.everyType || everyTypeFor(game, o)); // temp.everyType: Mirror Entity
+const isChangeling = (game, o, line) => !o.temp?.noTypes && hasType(line, 'Creature') && ((faceOf(game, o).keywords || []).some((k) => /^changeling$/i.test(k)) || !!o.temp?.everyType || !!o.everyTypeKept || everyTypeFor(game, o)); // temp.everyType: Mirror Entity
 // Do two objects share a creature type? (a changeling, or a creature under Maskwood Nexus, shares every one)
 export function sharesCreatureType(game, a, b) {
   if (!a || !b) return false;

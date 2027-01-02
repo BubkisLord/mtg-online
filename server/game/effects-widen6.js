@@ -49,10 +49,11 @@ export function anyColorPips(game, pid, cost, also = false) {
 // "You may pay {W} and tap four untapped creatures you control with flying rather than pay this spell's mana cost." (Sephara)
 // { tapAlt: { cost, filter, n, label } }: the weakest ones first, those that can't attack anyway before them
 export function tapAlt(game, pid, spec, o) {
-  if (!spec) return null;
+  if (!spec || (spec.alt === 'flashback') !== (o.zone === 'graveyard')) return null;
   const worth = (x) => (x.summoningSick ? 0 : 100) + (characteristics(game, x).power || 0);
   const can = field(game).filter((x) => !x.tapped && matches(game, spec.filter, x, { controller: pid, source: o.uid })).sort((a, b) => worth(a) - worth(b)).map((x) => x.uid);
-  return { alt: `tapping ${spec.label}`, cost: spec.cost, from: 'hand', ok: can.length >= spec.n, why: `you have ${spec.label} to tap`, tapAlt: { n: spec.n, label: spec.label, can } };
+  return { alt: spec.alt || `tapping ${spec.label}`, cost: spec.cost, from: spec.alt === 'flashback' ? 'graveyard' : 'hand', // "Flashback—Tap an untapped white creature you control." (Prismatic Strands)
+     ok: can.length >= spec.n, why: `you have ${spec.label} to tap`, tapAlt: { n: spec.n, label: spec.label, can } };
 }
 export const equipAnyTime = (game, pid) => staticsOf(game, pid).some((s) => s.equipAnyTime); // Forge Anew
 // Vigor: damage to its controller's other creatures becomes +1/+1 counters

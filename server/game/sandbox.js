@@ -12,7 +12,7 @@ import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPer
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
 import { late as loaded } from './loaded-rules.js';
-import { yardCastNow, spliceCards, payLife, kickerFor, playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards, manaAbilitiesOf, spendOk, spellOf } from './mana.js';
+import { genericOf, yardCastNow, spliceCards, payLife, kickerFor, playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards, manaAbilitiesOf, spendOk, spellOf } from './mana.js';
 import { record, ask, noteCrime, checkIf } from './triggers.js';
 import { noteBend } from './effects-bend.js';
 import { revealable } from './effects-precon.js';
@@ -123,6 +123,7 @@ export function modeCount(game, script, pid, kicked = false) {
   let most = script.choose || 1;
   // "Choose one. If this spell was kicked, choose any number instead." (Inscription of Abundance)
   if (script.kickedChooseAny && kicked) return [1, script.modes.length];
+  if (script.kickedChooseAll && kicked) return [script.modes.length, script.modes.length]; // "If this spell's additional cost was paid, choose both instead." (Pyrrhic Strike)
   if (script.commanderBoth && game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.isCommander && x.controller === pid; })) most = 2;
   if (script.moreModes && checkIf(game, script.moreModes.if, { controller: pid })) most = script.moreModes.choose; // "If you control a Wizard as you cast this spell, you may choose two instead." (Flame of Anor)
   return [script.chooseMin ?? (script.commanderBoth ? 1 : most), most];
@@ -427,6 +428,7 @@ export const SANDBOX = {
     const kicked = !kicker || !a.kicked ? 0 : a.kicked === true ? 1 : int(a.kicked, 'kicked', 0, kicker.multi ? 20 : 1);
     // "Kicker—Tap an untapped Vampire you control" (Blood Tribute): the one named (a.kickTap), else the first
     const kickTapped = kicked && kicker?.tapType ? (() => { const ok = (x) => x && x.zone === 'battlefield' && x.controller === p.id && !x.tapped && new RegExp(`\\b${kicker.tapType}\\b`).test(characteristics(game, x).type); const named = a.kickTap != null ? game.objects.get(a.kickTap) : null; const t = named ? (ok(named) ? named : null) : game.zones.battlefield.map((u) => game.objects.get(u)).find(ok); if (!t) throw new GameError(`${name}: tap an untapped ${kicker.tapType} you control to kick it`); return t; })() : null;
+    const optionalPaid = kicked && (kicker.evidence || kicker.blight) ? loaded.optionalPick(game, p, kicker, a, o.uid, name) : null; // evidence to exile, a creature to blight
     // Splice onto Arcane: other cards revealed from hand as it's cast, each for its splice cost; their effects are added (effects.js)
     const spliceable = Array.isArray(a.splice) && a.splice.length && to === 'stack' ? spliceCards(game, p.id, o, face) : [];
     const spliced = [...new Set(Array.isArray(a.splice) ? a.splice : [])].map((u) => { const s = spliceable.find((x) => x.uid === u); if (!s) throw new GameError(`That can't be spliced onto ${name}`); return { ...s, card: game.objects.get(u).card }; });
@@ -479,7 +481,7 @@ export const SANDBOX = {
     const notSorceryTime = to === 'stack' && !!script?.flashThenSacrifice && !!sorceryProblem(game, p.id);
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, artifactMana = 0, creatureMana = 0, attendantSpent = 0, phyLife = 0;
+    let delvedSpells = 0, snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, artifactMana = 0, creatureMana = 0, attendantSpent = 0, phyLife = 0;
     let reminders = [];
     if (card) {
       // "If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost." (Bolas's Citadel)
@@ -548,6 +550,8 @@ export const SANDBOX = {
       if (alt?.tapAlt) for (const u of tapped) game.objects.get(u).tapped = true;
       if (av.waterbend && (!av.waterbend.may || kicked)) noteBend(game, p.id, 'water');
       if (harmonizer) harmonizer.tapped = true;
+      if (script?.entersWith && Object.values(script.entersWith).includes('delvedSpells')) delvedSpells = delve.filter((u) => /\b(Instant|Sorcery)\b/.test(game.card(game.objects.get(u)?.card)?.type || '')).length; // Murktide Regent
+      if (optionalPaid) loaded.optionalPay(game, p, kicker, optionalPaid, name);
       for (const u of delve) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       for (const u of gorexCards) { const { obj: ex } = moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true }); if (ex) gorexExiled.push(ex); }
       spentFrom = payment.tap.map((t) => t.uid);
@@ -566,7 +570,7 @@ export const SANDBOX = {
       artifactMana = payment.tap.filter((t) => t.sacrifice || /\bArtifact\b/.test(characteristics(game, game.objects.get(t.uid) || {}).type || '')).reduce((n, t) => n + (t.made?.length || 1), 0); // Coin of Mastery
       creatureMana = payment.tap.filter((t) => characteristics(game, game.objects.get(t.uid) || {}).creature).reduce((n, t) => n + (t.made?.length || 1), 0) + creaturePool(game, p, payment.fromPool); // "if three or more mana from creatures was spent" (Inga and Esika)
       treasureCount = payment.tap.filter((t) => t.sacrifice).reduce((n, t) => n + (t.made?.length || 1), 0) || (treasureSpent ? 1 : 0); // how much (Kalain, Reclusive Painter)
-      manaSpent = Math.max(0, Math.max(0, (cost.generic || 0) + (tax || 0) + (cost.x || 0) * x - (cost.less || 0)) + (cost.pips?.length || 0) - Math.round((payment.life || 0) / 2)); // less: what cost reductions took off
+      manaSpent = Math.max(0, genericOf(cost, x, tax || 0) + (cost.pips?.length || 0) - Math.round((payment.life || 0) / 2)); // less: what cost reductions took off
       if (Object.keys(payment.fromPool).length) {
         const stamp = `${game.turn?.number}:${game.turn?.step}`;
         for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (x.controller === p.id && x.madeMana?.at === stamp && x.madeMana.colors.some((c) => payment.fromPool[c])) spentFrom.push(u); }
@@ -630,7 +634,7 @@ export const SANDBOX = {
       obj = newObject(game, { card: o.card, owner: p.id, controller: p.id, zone: 'stack', token: { spellCopy: true, name, text: card?.faces?.[face]?.text || '' } });
       game.zones.stack.push(obj.uid);
       if (exileCopies) { if (!--copyOf.playableBy.copies) delete copyOf.playableBy; } else copyOf.prepared = false;
-    } else ({ obj } = moveObject(game, o, to, { by: p.id, controller: p.id, enter: to === 'battlefield' ? enter : null, faceDown: faceDownCast }));
+    } else ({ obj } = moveObject(game, o, to, { by: p.id, controller: p.id, cast: true, enter: to === 'battlefield' ? enter : null, faceDown: faceDownCast }));
     for (const ex of gorexExiled) if (obj) ex.exiledWith = obj.uid;
     if (obj && plumbSac.length) for (let i = 0; i < plumbSac.length; i++) { const cp = copyFor(game, obj, p, name); if (cp) retarget(game, cp, name); } // Plumb the Forbidden // "a card exiled with Gorex": tied to the spell, then the permanent (zones.js)
     if (obj && enter && to === 'stack') obj.enter = enter;
@@ -647,6 +651,7 @@ export const SANDBOX = {
     if (obj && notSorceryTime) obj.sacAtCleanup = true; // Necromancy
     if (obj && manaSpent) obj.manaSpent = manaSpent;
     if (obj && snowSpent) obj.snowSpent = snowSpent;
+    if (obj && delvedSpells) obj.delvedSpells = delvedSpells;
     if (obj && alt?.alt === 'its other cost') obj.altPaid = true; // "If the {1}{B} cost was paid" (Baleful Mastery)
     if (obj && discarded) obj.discardedLand = /\bLand\b/.test(game.card(discarded.card)?.type || ''); // Grab the Prize
     if (obj && artifactMana) obj.artifactMana = artifactMana;
@@ -725,7 +730,7 @@ export const SANDBOX = {
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: obj.bestowed || !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       if (targets?.length || obj.modeTargets?.flat().some(Boolean)) record(game, { type: 'targetsChosen', pid: p.id, spell: obj.uid }); // Psychic Battle
       for (const t of targets || []) if (game.playerById(t)) record(game, { type: 'playerTargeted', pid: t, by: p.id, spell: obj.uid });
-      for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
+      for (const t of targets || []) if (['battlefield', 'stack'].includes(game.objects.get(t)?.zone)) record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
       noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime
       // Expend N: "as you spend your Nth total mana to cast spells during a turn" (Bloomburrow)
       if (manaSpent && game.turn) {

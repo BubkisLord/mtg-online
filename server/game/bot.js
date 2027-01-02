@@ -787,7 +787,7 @@ function fodderPicker(st, pid) {
 // "sacrifice an artifact or discard a card": a spare token, else a card from hand
 const botPays = (uids) => { const t = fodderFrom(uids); return t ? { sacrifice: t } : { discard: pickFrom(uids) }; };
 const kick = (f) => ({
-  ...(f?.kicker?.max > 0 && !f.kickedTargets && { kicked: f.kicker.multi ? f.kicker.max : true }),
+  ...(f?.kicker?.max > 0 && !f.kickedTargets && !f.kickedChooseAll && !f.kicker.blight && { kicked: f.kicker.multi ? f.kicker.max : true }),
   ...(f?.discard?.length && pickFrom && { discard: f.discardN > 1 ? pickMany(f.discard, f.discardN) : pickFrom(f.discard) }),
   ...(f?.sacOrDiscard?.length && pickFrom && botPays(f.sacOrDiscard)),
   ...(f?.reveal?.length && { reveal: f.reveal[0] }),

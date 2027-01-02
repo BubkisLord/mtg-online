@@ -54,6 +54,7 @@ export function libraryEffects() { return {
         const { obj } = moveObject(game, game.objects.get(u), exile ? 'exile' : 'graveyard', { by: exile ? null : pid, quiet: true });
         if (until && obj) Object.assign(obj, { exiledUntil: src.uid, exiledReturn: 'hand' });
       }
+      if (picked.length && r && eff.mark) (r.marks ||= {})[eff.mark] = true; // "if you do"
       if (picked.length && !exile) (game.trig ||= []).push({ type: 'discards', pid, n: picked.length });
       return picked.length ? `${game.playerName(pid)} ${exile ? 'had' : 'discarded'} ${names.join(', ')}${exile ? ` exiled${until ? ` until ${game.cardName(src)} leaves the battlefield` : ''}` : ''}` : `${game.playerName(ctx.controller)} chose nothing from ${game.playerName(pid)}'s hand`;
     };

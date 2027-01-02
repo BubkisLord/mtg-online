@@ -37,6 +37,7 @@ import { widen12Triggers, printedPower } from './effects-widen12.js';
 import { batchBNotes, loyaltyLimit } from './effects-batch-b.js';
 import { colorsLess } from './effects-widen13.js';
 import { loadedIf, loadedTriggers, zoneAbilities, foreignAbilities, loadedLess } from './effects-loaded.js';
+import { late } from './loaded-rules.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -1294,6 +1295,7 @@ export function activationProblem(game, p, o, def) {
   // Suspend: any time you could cast the card
   if (def.suspend && o.zone === 'hand') { const card = game.card(o.card); const late = card && timingProblem(game, p.id, card, castFaces(card)[0]); if (late) return `suspend only ${late}`; }
   if (splitSecond(game)) return 'not while a split second spell is on the stack';
+  { const no = late.namedOff?.(game, o, def); if (no) return no; } // Pithing Needle
   if (def.dredge) { if (p.dredge === o.uid) return 'your next draw will already return it'; if (zoneList(game, 'library', p.id).length < def.dredge) return 'too few cards in your library'; }
   if (def.plot) { const late = sorceryProblem(game, p.id); if (late) return `plot ${late}`; }
   if (def.from === 'hand') return (o.zone === 'hand' || (def.orCommand && o.zone === 'command' && o.isCommander)) && o.owner === p.id ? (def.speed === 'sorcery' && sorceryProblem(game, p.id) ? 'only as a sorcery (your main phase, empty stack)' : null) : 'only from your hand';
