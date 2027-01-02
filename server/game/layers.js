@@ -450,7 +450,7 @@ function compute(game, o) {
   if (onField && c.creature) for (const e of honed(game)) if (e.attachedTo === o.uid) add(e.counters.hone, 0);
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
   for (const e of o.untilTurn || []) if (e.pump) add(...e.pump); // "until your next turn" (Fungi Cavern)
-  for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid }); add(dp, dt); }
+  for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid, affected: o.uid }); add(dp, dt); }
   if (onField && o.temp?.switched) [p, t] = [t, p]; // layer 7d, after everything else
   c.power = notCreature ? null : p; c.toughness = notCreature ? null : t;
   return c;
@@ -632,7 +632,7 @@ export function explainEffects(game, o) {
   if (characteristics(game, o).creature) for (const e of honed(game)) if (e.attachedTo === o.uid) push({ kind: 'pump', text: ptText([e.counters.hone, 0]), from: game.cardName(e), src: e.uid });
   for (const s of statics) {
     if (!s.anthem || !matches(game, s.filter || 'creature.you', o, s)) continue;
-    const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid });
+    const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid, affected: o.uid });
     if (dp || dt) push({ kind: 'anthem', text: ptText([dp, dt]), from: srcOf(s), src: srcUid(s) });
   }
   // abilities

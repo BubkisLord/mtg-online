@@ -117,8 +117,8 @@ const aimedOr = (g, c, filter) => (filter ? those(g, filter, c) : (c.targets || 
 Object.assign(FX, {
   // ---- cards on the move ----
   shuffleMeIn(g, c) { // Kogla and Yidaro: the card discarded for this
-    const o = g.objects.get(c.source);
-    if (o?.zone !== 'graveyard') return null;
+    const was = g.objects.get(c.stackUid)?.card, o = (g.zones.byPlayer[c.controller]?.graveyard || []).map((u) => g.objects.get(u)).findLast((x) => x.card === was);
+    if (!o) return null;
     const pid = o.owner, n = g.cardName(o);
     moveObject(g, o, 'library', { by: null, quiet: true });
     shuffleLibrary(g, pid);

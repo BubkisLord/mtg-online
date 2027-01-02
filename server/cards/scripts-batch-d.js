@@ -55,10 +55,10 @@ export const BATCH_D_SCRIPTS = {
   Nalfeshnee: full({ triggers: [{ on: 'youCastFromExile', text: 'Whenever you cast a spell from exile, copy it. You may choose new targets for the copy. If it’s a permanent spell, the copy gains haste and “At the beginning of the end step, sacrifice this permanent.”', do: [{ fx: 'exileEcho' }] }] }),
   'Kaervek the Merciless': full({ triggers: [{ on: 'opponentCastSpell', spell: 'spell', target: 'any', text: `Whenever an opponent casts a spell, ${GETS_X('Kaervek deals')} to any target.`, do: [{ fx: 'spellMvDamage' }] }] }),
   'Murkfiend Liege': plus({ static: [{ untapOthersSteps: 'creature.you.colorsGU' }] }),
-  'Fynn, the Fangbearer': full({ triggers: [{ on: 'combatDamagePlayer', who: 'creature.deathtouch.you', text: 'Whenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters.', do: [{ addPoison: 2, to: 'eventPlayer' }] }] }),
+  'Fynn, the Fangbearer': full({ triggers: [{ on: 'combatDamagePlayer', who: 'creature.deathtouch.you', orSelf: 'fits', text: 'Whenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters.', do: [{ addPoison: 2, to: 'eventPlayer' }] }] }),
   'Camellia, the Seedmiser': plus({
     triggers: [{ on: 'youSacrifice', filter: 'permanent.Food', batch: true, text: 'Whenever you sacrifice one or more Foods, create a 1/1 green Squirrel creature token.', do: [{ createToken: token('Squirrel', [1, 1], ['G'], 'Creature — Squirrel') }] }],
-    activated: [['exile three cards from your graveyard', { exileGraveCost: { n: 3 } }], ['sacrifice a Food', { sacrificeCost: 'permanent.you.Food' }]].map(([how, cost]) => ({ cost: '{2}', ...cost, text: `{2}, Forage (${how}): Put a +1/+1 counter on each other Squirrel you control.`, do: [{ addCounter: 1, to: 'all:creature.you.other.Squirrel' }] })),
+    activated: [['exile three cards from your graveyard', { exileGraveCost: { filter: 'card', n: 3, label: 'cards' } }], ['sacrifice a Food', { sacrificeCost: 'permanent.you.Food' }]].map(([how, cost]) => ({ cost: '{2}', ...cost, text: `{2}, Forage (${how}): Put a +1/+1 counter on each other Squirrel you control.`, do: [{ addCounter: 1, to: 'all:creature.you.other.Squirrel' }] })),
   }),
   "Caesar, Legion's Emperor": full({ triggers: [{ on: 'youAttack', text: 'Whenever you attack, you may sacrifice another creature. When you do, choose two.', do: [{ fx: 'caesar' }] }] }),
   'Ethersworn Canonist': full({ static: [{ oneNonartifact: true }] }),

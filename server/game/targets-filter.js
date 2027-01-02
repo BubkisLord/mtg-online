@@ -500,6 +500,12 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'kicked') return (game.objects.get(ctx.stackUid)?.kicked ?? game.objects.get(ctx.source)?.kicked) || 0;
   let n = 0;
   for (const o of game.objects.values()) if ((o.zone === 'battlefield' || o.zone === 'graveyard') && !o.ability && matches(game, spec, o, ctx)) n++;
+  // "gets +1/+1 for each other creature you control" on something else's static (Heroes' Podium, Bravado): "other" than the one that
+  // gets it, unless the source is one of them itself (Ancestral Mask's other enchantments), when the count above already left one out
+  if (n && ctx.affected && ctx.affected !== ctx.source && typeof spec === 'string' && /\.other(?=\.|$)/.test(spec) && !/[ |]/.test(spec)) {
+    const all = spec.replace(/\.other(?=\.|$)/, ''), is = (u) => { const o = game.objects.get(u); return !!o && o.zone === 'battlefield' && matches(game, all, o, ctx); };
+    if (is(ctx.affected) && !is(ctx.source)) n--;
+  }
   return n;
 }
 // A value with counts in it ({ forEach: spec, times?, plus? }, anywhere inside arrays and objects) -> numbers.
