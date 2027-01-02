@@ -385,6 +385,7 @@ Decided 1 January 2027, from mock-ups Mitchell went through one by one. The look
 - **One gold button** on a screen: the thing most people came to do.
 - **Card art is small** (about 626 × 457 pixels), so it is never shown wider than about 330 px. Large areas are walnut with the brass emblem, or a fan of real cards. A deck's page searches its cards (name, type and rules text) and orders them by type, mana cost, colour or name. A fan behaves like a hand: the card under the mouse rises and its neighbours make room, and a click, a tap or a right-click opens its preview. On Play it is a fresh mix each visit, from the deck of the game you're in if there is one.
 - **What is chosen glides** (`public/glide.js`): the line under the top bar's words, the lit part of every switcher, the settings' sections and a switch's knob move from the last choice to the new one in about a quarter of a second; quicker with Animation speed on Fast, and not at all when it is off or motion is reduced.
+- **A page opens with a short rise:** its parts fade up one just after another, all within 0.3 s, and content that loads later does the same once (`arrive` in `public/kit.js`). It follows the Animation speed setting and reduced motion.
 - **The showcased deck** on Decks is in the list below it as well.
 - **Sizes:** nothing under 13.5 px to read and nothing under 44 px to press, on a phone at least.
 - **Side by side things line up:** columns share their heading height, dividers and row height, and buttons in a column are one width.
@@ -1219,6 +1220,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 *The new look (1 January 2027)*
 
 - [x] Every screen redesigned at once, on a desktop and a phone (see "Look and layout", "Table UI" and "Previews and the keyword glossary"): the top bar, Play, the waiting room, the table, results, Decks and its pages, Workshop, Learn, Stats, Settings and the wiki. New with it: what an attack will do to a life total, before it happens; `C` for Counter; a panel of the tools a card played by hand needs; a page for each deck; the collection as cards; replays and achievements on pages of their own (`test/screens.test.js`, `npm run smoke`).
+- [x] The cards on Play appear at once (2 January 2027, `server/fan.js`, `test/fan.test.js`): the server keeps four random hands ready with their art already fetched, and the page asks for one as it starts. Pages open with a quick rise.
 
 ## Risks and decisions
 

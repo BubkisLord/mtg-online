@@ -2,7 +2,7 @@
 //   initDeckPage(ctx)   ctx: { api, toast, show, ME, playDeck, openReviews, copyText, backToTavern }
 //   openDeck(id)        the page; drawDeckPage() fetches it again, if it is open
 import { esc, icon, pips, avatar } from './settings.js';
-import { rose } from './kit.js';
+import { rose, arrive } from './kit.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { isBasic } from './copies.js';
 import { CARD_SORTS, deckAct, getDecks, hideHover, hoverCard, loadCards, playerName, sortedCards } from './decks.js';
@@ -47,8 +47,10 @@ async function load(id) {
     const refs = [...new Set([d.commander, d.partner, ...d.main.map((e) => e.card), ...d.sideboard.map((e) => e.card)].filter(Boolean))];
     const got = await loadCards(refs);
     if (n !== seq) return;
+    const first = !deck;
     deck = d; pics.clear(); cards = new Map(refs.map((r, i) => [r, got[i]]));
     draw();
+    if (first) arrive($('deck').querySelector('.page'));
   } catch (e) {
     if (n !== seq) return;
     deck = null;

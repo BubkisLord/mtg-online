@@ -4,7 +4,8 @@
 //   barFor(screen)    shows the bar with the right name lit, or hides it
 //   enterHome(), refreshTables(), drawHero(), renderLearn()
 import { esc, icon, SIGIL, avatar, openSettings } from './settings.js';
-import { heroArt, fanCards, lightBar } from './kit.js';
+import { heroArt, fanCards, lightBar, arrive } from './kit.js';
+import { frontArt } from './card-frame.js';
 import { openMenu } from './deck-menu.js';
 import { WIKI_KEY } from './wiki.js';
 import { reviewsWaiting } from './reviews.js';
@@ -127,7 +128,7 @@ export function drawHero() {
   const n = friendsOnline();
   const sig = JSON.stringify([g, mine.length, n]);
   if (sig === heroSig) return;
-  const fanFor = g ? `game:${g.code}` : 'home';
+  const first = heroSig === null, fanFor = g ? `game:${g.code}` : 'home';
   heroSig = sig;
   const hero = document.querySelector('.home-hero');
   hero.classList.toggle('playing', !!g);
@@ -159,13 +160,17 @@ export function drawHero() {
     if ($('createBtn')) $('createBtn').onclick = () => ctx.create();
     if ($('heroLogin')) $('heroLogin').onclick = () => location.assign('/login.html');
   }
+  if (first) arrive(box);
   const fan = hero.querySelector('.card-fan');
   if (fan.dataset.for !== fanFor) { fan.dataset.for = fanFor; heroFan(fan, g, () => fan.dataset.for === fanFor).catch(() => {}); }
 }
 
 // Four real cards, a fresh hand on every visit; beside a game of yours, any three from the deck you play in it. (still: it hasn't
-// become another game's fan meanwhile.)
-const FAN = ['t:creature -t:legendary f:commander', 't:planeswalker f:commander', '-t:legendary -t:land -t:creature f:commander', 't:legendary t:creature f:commander'];
+// become another game's fan meanwhile.) Asked for as the app starts, art and all, so that they are here by the time Play is drawn.
+let dealt = null;
+export function dealFan() {
+  dealt = fetch('/api/cards/fan').then((r) => (r.ok ? r.json() : null)).then((r) => { for (const c of r?.cards || []) new Image().src = frontArt(c); return r?.cards || []; }).catch(() => []);
+}
 async function heroFan(el, g, still) {
   let cards = null;
   if (g?.at?.deck && !g.at.deck.startsWith('practice-')) { // a practice game's deck isn't in anybody's library
@@ -175,7 +180,7 @@ async function heroFan(el, g, still) {
     const some = (await Promise.all(refs.slice(0, 30).map((r) => cardData(r).catch(() => null)))).filter((c) => c && !/\bLand\b/.test(c.type || ''));
     if (some.length > 2) cards = some.slice(0, 3);
   }
-  cards ||= await Promise.all(FAN.slice(0, g ? 3 : 4).map(async (q) => { const r = await fetch(`/api/cards/random?q=${encodeURIComponent(q)}`).catch(() => null); return r?.ok ? r.json() : null; }));
+  if (!cards) { if (!dealt) dealFan(); cards = (await dealt).slice(0, g ? 3 : 4); dealt = null; }
   await fanCards(el, cards, { still });
 }
 
